@@ -121,6 +121,7 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 - Lockout after 5 failed attempts, for 15 minutes.
 - Deactivated accounts end their sessions immediately.
 - Records are **deactivated, never deleted**.
+- **Minimum app versions (D-058):** admins set the oldest DM Staff / DM Admin version allowed (Settings → App versions), picked from the versions people use. Older apps show "Update required" and can only sign out.
 
 ### 4.7 Reports and dashboard (admin)
 
@@ -216,6 +217,9 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | D-053 | Two apps (DM Staff, DM Admin) sharing `app/packages/dm_core`; replaces D-007 | Approved |
 | D-054 | Flutter started before all Phase 4 screens; D-014 and D-017 approved | Approved |
 | D-055 | Mobile stack and toolchain pins (Flutter 3.35.3, AGP 8.7.2, Gradle 8.10.2, SDK 36; Riverpod, go_router, dio, mobile_scanner) | Approved |
+| D-056 | No map or lot coordinates in v1 | Approved |
+| D-057 | Admin app details (all screens, QR label print/share/save, photos) | Approved |
+| D-058 | Minimum app versions: 426 `UPDATE_REQUIRED`, picked from versions in use | Approved |
 
 ## 8. Phase status
 
@@ -353,6 +357,7 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | 2026-11-27 (later) | Owner's 2nd seed run also got 503 (server still on the old build). `seed-test-data.ps1` now retries sign-in on `DATABASE_NOT_READY` (12 × 5 s; tested against an unreachable database). **Security finding:** the SQL Server error log shows continuous `sa` password-guessing from many internet IPs (hundreds to 1,000+ attempts per IP, 2026-11-20 to 27). Port 1433 must be firewalled and the `sa` password changed (D-052 risk) |
 | 2026-11-27 (later) | Owner changed the `sa` password and limited port 1433 to the dev PC's IP (AWS security group + Windows Firewall rule *SQL 1433 - trusted IPs only*); no outside login attempts since. Dev/test user-secrets updated; 107 tests pass. Seed script run on the server: 2 categories / 4 types, lots TEST-A/TEST-B, 2 areas / 4 locations, vehicles TEST-1001…1005, staff DM2600001/DM2600002; all audited. Verified via SQL |
 | 2026-11-27 (later) | Owner: two apps (staff, admin), staff first, first cut; one repo with shared core; Android only; Emerald Ops approved; toolchain = owner's working setup. D-053–D-055 logged, D-007 superseded, D-014/D-017 approved. Built `app/` workspace (`dm_core` + `apps/staff`) with all staff screens; 17 tests pass, analyzer clean, release APK (66 MB) builds. Not yet checked on a phone |
+| 2026-11-28 (night) | **Minimum app versions** (D-058), owner's request (as in Sufizz Bikes) plus "admin can't enter a wrong version": apps send the real installed version; API blocks older apps with 426 and records versions in use; admin picks a minimum from that list with a blocking confirm. 129 backend + 39 Flutter tests pass. Staff 1.0.3+2004, admin 1.0.2+3. Not yet deployed |
 | 2026-11-28 (evening) | **Every admin page tested** on the owner's phone (with the staff side of each flow) against a local API; 8 more fixes (staff running trip after switching user, scanner message when camera denied, reset-then-deactivate conflict, history refresh, report formatting). Phone-testing lessons: the owner's phone is in daily use, so input is only sent while a DM app has window focus; Google Password Manager prompts are dismissed (never saved, never "Never"). 114 backend + 33 Flutter tests pass |
 | 2026-11-28 (later) | Admin app tested on the owner's phone with the staff app against a local API (transfer created in admin, driven in staff, seen live in admin). Fixes: staff version code (split-APK 2001 blocked universal updates → staff now 1.0.1+2002, universal builds only), readable vehicle history, admin layout details. 113 backend + 33 Flutter tests pass |
 | 2026-11-28 | **Admin app built** (D-057): all admin screens; shared screens moved into `dm_core`. Owner removed the map and lot coordinates from the whole system (D-056; migration `RemoveLotCoordinates`). 33 Flutter tests + 107 backend tests pass; admin API calls checked against a local API |

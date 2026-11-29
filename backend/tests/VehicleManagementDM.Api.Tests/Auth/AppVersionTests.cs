@@ -107,36 +107,96 @@ public sealed class AppVersionTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/v1/settings")).StatusCode);
     }
 
+    private static JsonObject Body(JsonObject current, string? minStaff, string? minAdmin) => new()
+    {
+        ["staffIdPrefix"] = current["staffIdPrefix"]!.GetValue<string>(),
+        ["reminderDelayMinutes"] = current["reminderDelayMinutes"]!.GetValue<int>(),
+        ["minStaffAppVersion"] = minStaff,
+        ["minAdminAppVersion"] = minAdmin,
+        ["rowVersion"] = current["rowVersion"]!.GetValue<string>(),
+    };
+
     [Fact]
     public async Task An_admin_can_set_minimums_but_never_above_their_own_app()
     {
         var admin = WithVersion(await factory.AdminClientAsync(), "1.0.1");
-        var staff = WithVersion(await factory.StaffClientAsync(), "1.0.1");
-        var current = (await admin.GetFromJsonAsync<JsonObject>("/api/v1/settings"))!;
+        var current = WithVersion(await factory.StaffClientAsync(), "1.0.2");
+        var outdated = WithVersion(await factory.StaffClientAsync(), "1.0.1");
+        await current.GetAsync("/api/v1/auth/me"); // reports 1.0.2, so it can be chosen
+        var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/v1/settings"))!;
 
-        JsonObject Body(string? minStaff, string? minAdmin) => new()
-        {
-            ["staffIdPrefix"] = current["staffIdPrefix"]!.GetValue<string>(),
-            ["reminderDelayMinutes"] = current["reminderDelayMinutes"]!.GetValue<int>(),
-            ["minStaffAppVersion"] = minStaff,
-            ["minAdminAppVersion"] = minAdmin,
-            ["rowVersion"] = current["rowVersion"]!.GetValue<string>(),
-        };
-
-        var tooHigh = await admin.PutAsJsonAsync("/api/v1/settings", Body("1.0.2", "1.0.5"));
+        var tooHigh = await admin.PutAsJsonAsync("/api/v1/settings", Body(settings, "1.0.2", "1.0.5"));
         var error = await ApiAssert.ErrorAsync(tooHigh, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
         Assert.Contains("minAdminAppVersion", error.Errors!.Keys);
 
-        var badFormat = await admin.PutAsJsonAsync("/api/v1/settings", Body("one", null));
+        var badFormat = await admin.PutAsJsonAsync("/api/v1/settings", Body(settings, "one", null));
         await ApiAssert.ErrorAsync(badFormat, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
 
-        var saved = await admin.PutAsJsonAsync("/api/v1/settings", Body(" 1.0.2 ", "1.0.1"));
+        var saved = await admin.PutAsJsonAsync("/api/v1/settings", Body(settings, " 1.0.2 ", "1.0.1"));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var body = (await saved.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal("1.0.2", body["minStaffAppVersion"]!.GetValue<string>());
         Assert.Equal("1.0.1", body["minAdminAppVersion"]!.GetValue<string>());
 
         // Applies at once (cache refreshed on save).
-        await ApiAssert.ErrorAsync(await staff.GetAsync("/api/v1/auth/me"), HttpStatusCode.UpgradeRequired, ErrorCodes.UpdateRequired);
+        await ApiAssert.ErrorAsync(await outdated.GetAsync("/api/v1/auth/me"), HttpStatusCode.UpgradeRequired, ErrorCodes.UpdateRequired);
+        Assert.Equal(HttpStatusCode.OK, (await current.GetAsync("/api/v1/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_version_no_app_has_reported_cannot_be_chosen()
+    {
+        var admin = WithVersion(await factory.AdminClientAsync(), "1.0.1");
+        var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/v1/settings"))!;
+
+        var response = await admin.PutAsJsonAsync("/api/v1/settings", Body(settings, "7.7.7", null));
+
+        var error = await ApiAssert.ErrorAsync(response, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
+        Assert.Contains("minStaffAppVersion", error.Errors!.Keys);
+        Assert.Contains("7.7.7", error.Errors["minStaffAppVersion"][0]);
+    }
+
+    [Fact]
+    public async Task An_admin_version_cannot_be_chosen_from_a_staff_app()
+    {
+        var admin = WithVersion(await factory.AdminClientAsync(), "6.6.6");
+        var staff = WithVersion(await factory.StaffClientAsync(), "6.6.5");
+        await staff.GetAsync("/api/v1/auth/me");
+        var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/v1/settings"))!;
+
+        var response = await admin.PutAsJsonAsync("/api/v1/settings", Body(settings, null, "6.6.5"));
+
+        var error = await ApiAssert.ErrorAsync(response, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
+        Assert.Contains("minAdminAppVersion", error.Errors!.Keys);
+    }
+
+    [Fact]
+    public async Task Versions_in_use_are_listed_per_app_with_counts_newest_first()
+    {
+        var admin = WithVersion(await factory.AdminClientAsync(), "3.1.0");
+        foreach (var version in new[] { "3.0.9", "3.0.10", "3.0.10+77" })
+        {
+            await WithVersion(await factory.StaffClientAsync(), version).GetAsync("/api/v1/auth/me");
+        }
+
+        var neverSeen = await factory.CreateUserAsync(UserRole.Staff);
+        var body = (await admin.GetFromJsonAsync<JsonObject>("/api/v1/settings/app-versions"))!;
+
+        var staff = body["staff"]!.AsArray().Select(v => (v!["version"]!.GetValue<string>(), v["people"]!.GetValue<int>())).ToList();
+        var tenAt = staff.FindIndex(v => v.Item1 == "3.0.10");
+        var nineAt = staff.FindIndex(v => v.Item1 == "3.0.9");
+        Assert.True(tenAt >= 0 && nineAt > tenAt, "3.0.10 is listed before 3.0.9");
+        Assert.Equal(2, staff[tenAt].Item2);
+        Assert.Equal(1, staff[nineAt].Item2);
+        Assert.Contains(body["admin"]!.AsArray(), v => v!["version"]!.GetValue<string>() == "3.1.0");
+        Assert.True(body["staffNotSeen"]!.GetValue<int>() >= 1, $"{neverSeen.LoginId} has not reported a version");
+    }
+
+    [Fact]
+    public async Task Staff_cannot_read_versions_in_use()
+    {
+        var staff = await factory.StaffClientAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/v1/settings/app-versions")).StatusCode);
     }
 }

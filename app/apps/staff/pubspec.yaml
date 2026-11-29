@@ -1,7 +1,7 @@
 name: staff
 description: DM Staff app (D-053).
 publish_to: none
-version: 1.0.2+2003
+version: 1.0.3+2004
 resolution: workspace
 
 environment:

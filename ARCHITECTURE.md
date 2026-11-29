@@ -330,7 +330,7 @@ The owner reviews after each milestone. Dev and test databases are on the server
 - **M4–M6:** transfers use the same app-lock pattern as trips (`Common/Database/AppLocks`); "busy" (BR-02, D-026) is one shared rule for trips and transfers (`DutyRules`); the reminder job (`BackgroundJobs/ReminderJob`) claims each due reminder with a conditional update so it is sent once; push goes through `IPushSender`, registered as the approved no-op until Firebase exists (D-039). Release: `Properties/PublishProfiles/FolderProfile.pubxml` (framework-dependent), `web.config` (JSON errors pass through IIS, 21 MB request filter), `appsettings.Development.json` excluded from publish; runbook in `DEPLOYMENT.md`.
 - The ASP.NET Core exception-middleware log is silenced in `appsettings.json` because `ErrorLogWriter` already logs every error once.
 
-## 14. Mobile apps (D-053, D-054, D-055, D-057)
+## 14. Mobile apps (D-053, D-054, D-055, D-057, D-058)
 
 ```
 app/                         pub workspace (one pubspec.lock)
@@ -347,6 +347,7 @@ app/                         pub workspace (one pubspec.lock)
 ```
 
 - **Session:** the API's `vms.auth` cookie, stored by `PersistCookieJar` in the app's support folder; sign-in always asks for "remember me" (30 days). Start-up calls `auth/me`. Any `UNAUTHENTICATED` / `ACCOUNT_DEACTIVATED` answer clears the cookie and shows sign-in with the server's message. Each app accepts only its own role.
+- **App version (D-058):** read from the installed APK at start-up (`package_info_plus`) and sent as `X-App-Version`. The API's `AppVersionGate` (middleware + sign-in) refuses versions below the minimum for the caller's role with `426 UPDATE_REQUIRED`; the app then shows the Update required screen (C-12: Check again, Sign out) in place of every route. Minimums are cached 60 s per server process and refreshed on save; versions in use are kept in `UserAppVersions`.
 - **Errors:** every failure is an `ApiException` built from the API's error envelope (or a network/timeout case); screens show `detail`, field errors inline, and the `traceId` as "Ref".
 - **Certificate:** the self-signed certificate (D-036) is accepted for the configured API host only, for API calls and images (`HttpOverrides`).
 - **Images:** photo and signature URLs need the session, so `AuthImage` sends the cookie.
@@ -355,5 +356,5 @@ app/                         pub workspace (one pubspec.lock)
 - **Edits (admin):** every edit sends the record's `rowVersion`; a `409 CONCURRENCY_CONFLICT` shows "Changed by someone else — Reload".
 - **Lists (admin):** paged endpoints load page by page as the list scrolls (`PagedListView`); filters restart from page 1.
 - **No map (D-056):** lots have no coordinates; there is no map in either app.
-- **Tests:** `dm_core` unit tests (error envelope, model parsing from API-shaped JSON incl. admin shapes, time formatting); staff widget tests (sign-in validation and errors, Home in its three states, handed-over trips); admin widget tests (sign-in wording, dashboard, vehicle form validation, conflict dialog, QR label PNG size).
+- **Tests:** `dm_core` unit tests (error envelope, model parsing from API-shaped JSON incl. admin shapes, time formatting); staff widget tests (sign-in validation and errors, Home in its three states, handed-over trips); admin widget tests (sign-in wording, dashboard, vehicle form validation, conflict dialog, QR label PNG size, app-version picker and blocking confirm, Update required screen).
 

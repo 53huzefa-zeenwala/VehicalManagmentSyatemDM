@@ -19,6 +19,7 @@ Future<void> main() async {
 
   // The server uses a self-signed certificate (D-036): trust it for the API host only, also for images.
   HttpOverrides.global = ApiHostCertificateOverrides(AppConfig.origin.host);
+  await AppConfig.loadAppVersion();
   final api = ApiClient.create(
     origin: AppConfig.origin,
     appVersion: AppConfig.appVersion,

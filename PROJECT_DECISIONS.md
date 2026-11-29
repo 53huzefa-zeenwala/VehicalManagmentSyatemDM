@@ -66,6 +66,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-055 | 2026-11-27 | Technology | Mobile stack and toolchain pins (Flutter 3.35.3, Android SDK 36, AGP 8.7.2, Riverpod, go_router, dio) | Approved |
 | D-056 | 2026-11-27 | Business logic | No map or location in v1: lots have no latitude/longitude; no lots map, no pin picker | Approved |
 | D-057 | 2026-11-27 | Architecture | Admin app details: scope (all admin screens), QR label outputs (print, share image, save image), photo upload, label size | Approved |
+| D-058 | 2026-11-28 | Security | Minimum app versions: admins block older DM Staff / DM Admin versions, picked from the versions in use | Approved |
 
 ---
 
@@ -985,3 +986,17 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner's answers on 2026-11-27 (all screens in one go; photos from camera and gallery; QR as print, share as photo or download as image).
 - **Status:** Approved
 
+## D-058 — Minimum app versions
+
+- **Date:** 2026-11-28
+- **Category:** Security
+- **Decision:**
+  - Each app sends its **installed version** (from the APK, via `package_info_plus`) in `X-App-Version` on every request. The `APP_VERSION` build setting is no longer used.
+  - Settings hold an **oldest version allowed** for DM Staff and for DM Admin (none by default). An older app gets **426 `UPDATE_REQUIRED`** at sign-in and on every request, and shows a full **Update required** screen (C-12) with "Check again" and "Sign out". Sign-out, files and health stay open. The app is identified by the signed-in role, so APKs handed out before this change are covered too.
+  - The server remembers the version each person last used (table `UserAppVersions`). In Settings the admin **picks** a minimum from the versions in use, with how many people use each (e.g. "1.0.2 · 5 staff"); nothing is typed. Saving asks first when anyone would be blocked ("3 staff must install DM Staff 1.0.3 or newer…").
+  - The server refuses a minimum that no app of that kind has reported, and an admin minimum above the admin's own app (no self lock-out).
+  - The minimums apply at once on that server (cached for 60 s otherwise).
+- **Reasoning:** Owner wants to stop people using older app versions, as in their Sufizz Bikes app, and asked how to make sure an admin can't enter a wrong version. Chose "Minimum version, all users" and "Pick from versions in use" (2026-11-28).
+- **Alternatives considered:** remember each user's highest version and refuse lower ones (Sufizz Bikes; one person at a time, no central control); a typed version field with format checks only.
+- **Status:** Approved
+- **Impact:** migrations `AppMinimumVersions`, `UserAppVersions`; `GET settings/app-versions`; settings fields `minStaffAppVersion`, `minAdminAppVersion`; both apps (new package `package_info_plus` 8.3.1, Update required screen). Rollout: deploy the API, hand out the new APKs, then set the minimum once people have installed them. Old APKs report version 1.0.0.

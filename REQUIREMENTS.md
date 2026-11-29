@@ -256,7 +256,7 @@ The server enforces every permission. The app only hides what a role can't use `
 
 | ID | Requirement | Source |
 |---|---|---|
-| SET-01 | Admin settings: Staff ID prefix, reminder delay *(shift settings removed, D-023)* | D-011, D-009, D-023 |
+| SET-01 | Admin settings: Staff ID prefix, reminder delay, oldest app versions allowed (D-058) *(shift settings removed, D-023)* | D-011, D-009, D-023, D-058 |
 | SET-02 | Settings for every user: theme (System, Light, Dark), profile, change password, logout | P-18, P-14 |
 | AUD-01 | Every admin create, edit or deactivate action is logged with who, when and the before/after values. So are password resets, transfers and status changes *(no manual trip ends in v1.1, D-021)* | P-16, D-021 |
 | AUD-02 | Admins can view the audit log, with filters | P-16 |

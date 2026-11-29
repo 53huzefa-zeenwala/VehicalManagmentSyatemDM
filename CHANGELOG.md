@@ -2,6 +2,15 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-11-28 — Minimum app versions (D-058)
+
+- Both apps send their installed version (from the APK, new package `package_info_plus` 8.3.1) in `X-App-Version`; the `APP_VERSION` build setting is gone.
+- API: settings `minStaffAppVersion` / `minAdminAppVersion`; an older app gets `426 UPDATE_REQUIRED` at sign-in and on every request (sign-out, files and health stay open). The app is identified by the signed-in role, so APKs handed out earlier are covered.
+- API: each person's last app version is recorded (`UserAppVersions`); `GET settings/app-versions` lists versions in use with counts. A minimum must be a reported version; the admin minimum can't be above the admin's own app. Migrations `AppMinimumVersions`, `UserAppVersions`.
+- Apps: full-screen **Update required** (Check again, Sign out). Admin Settings → **App versions**: pick from the versions in use ("1.0.3 · 5 staff"), see how many would be blocked, confirm before saving.
+- Versions: staff 1.0.3 (code 2004), admin 1.0.2 (code 3).
+- Tests: 129 backend (+15), 39 Flutter (22 `dm_core`, 7 staff, 10 admin), all passing.
+
 ## 2026-11-28 — Full admin test on the phone (every page) and fixes
 
 Every admin page tested on the owner's phone against a local API with a throwaway database, plus the staff side of each flow: categories and types, destinations, lots (add with timed hours and capacity per type, edit, deactivate / reactivate), vehicles (add, status, move, edit, "Not at a lot" → dashboard alert → set lot, photo menu, QR labels), transfers (create, cancel; depart / arrive earlier), staff and admins (add with generated ID, edit, reset password, deactivate / reactivate, no self-deactivation), settings ("ADM" reserved, save, restore), audit log (filters, before / after), profile (theme, change password, log out / sign in), notifications (trip cancelled, vehicle swapped out → trip), staff trips (start, swap, hand-over, cancel, end) seen in admin Live and trip timeline, reports (vehicle hours with lot filter, staff hours, trip log with status filter). Photo upload checked through the app's upload code against the API. Fixed:

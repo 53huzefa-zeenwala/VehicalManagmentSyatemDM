@@ -1,5 +1,6 @@
 import 'package:admin/features/dashboard.dart';
 import 'package:admin/features/qr_labels.dart';
+import 'package:admin/features/settings.dart';
 import 'package:admin/features/vehicles.dart';
 import 'package:admin/state.dart';
 import 'package:admin/widgets/admin_widgets.dart';
@@ -15,6 +16,40 @@ class _FakeSession extends SessionController {
 
   @override
   SessionState build() => initial;
+}
+
+/// Settings and the versions in use (D-058); anything else the screen asks for fails the test.
+class _FakeRepos implements AdminRepos {
+  @override
+  Future<AppSettings> settings() async => const AppSettings(
+    staffIdPrefix: 'DM',
+    reminderDelayMinutes: 120,
+    reminderRepeatMinutes: 30,
+    rowVersion: 'AAAAAAAAB9E=',
+  );
+
+  @override
+  Future<AppVersions> appVersions() async => const AppVersions(
+    staff: [VersionUsage(version: '1.0.3', people: 5), VersionUsage(version: '1.0.2', people: 2)],
+    staffNotSeen: 1,
+    admin: [VersionUsage(version: '0.0.0', people: 1)],
+    adminNotSeen: 0,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
+}
+
+class _OutdatedSession extends SessionController {
+  bool signedOut = false;
+
+  @override
+  SessionState build() => const UpdateRequired(
+    'This version of DM Admin (1.0.1) is no longer supported. Install version 1.0.2 or newer from your admin.',
+  );
+
+  @override
+  Future<void> logout() async => signedOut = true;
 }
 
 const _me = Me(id: 1, loginId: 'ADM2600001', role: UserRole.admin, fullName: 'Admin User', mobile: '+971500000001');
@@ -171,5 +206,72 @@ void main() {
     final range = DateRange(DateTime(2026, 11, 1), DateTime(2026, 11, 27));
     expect(range.label, '1 Nov – 27 Nov 2026');
     expect(DateRange.lastDays(7).to.difference(DateRange.lastDays(7).from).inDays, 6);
+  });
+
+  testWidgets('app minimums are picked from versions in use, and blocking asks first', (tester) async {
+    // A tall phone, so the whole form fits without scrolling.
+    tester.view
+      ..physicalSize = const Size(1080, 3600)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(const SettingsScreen(), overrides: [adminReposProvider.overrideWithValue(_FakeRepos())]));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('minStaffAppVersion')));
+    expect(find.text('Every version of DM Staff can be used.'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byKey(const Key('minStaffAppVersion')), matching: find.text('No minimum (any version)')));
+    await tester.pumpAndSettle();
+    expect(find.text('1.0.2  ·  2 staff'), findsOneWidget);
+    await tester.tap(find.text('1.0.3  ·  5 staff').last);
+    await tester.pumpAndSettle();
+    // 2 on 1.0.2 + 1 not seen on a recent app.
+    expect(find.textContaining('3 staff blocked until they install DM Staff 1.0.3'), findsOneWidget);
+
+    await tester.tap(find.text('Save'));
+    // The Save spinner runs while the dialog is open, so pump a fixed time instead of settling.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Block older app versions?'), findsOneWidget);
+    expect(find.textContaining('3 staff must install DM Staff 1.0.3 or newer'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Block older app versions?'), findsNothing);
+  });
+
+  testWidgets('admin minimum never offers a version newer than this app', (tester) async {
+    // A tall phone, so the whole form fits without scrolling.
+    tester.view
+      ..physicalSize = const Size(1080, 3600)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(const SettingsScreen(), overrides: [adminReposProvider.overrideWithValue(_FakeRepos())]));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('minAdminAppVersion')));
+    await tester.tap(find.descendant(of: find.byKey(const Key('minAdminAppVersion')), matching: find.text('No minimum (any version)')));
+    await tester.pumpAndSettle();
+    // This test app is 0.0.0, so only 0.0.0 is offered.
+    expect(find.text('0.0.0  ·  1 admin'), findsWidgets);
+    expect(find.textContaining('1.0.3  ·'), findsNothing);
+  });
+
+  testWidgets('an outdated app shows the update screen and can still sign out', (tester) async {
+    final session = _OutdatedSession();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appRoleProvider.overrideWithValue(UserRole.admin),
+          sessionProvider.overrideWith(() => session),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const UpdateRequiredScreen()),
+      ),
+    );
+
+    expect(find.text('Update required'), findsOneWidget);
+    expect(find.textContaining('Install version 1.0.2 or newer'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
+    await tester.tap(find.text('Sign out'));
+    await tester.pump();
+    expect(session.signedOut, isTrue);
   });
 }

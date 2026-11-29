@@ -13,6 +13,7 @@ export 'src/repos/repos.dart';
 export 'src/screens/change_password_screen.dart';
 export 'src/screens/login_screen.dart';
 export 'src/screens/notifications_screen.dart';
+export 'src/screens/update_required_screen.dart';
 export 'src/theme/app_theme.dart';
 export 'src/theme/tokens.dart';
 export 'src/time/gst.dart';

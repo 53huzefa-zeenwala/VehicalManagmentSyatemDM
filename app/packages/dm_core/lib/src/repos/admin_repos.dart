@@ -378,15 +378,22 @@ class AdminRepos {
 
   Future<AppSettings> settings() => _api.get('settings', parse: (json) => AppSettings.fromJson(asJson(json)));
 
+  Future<AppVersions> appVersions() =>
+      _api.get('settings/app-versions', parse: (json) => AppVersions.fromJson(asJson(json)));
+
   Future<AppSettings> updateSettings({
     required String staffIdPrefix,
     required int reminderDelayMinutes,
+    required String? minStaffAppVersion,
+    required String? minAdminAppVersion,
     required String rowVersion,
   }) => _api.put(
     'settings',
     body: {
       'staffIdPrefix': staffIdPrefix.trim().toUpperCase(),
       'reminderDelayMinutes': reminderDelayMinutes,
+      'minStaffAppVersion': minStaffAppVersion,
+      'minAdminAppVersion': minAdminAppVersion,
       'rowVersion': rowVersion,
     },
     parse: (json) => AppSettings.fromJson(asJson(json)),

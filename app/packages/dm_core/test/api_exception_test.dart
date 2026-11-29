@@ -59,4 +59,19 @@ void main() {
     expect(offline.isTransient, isTrue);
     expect(starting.isTransient, isTrue);
   });
+
+  test('426 UPDATE_REQUIRED means install a newer app, not signed out', () {
+    final error = ApiException.fromResponse(
+      _response(426, {
+        'status': 426,
+        'code': 'UPDATE_REQUIRED',
+        'title': 'Update required',
+        'detail': 'This version of DM Staff (1.0.1) is no longer supported. Install version 1.0.2 or newer from your admin.',
+      }),
+    );
+
+    expect(error.isUpdateRequired, isTrue);
+    expect(error.endsSession, isFalse);
+    expect(error.detail, contains('1.0.2'));
+  });
 }

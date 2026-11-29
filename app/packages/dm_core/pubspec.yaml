@@ -18,6 +18,8 @@ dependencies:
   flutter_riverpod: ^2.6.1
   intl: ^0.20.3
   flutter_svg: ^2.3.0
+  # The installed app version, checked by the server against the minimum an admin set (D-058).
+  package_info_plus: ^8.3.1
 
 dev_dependencies:
   flutter_test:

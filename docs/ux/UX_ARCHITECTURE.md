@@ -119,6 +119,7 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | C-07 | Account notice | AUTH-07 | Shown on session expiry or deactivation; leads to Login |
 | C-08 | Notifications | NTF-03 | Grouped by day; tapping one opens its target |
 | C-09 ✓ | Vehicle scanner (staff only) | QR-05, QR-06 | Camera viewfinder · torch · "Type registration number" · result card or a blocking reason |
+| C-12 | Update required | D-058 | Full screen when this app version is below the admin's minimum: the server's message (version needed), installed version, Check again, Sign out |
 | C-10 | Lot detail | LOT-01, LOT-07 | Free spaces per type, address, contact, hours; Edit for admins |
 | ~~C-11~~ | ~~Lots map~~ | — | **Removed for v1 (D-056)**: no map |
 
@@ -172,7 +173,7 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | A-18 ✓ | Parking lots · list / detail / form | LOT-01, 02 | Detail designed. Form sections: basics · contact and hours · capacity per type · baseline counts |
 | ~~A-19~~ | ~~Map pin picker~~ | — | **Removed for v1 (D-056)** |
 | A-20 | Destinations | DST-01 | Areas → locations; add or edit inline |
-| A-21 | App settings | SET-01 | Staff ID prefix (with a live example) · reminder delay |
+| A-21 | App settings | SET-01, D-058 | Staff ID prefix (with a live example) · reminder delay · oldest DM Staff / DM Admin version allowed, picked from versions in use (with counts), confirm before blocking |
 | ~~A-22~~ | ~~Attendance rules~~ | — | **Removed (D-023)** |
 | A-23 | Audit log | AUD-01, 02 | Filter by user, entity or date → entry detail (before/after) |
 | A-24 | Reports hub | RPT-02 | The 5 reports, each with a one-line description |

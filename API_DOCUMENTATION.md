@@ -12,7 +12,7 @@
 | Base URL | `https://<server>:<port>/api/v1` (the address lives in the app's build config, not in this public repo) |
 | HTTPS | Self-signed certificate; the app accepts it (D-036) |
 | Format | JSON, UTF-8, camelCase. Send `Content-Type: application/json` (uploads: `multipart/form-data`) |
-| App version header | `X-App-Version: 1.0.0` on every request (stored with error logs) |
+| App version header | `X-App-Version: 1.0.3` on every request: the installed app version. Stored with error logs and per user (`UserAppVersions`); below the minimum for that app → `426 UPDATE_REQUIRED` (D-058) |
 | Auth | Cookie `vms.auth`, set by `POST auth/login`, sent automatically by the app's cookie jar. HttpOnly, Secure, SameSite=Strict |
 | Times | ISO-8601 UTC, e.g. `2026-11-26T08:15:00.000Z`. The app shows GST |
 | Enums | Strings, e.g. `"Available"` |
@@ -43,7 +43,7 @@ Every non-2xx response is `application/problem+json`:
 
 The app shows `detail`, branches on `code`, highlights fields from `errors`, and shows `traceId` as "Ref". Unexpected errors in Production say "Something went wrong on the server. Ref: …" (D-033).
 
-**General codes** (ARCHITECTURE §5.2): `REQUEST_FAILED` (any other 4xx) · `ID_SEQUENCE_EXHAUSTED` 409 · `VALIDATION_FAILED` 400 · `MALFORMED_REQUEST` 400 · `INVALID_FILE` 400 · `UNAUTHENTICATED` 401 · `INVALID_CREDENTIALS` 401 · `ACCOUNT_LOCKED` 401 · `ACCOUNT_DEACTIVATED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 · `ROUTE_NOT_FOUND` 404 · `FILE_NOT_FOUND` 404 · `METHOD_NOT_ALLOWED` 405 · `DUPLICATE_VALUE` 409 · `CONCURRENCY_CONFLICT` 409 · `PAYLOAD_TOO_LARGE` 413 · `UNSUPPORTED_MEDIA_TYPE` 415 · `TOO_MANY_REQUESTS` 429 · `INTERNAL_ERROR` 500 · `DATABASE_SCHEMA_ERROR` 500 · `DATABASE_UNAVAILABLE` 503 · `DATABASE_NOT_READY` 503 · `DATABASE_TIMEOUT` 503.
+**General codes** (ARCHITECTURE §5.2): `REQUEST_FAILED` (any other 4xx) · `ID_SEQUENCE_EXHAUSTED` 409 · `VALIDATION_FAILED` 400 · `MALFORMED_REQUEST` 400 · `INVALID_FILE` 400 · `UNAUTHENTICATED` 401 · `INVALID_CREDENTIALS` 401 · `ACCOUNT_LOCKED` 401 · `ACCOUNT_DEACTIVATED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 · `ROUTE_NOT_FOUND` 404 · `FILE_NOT_FOUND` 404 · `METHOD_NOT_ALLOWED` 405 · `DUPLICATE_VALUE` 409 · `CONCURRENCY_CONFLICT` 409 · `PAYLOAD_TOO_LARGE` 413 · `UNSUPPORTED_MEDIA_TYPE` 415 · `UPDATE_REQUIRED` 426 · `TOO_MANY_REQUESTS` 429 · `INTERNAL_ERROR` 500 · `DATABASE_SCHEMA_ERROR` 500 · `DATABASE_UNAVAILABLE` 503 · `DATABASE_NOT_READY` 503 · `DATABASE_TIMEOUT` 503.
 
 **Business codes** (all 409 unless noted):
 
@@ -407,13 +407,16 @@ Push to phones is off until a Firebase project exists (D-039). A background job 
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `settings` | `{ "staffIdPrefix": "DM", "reminderDelayMinutes": 120, "reminderRepeatMinutes": 30, "rowVersion" }` |
-| PUT | `settings` | `{ "staffIdPrefix": "DM", "reminderDelayMinutes": 120, "rowVersion" }`. Prefix 1–5 letters, not `ADM` (`INVALID_ID_PREFIX`); delay 1–1,440 minutes; repeat fixed at 30 (D-045) |
+| GET | `settings` | `{ "staffIdPrefix": "DM", "reminderDelayMinutes": 120, "reminderRepeatMinutes": 30, "minStaffAppVersion": "1.0.3" \| null, "minAdminAppVersion": null, "rowVersion" }` |
+| PUT | `settings` | `{ "staffIdPrefix": "DM", "reminderDelayMinutes": 120, "minStaffAppVersion", "minAdminAppVersion", "rowVersion" }`. Prefix 1–5 letters, not `ADM` (`INVALID_ID_PREFIX`); delay 1–1,440 minutes; repeat fixed at 30 (D-045). Minimums (D-058): `major.minor.patch` or null (none); a new value must be a version some app of that kind has reported, and the admin minimum can't be above the caller's own `X-App-Version` (both `VALIDATION_FAILED` on the field). Applies at once |
+| GET | `settings/app-versions` | D-058: versions in use by active people, newest first, for picking a minimum: `{ "staff": [ { "version": "1.0.3", "people": 5 } ], "staffNotSeen": 1, "admin": [ … ], "adminNotSeen": 0 }`. `…NotSeen` = active people whose app has not reported a version yet (blocked by any minimum) |
 | GET | `audit-logs?userId=&entityType=&entityId=&from=&to=&page=` | AUD-02 ✅: `{ items: [ { "id", "atUtc", "user": { "id", "loginId", "fullName" }, "action", "entityType", "entityId", "before": { … }, "after": { … } } ], … }`. Actions: Create, Update, Delete, Deactivate, Reactivate, StatusChange, LocationResolve, PasswordReset, PasswordChange |
 
 **Also in M4:** `GET vehicles/{id}/history?page=&pageSize=` (A, VEH-05): newest first, entries `{ "atUtc", "endedAtUtc", "kind": "Trip" | "Transfer" | <audit action>, "description", "durationSeconds", "tripId", "transferId" }`.
 
 **Trip detail (M5):** `GET trips/{id}` now carries `"reminders": [ { "number": 1, "sentAtUtc": "…" } ]` for admins (empty for staff).
+
+**Minimum app versions (D-058):** a signed-in request whose `X-App-Version` is missing or below the minimum for the caller's app (staff → DM Staff, admins → DM Admin) gets `426 UPDATE_REQUIRED` ("This version of DM Staff (1.0.1) is no longer supported. Install version 1.0.3 or newer from your admin."). Sign-in checks it too, after the password. Open regardless: `auth/logout`, `files/…`, `/health`.
 
 ### 4.14 Files and health
 
@@ -428,6 +431,7 @@ Push to phones is off until a Firebase project exists (D-039). A background job 
 |---|---|---|
 | 0.1 | 2026-11-26 | First contract draft (M0) |
 | 0.2 | 2026-11-26 | Approved; cancel / swap-out vehicle rule (D-043) |
+| 1.1 | 2026-11-28 | D-058 minimum app versions: `426 UPDATE_REQUIRED`, settings `minStaffAppVersion` / `minAdminAppVersion`, `GET settings/app-versions`. D-056: lot `latitude` / `longitude` removed |
 | 1.0 | 2026-11-27 | M4 transfers, M5 notifications/reminders/dashboard/reports/audit log, vehicle history; `VEHICLE_IN_TRANSFER`, `TRANSFER_INVALID_STATE`; all sections implemented |
 | 0.6 | 2026-11-27 | D-047: staff have no assigned lots. Removed `lotIds`/`lots` from staff, `assignedLots` from `auth/me`, `lotId` filter from the staff list, `originLotId` from start, codes `LOT_NOT_ASSIGNED` and `NOT_ORIGIN_LOT_STAFF` |
 | 0.5 | 2026-11-27 | M3 implemented: vehicle lookup, trips (start, active, swap, hand-over, cancel, end, history, detail, live), staff trips and hours, hand-over picker; `auth/me` adds `hasActiveTrip`, `thisMonth`; staff can view signatures of their trips |

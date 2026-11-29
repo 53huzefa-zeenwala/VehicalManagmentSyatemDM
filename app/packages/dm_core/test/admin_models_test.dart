@@ -177,4 +177,38 @@ void main() {
     expect(conflict.isConflict, isTrue);
     expect(other.isConflict, isFalse);
   });
+
+  test('app versions compare by number, not text', () {
+    expect(compareAppVersions('1.0.10', '1.0.9'), greaterThan(0));
+    expect(compareAppVersions('1.0.2', '1.0.2'), 0);
+    expect(compareAppVersions('1.0', '1.0.0'), 0);
+    expect(compareAppVersions('1.0.2+2003', '1.0.3'), lessThan(0));
+    expect(compareAppVersions('2.0.0', '1.9.9'), greaterThan(0));
+  });
+
+  test('settings keep the minimum app versions; versions in use parse per app', () {
+    final s = AppSettings.fromJson({
+      'staffIdPrefix': 'DM',
+      'reminderDelayMinutes': 120,
+      'reminderRepeatMinutes': 30,
+      'minStaffAppVersion': '1.0.2',
+      'minAdminAppVersion': null,
+      'rowVersion': 'AAAAAAAAB9E=',
+    });
+    expect((s.minStaffAppVersion, s.minAdminAppVersion), ('1.0.2', null));
+
+    final v = AppVersions.fromJson({
+      'staff': [
+        {'version': '1.0.3', 'people': 5},
+        {'version': '1.0.2', 'people': 2},
+      ],
+      'staffNotSeen': 1,
+      'admin': [
+        {'version': '1.0.2', 'people': 1},
+      ],
+      'adminNotSeen': 0,
+    });
+    expect(v.staff.map((u) => (u.version, u.people)), [('1.0.3', 5), ('1.0.2', 2)]);
+    expect((v.staffNotSeen, v.admin.single.version, v.adminNotSeen), (1, '1.0.2', 0));
+  });
 }

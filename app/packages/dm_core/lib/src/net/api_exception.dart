@@ -87,6 +87,9 @@ class ApiException implements Exception {
   final String? traceId;
 
   /// The session is gone (expired, password changed elsewhere, or account deactivated): go to sign-in.
+  /// The server no longer supports this app version (426, D-058): the person must install a newer one.
+  bool get isUpdateRequired => code == 'UPDATE_REQUIRED';
+
   bool get endsSession => status == 401 && (code == 'UNAUTHENTICATED' || code == 'ACCOUNT_DEACTIVATED');
 
   /// Worth an automatic or one-tap retry: no network, timeouts, server starting or busy.

@@ -49,7 +49,9 @@ class ApiClient {
         onError: (error, handler) {
           final exception = ApiException.fromDio(error);
           final isSignIn = error.requestOptions.path.startsWith('auth/login');
-          if (exception.endsSession && !isSignIn) {
+          if (exception.isUpdateRequired) {
+            client.onUpdateRequired?.call(exception);
+          } else if (exception.endsSession && !isSignIn) {
             client.onSessionEnded?.call(exception);
           }
           handler.next(error);
@@ -67,6 +69,10 @@ class ApiClient {
 
   /// Called when any request reports that the session has ended (401), so the app can show sign-in.
   void Function(ApiException error)? onSessionEnded;
+
+  /// Called when the server refuses this app version (426 UPDATE_REQUIRED, also at sign-in), so the app can show
+  /// the update screen.
+  void Function(ApiException error)? onUpdateRequired;
 
   Future<T> get<T>(String path, {Map<String, Object?>? query, required T Function(Object? json) parse}) =>
       _send(() => _dio.get<Object?>(path, queryParameters: _clean(query)), parse);

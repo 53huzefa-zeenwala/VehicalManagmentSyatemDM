@@ -26,6 +26,14 @@ final class SignedIn extends SessionState {
   final Me me;
 }
 
+/// This app version is below the minimum an admin set (D-058). Only signing out works until a newer version is
+/// installed.
+final class UpdateRequired extends SessionState {
+  const UpdateRequired(this.message);
+
+  final String message;
+}
+
 /// The role this app is for (D-053); each app overrides it.
 final appRoleProvider = Provider<UserRole>((ref) => throw UnimplementedError('appRoleProvider must be overridden'));
 
@@ -33,18 +41,36 @@ final appRoleProvider = Provider<UserRole>((ref) => throw UnimplementedError('ap
 class SessionController extends Notifier<SessionState> {
   @override
   SessionState build() {
-    ref.watch(apiClientProvider).onSessionEnded = (error) => _endSession(error.detail);
+    final api = ref.watch(apiClientProvider)
+      ..onSessionEnded = ((error) => _endSession(error.detail))
+      ..onUpdateRequired = ((error) => state = UpdateRequired(error.detail));
+    ref.onDispose(() {
+      api
+        ..onSessionEnded = null
+        ..onUpdateRequired = null;
+    });
     Future.microtask(restore);
     return const SessionChecking();
   }
 
   Repos get _repos => ref.read(reposProvider);
 
+  /// "Check again" on the update screen: back to the normal start-up check (signed in again if the minimum was
+  /// lowered, or the sign-in screen when there is no session).
+  Future<void> recheck() async {
+    state = const SessionChecking();
+    await restore();
+  }
+
   /// On start-up: a stored cookie that is still valid signs the user straight in.
   Future<void> restore() async {
     try {
       state = await _accept(await _repos.me());
     } on ApiException catch (error) {
+      if (error.isUpdateRequired) {
+        state = UpdateRequired(error.detail);
+        return;
+      }
       // No session, or the server can't be reached: show sign-in (it explains connection problems when used).
       state = SignedOut(message: error.endsSession ? null : (error.isTransient ? null : error.detail));
     }

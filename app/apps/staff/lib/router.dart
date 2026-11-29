@@ -32,12 +32,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       return switch (session.value) {
         SessionChecking() => location == '/splash' ? null : '/splash',
         SignedOut() => location == '/login' ? null : '/login',
-        SignedIn() => (location == '/login' || location == '/splash') ? '/home' : null,
+        UpdateRequired() => location == '/update' ? null : '/update',
+        SignedIn() => (location == '/login' || location == '/splash' || location == '/update') ? '/home' : null,
       };
     },
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const _Splash()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/update', builder: (_, _) => const UpdateRequiredScreen()),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => StaffShell(shell: shell),
         branches: [

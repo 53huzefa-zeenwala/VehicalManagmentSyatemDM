@@ -252,19 +252,70 @@ class AppSettings {
     required this.reminderDelayMinutes,
     required this.reminderRepeatMinutes,
     required this.rowVersion,
+    this.minStaffAppVersion,
+    this.minAdminAppVersion,
   });
 
   factory AppSettings.fromJson(Json json) => AppSettings(
     staffIdPrefix: str(json, 'staffIdPrefix'),
     reminderDelayMinutes: integer(json, 'reminderDelayMinutes'),
     reminderRepeatMinutes: integer(json, 'reminderRepeatMinutes'),
+    minStaffAppVersion: strOrNull(json, 'minStaffAppVersion'),
+    minAdminAppVersion: strOrNull(json, 'minAdminAppVersion'),
     rowVersion: str(json, 'rowVersion'),
   );
 
   final String staffIdPrefix;
   final int reminderDelayMinutes;
   final int reminderRepeatMinutes;
+
+  /// Oldest DM Staff / DM Admin version allowed (D-058); null = no minimum.
+  final String? minStaffAppVersion;
+  final String? minAdminAppVersion;
   final String rowVersion;
+}
+
+/// Compares "major.minor.patch" versions (missing parts count as 0): negative when [a] is older than [b].
+int compareAppVersions(String a, String b) {
+  List<int> parts(String v) => [for (final p in v.split(RegExp(r'[-+ ]')).first.split('.')) int.tryParse(p) ?? 0];
+  final x = parts(a);
+  final y = parts(b);
+  for (var i = 0; i < 3; i++) {
+    final diff = (i < x.length ? x[i] : 0) - (i < y.length ? y[i] : 0);
+    if (diff != 0) {
+      return diff;
+    }
+  }
+  return 0;
+}
+
+/// How many active people use one app version.
+class VersionUsage {
+  const VersionUsage({required this.version, required this.people});
+
+  factory VersionUsage.fromJson(Json json) =>
+      VersionUsage(version: str(json, 'version'), people: integer(json, 'people'));
+
+  final String version;
+  final int people;
+}
+
+/// `GET settings/app-versions` (D-058): versions in use per app, newest first, and how many active people have
+/// not reported one yet (not signed in since, or an older app). A minimum is always picked from these.
+class AppVersions {
+  const AppVersions({required this.staff, required this.staffNotSeen, required this.admin, required this.adminNotSeen});
+
+  factory AppVersions.fromJson(Json json) => AppVersions(
+    staff: (json['staff'] as List? ?? const []).map((e) => VersionUsage.fromJson(asJson(e))).toList(),
+    staffNotSeen: integer(json, 'staffNotSeen'),
+    admin: (json['admin'] as List? ?? const []).map((e) => VersionUsage.fromJson(asJson(e))).toList(),
+    adminNotSeen: integer(json, 'adminNotSeen'),
+  );
+
+  final List<VersionUsage> staff;
+  final int staffNotSeen;
+  final List<VersionUsage> admin;
+  final int adminNotSeen;
 }
 
 /// One row of `GET audit-logs` (AUD-02). Before/after hold only the changed fields (passwords never appear).

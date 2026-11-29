@@ -44,6 +44,7 @@ erDiagram
     Transfers ||--o{ ReminderLogs : ""
     Users ||--o{ Notifications : ""
     Users ||--o{ AuditLogs : ""
+    Users ||--o| UserAppVersions : ""
 ```
 
 ## 3. Tables
@@ -255,7 +256,19 @@ One row (`Id = 1`, check constraint).
 | StaffIdPrefix | varchar(5) | Default `DM`; letters only; never `ADM` (D-037) |
 | ReminderDelayMinutes | int | First reminder after start / departure. Default **120** (D-043), admin changes it |
 | ReminderRepeatMinutes | int | 30 (D-009) |
+| MinStaffAppVersion | varchar(20) null | Oldest DM Staff version allowed, `major.minor.patch`; null = none (D-058) |
+| MinAdminAppVersion | varchar(20) null | Same for DM Admin (D-058) |
 | RowVersion | rowversion | |
+
+### 3.14a UserAppVersions (D-058)
+
+The app version each person last used, so admins pick minimums from versions in use. Separate from `Users` so recording it never changes the account's `RowVersion`. Written when the version changes (sign-in and signed-in requests).
+
+| Column | Type | Notes |
+|---|---|---|
+| UserId | int PK, FK → Users (cascade) | One row per person |
+| Version | varchar(20) | `major.minor.patch` |
+| SeenAtUtc | datetime2(3) | When it was last recorded |
 
 ### 3.15 ErrorLogs (D-032, ARCHITECTURE §6)
 
