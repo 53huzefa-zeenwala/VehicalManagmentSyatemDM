@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/active_trip.dart';
-import 'features/cancel_trip.dart';
+import 'features/common.dart';
+import 'features/emergency_request.dart';
 import 'features/end_trip.dart';
 import 'features/home.dart';
 import 'features/lots.dart';
@@ -24,7 +27,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     ..listen(sessionProvider, (_, next) => session.value = next)
     ..onDispose(session.dispose);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/home',
     refreshListenable: session,
     redirect: (context, state) {
@@ -59,7 +62,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/trip', builder: (_, _) => const ActiveTripScreen()),
       GoRoute(path: '/trip/end', builder: (_, _) => const EndTripScreen()),
       GoRoute(path: '/trip/swap', builder: (_, _) => const SwapScreen()),
-      GoRoute(path: '/trip/cancel', builder: (_, _) => const CancelTripScreen()),
+      GoRoute(path: '/trip/request', builder: (_, _) => const EmergencyRequestScreen()),
       GoRoute(
         path: '/trip/summary/:id',
         builder: (_, state) => TripSummaryScreen(
@@ -79,16 +82,62 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
     ],
   );
+  // Screen trail for crash reports (D-060): every location change, including tab switches.
+  void track() => ErrorReporting.screen(router.routerDelegate.currentConfiguration.uri.path);
+  router.routerDelegate.addListener(track);
+  ref.onDispose(() => router.routerDelegate.removeListener(track));
+  return router;
 });
 
-/// A notification opens its trip (the running one on the trip screen) or its transfer task.
+/// Where a notification leads: its trip (the running one on the trip screen) or its transfer task.
+String? notificationPath(WidgetRef ref, String? targetType, int? targetId) => switch (targetType) {
+  'Trip' when targetId != null => ref.read(activeTripProvider).valueOrNull?.id == targetId ? '/trip' : '/trips/$targetId',
+  'Transfer' when targetId != null => '/transfers/$targetId',
+  _ => null,
+};
+
 Future<void> _openNotification(BuildContext context, WidgetRef ref, AppNotification item) async {
-  switch (item.targetType) {
+  if (item.targetType == 'Trip') {
+    await _reloadActiveTrip(ref); // the notice may be about an admin closing or moving the trip (D-063, D-064)
+  }
+  final path = context.mounted ? notificationPath(ref, item.targetType, item.targetId) : null;
+  if (path != null && context.mounted) {
+    await context.push(path);
+  }
+}
+
+/// Reloads the running trip, so a notice about it opens the right screen: the running trip, or the detail of one an
+/// admin has just ended, cancelled or given to another driver.
+Future<void> _reloadActiveTrip(WidgetRef ref) => ref.read(activeTripProvider.notifier).refresh();
+
+/// A tapped push notification (D-061) opens the same screen as the in-app list.
+void openPush(WidgetRef ref, PushNotice notice) => unawaited(_openPush(ref, notice));
+
+Future<void> _openPush(WidgetRef ref, PushNotice notice) async {
+  if (notice.targetType == 'Trip') {
+    // After a cold start the trip is still loading, and an admin may just have ended or moved it (D-063, D-064).
+    await _reloadActiveTrip(ref);
+  }
+  final path = notificationPath(ref, notice.targetType, notice.targetId);
+  if (path != null) {
+    await ref.read(routerProvider).push(path);
+  }
+}
+
+/// A push arrived while the app is open: reload what it is about (no polling, D-035).
+void onPushReceived(WidgetRef ref, PushNotice notice) {
+  ref
+    ..invalidate(transferTasksProvider)
+    ..invalidate(myProfileProvider);
+  switch (notice.targetType) {
     case 'Trip':
-      final active = ref.read(activeTripProvider).valueOrNull;
-      await context.push(active?.id == item.targetId ? '/trip' : '/trips/${item.targetId}');
-    case 'Transfer':
-      await context.push('/transfers/${item.targetId}');
+      unawaited(_reloadActiveTrip(ref));
+      refreshAfterTripAction(ref); // history badges, lots, this month's hours
+      if (notice.targetId != null) {
+        ref.invalidate(tripDetailProvider(notice.targetId!));
+      }
+    case 'Transfer' when notice.targetId != null:
+      ref.invalidate(transferProvider(notice.targetId!));
   }
 }
 

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../shell.dart';
 import '../state.dart';
 import '../widgets/admin_widgets.dart';
+import '../widgets/live_refresh.dart';
 import 'live.dart';
 
 /// A-24: the five reports (RPT-02), on screen only (no exports, D-012). Hours that cross midnight are split by
@@ -243,7 +244,8 @@ class _StaffHoursScreenState extends ConsumerState<StaffHoursScreen> {
   );
 }
 
-/// R-3: occupancy now per lot and type, plus movements in the period (default today).
+/// R-3: occupancy now per lot and every vehicle type, plus movements in the period (default today). Reloads every
+/// 30 s while on screen and on pull (D-065).
 class LotUtilizationScreen extends ConsumerStatefulWidget {
   const LotUtilizationScreen({super.key});
 
@@ -252,69 +254,96 @@ class LotUtilizationScreen extends ConsumerStatefulWidget {
 }
 
 class _LotUtilizationScreenState extends ConsumerState<LotUtilizationScreen> {
-  DateRange _range = DateRange.lastDays(1);
+  DateRange? _picked;
+
+  /// Today until the admin picks dates, so a screen left open past midnight (GST) moves on to the new day.
+  DateRange get _range => _picked ?? DateRange.lastDays(1);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Lot utilisation')),
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
-      children: [
-        DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r)),
-        const SizedBox(height: 12),
-        KeyedFutureBuilder<LotUtilizationReport>(
-          requestKey: _range,
-          load: () => ref.read(adminReposProvider).lotUtilization(fromGst: _range.from, toGst: _range.to),
-          builder: (context, snapshot, retry) {
-            if (snapshot.hasError) {
-              return ErrorView(error: snapshot.error!, compact: true, onRetry: retry);
-            }
-            if (!snapshot.hasData) {
-              return const SkeletonList(count: 3, height: 110);
-            }
-            final rows = snapshot.data!.rows;
-            if (rows.isEmpty) {
-              return const EmptyView(icon: Icons.local_parking_rounded, title: 'No lots', message: 'Add parking lots first.');
-            }
-            return Column(
-              children: [
-                for (final row in rows) ...[
-                  AppCard(
-                    flat: !row.isActive,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(child: Text(row.lot.name, style: context.text.titleMedium)),
-                            Text('${row.total.occupied} / ${row.total.capacity}', style: dmStyle(16, FontWeight.w800, color: context.dm.text, tabular: true)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        CapacityBar(fill: row.total.fill, isFull: row.total.isFull),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final t in row.byType.where((t) => t.capacity != null))
-                              StatusBadge('${t.type} ${t.occupied}/${t.capacity}', tone: (t.available ?? 1) <= 0 ? Tone.warn : Tone.neutral),
-                          ],
-                        ),
-                        const Divider(height: 20),
-                        KeyValueRow('Trips started here', '${row.tripsStarted}'),
-                        KeyValueRow('Trips returned here', '${row.tripsReturned}'),
-                        KeyValueRow('Transfers out / in', '${row.transfersOut} / ${row.transfersIn}'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            );
+  Widget build(BuildContext context) {
+    final provider = lotUtilizationProvider((_range.from, _range.to));
+    final report = ref.watch(provider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lot utilisation')),
+      body: LiveRefresh(
+        provider: provider,
+        builder: (context, status) => RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(provider);
+            await ref.read(provider.future);
           },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
+            children: [
+              Row(
+                children: [
+                  DateRangeButton(range: _range, onChanged: (r) => setState(() => _picked = r)),
+                  const Spacer(),
+                  UpdatedLabel(status),
+                ],
+              ),
+              const SizedBox(height: 12),
+              AsyncBody(
+                value: report,
+                keepDataOnError: true,
+                loading: const SkeletonList(count: 3, height: 110),
+                onRetry: () => ref.invalidate(provider),
+                data: (data) => data.rows.isEmpty
+                    ? const EmptyView(
+                        icon: Icons.local_parking_rounded,
+                        title: 'No lots',
+                        message: 'Add parking lots first.',
+                      )
+                    : Column(
+                        children: [
+                          for (final row in data.rows) ...[_LotUtilizationCard(row: row), const SizedBox(height: 10)],
+                        ],
+                      ),
+              ),
+              Text('Occupancy is now; trips and transfers are for the dates picked.', style: context.text.bodySmall),
+            ],
+          ),
         ),
-        Text('Occupancy is now; trips and transfers are for the dates picked.', style: context.text.bodySmall),
+      ),
+    );
+  }
+}
+
+class _LotUtilizationCard extends StatelessWidget {
+  const _LotUtilizationCard({required this.row});
+
+  final LotUtilizationRow row;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    flat: !row.isActive,
+    onTap: () => context.push('/lots/${row.lot.id}'),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(row.isActive ? row.lot.name : '${row.lot.name} (inactive)', style: context.text.titleMedium),
+            ),
+            Text(
+              '${row.total.occupied} / ${row.total.capacity}',
+              style: dmStyle(
+                16,
+                FontWeight.w800,
+                color: row.total.isOverCapacity ? context.dm.danger : context.dm.text,
+                tabular: true,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        CapacityBar(fill: row.total.fill, isFull: row.total.isFull),
+        if (row.byType.isNotEmpty) ...[const SizedBox(height: 8), TypeOccupancyBadges(row.byType)],
+        const Divider(height: 20),
+        KeyValueRow('Trips started here', '${row.tripsStarted}'),
+        KeyValueRow('Trips returned here', '${row.tripsReturned}'),
+        KeyValueRow('Transfers out / in', '${row.transfersOut} / ${row.transfersIn}'),
       ],
     ),
   );

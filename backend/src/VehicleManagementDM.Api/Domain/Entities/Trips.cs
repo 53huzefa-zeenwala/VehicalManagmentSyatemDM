@@ -4,9 +4,9 @@ namespace VehicleManagementDM.Api.Domain.Entities;
 
 /// <summary>
 /// One period a vehicle spends outside a lot, from Start to End or Cancel (TRP, DATABASE_DESIGN.md §3.8).
-/// Swaps and hand-overs keep the same trip and add a segment.
+/// Swaps and hand-overs keep the same trip and add a segment. Admin actions on a trip are audited (D-063).
 /// </summary>
-public class Trip
+public class Trip : IAuditable
 {
     public int Id { get; set; }
 
@@ -43,6 +43,14 @@ public class Trip
 
     public string? CancelNote { get; set; }
 
+    /// <summary>The admin who ended or cancelled the trip (D-063, D-064); null when the driver did.</summary>
+    public int? EndedByUserId { get; set; }
+
+    public User? EndedBy { get; set; }
+
+    /// <summary>The admin's reason for ending the trip, sent to the driver (D-063).</summary>
+    public string? EndNote { get; set; }
+
     /// <summary>When the next reminder is due (TRP-06); null once the trip is closed.</summary>
     public DateTime? NextReminderAtUtc { get; set; }
 
@@ -51,6 +59,46 @@ public class Trip
     public byte[] RowVersion { get; set; } = [];
 
     public List<TripSegment> Segments { get; set; } = [];
+
+    public List<TripRequest> Requests { get; set; } = [];
+}
+
+/// <summary>
+/// A driver's emergency request on a running trip (D-064): cancel the ride or change the driver. Admins act on it or
+/// dismiss it; at most one is open per trip, and it closes when the trip ends. Admin actions on it are audited.
+/// </summary>
+public class TripRequest : IAuditable
+{
+    public int Id { get; set; }
+
+    public int TripId { get; set; }
+
+    public Trip Trip { get; set; } = null!;
+
+    public TripRequestKind Kind { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
+
+    public TripRequestStatus Status { get; set; } = TripRequestStatus.Open;
+
+    public int RequestedByUserId { get; set; }
+
+    public User RequestedBy { get; set; } = null!;
+
+    public DateTime CreatedAtUtc { get; set; }
+
+    /// <summary>The admin who acted on or dismissed it; null while open or when the trip ended first.</summary>
+    public int? HandledByUserId { get; set; }
+
+    public User? HandledBy { get; set; }
+
+    /// <summary>When it stopped being open (acted on, dismissed, or the trip ended).</summary>
+    public DateTime? HandledAtUtc { get; set; }
+
+    /// <summary>The admin's note: the cancel note, the change-driver note, or why it was dismissed.</summary>
+    public string? OutcomeNote { get; set; }
+
+    public byte[] RowVersion { get; set; } = [];
 }
 
 /// <summary>Part of a trip with one staff member and one vehicle; hours are counted per segment (BR-06).</summary>

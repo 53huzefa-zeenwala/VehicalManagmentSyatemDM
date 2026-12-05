@@ -1,6 +1,7 @@
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 
@@ -125,6 +126,58 @@ void refreshAfterTripAction(WidgetRef ref) {
   ref
     ..invalidate(lotsProvider)
     ..invalidate(transferTasksProvider)
-    ..invalidate(tripsProvider);
+    ..invalidate(tripsProvider)
+    ..invalidate(myProfileProvider); // the Profile tab stays alive: status, activity, latest trips
   ref.read(sessionProvider.notifier).refreshMe().ignore();
+}
+
+/// The running trip was closed or moved while a trip screen was open (an admin ended or cancelled it, or gave it to
+/// another driver: D-063, D-064). Reloads it, says why and goes home. True when [error] was that; the caller shows
+/// any other error itself.
+Future<bool> leaveIfTripGone(BuildContext context, WidgetRef ref, ApiException error) async {
+  if (error.code != 'TRIP_NOT_ACTIVE' && error.code != 'NOT_YOUR_TRIP') {
+    return false;
+  }
+  refreshAfterTripAction(ref);
+  await ref.read(activeTripProvider.notifier).refresh();
+  if (context.mounted) {
+    showError(context, error);
+    context.go('/home');
+  }
+  return true;
+}
+
+/// A large choice card: icon, title, one line of explanation.
+class OptionCard extends StatelessWidget {
+  const OptionCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    this.tone = Tone.ok,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    selected: selected,
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconTile(icon, tone: tone, size: 40),
+        const SizedBox(height: 10),
+        Text(title, style: context.text.titleSmall),
+        Text(subtitle, style: context.text.bodySmall),
+      ],
+    ),
+  );
 }

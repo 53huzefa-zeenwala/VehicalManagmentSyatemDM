@@ -3,8 +3,8 @@ using VehicleManagementDM.Api.Domain.Enums;
 namespace VehicleManagementDM.Api.Domain.Entities;
 
 /// <summary>
-/// A move of a vehicle between lots, created by an admin (TRF, DATABASE_DESIGN.md §3.10). Whoever confirms
-/// departure drives it (D-020); any staff member may confirm departure and arrival (D-047).
+/// A move of a vehicle between lots, created by an admin for a driver they choose (TRF, DATABASE_DESIGN.md §3.10,
+/// D-062). Only that driver sees it and confirms departure and arrival.
 /// </summary>
 public class Transfer : IAuditable
 {
@@ -32,7 +32,15 @@ public class Transfer : IAuditable
 
     public DateTime CreatedAtUtc { get; set; }
 
-    /// <summary>The staff member who confirmed departure; they drive the vehicle (TRF-02).</summary>
+    /// <summary>
+    /// The staff member the admin chose to drive it (D-062); can change until departure. Null only for transfers
+    /// cancelled before drivers were chosen.
+    /// </summary>
+    public int? DriverId { get; set; }
+
+    public User? Driver { get; set; }
+
+    /// <summary>The staff member who confirmed departure: the driver at that moment (TRF-02).</summary>
     public int? DepartedByUserId { get; set; }
 
     public User? DepartedBy { get; set; }

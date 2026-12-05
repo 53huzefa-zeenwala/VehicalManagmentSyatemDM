@@ -18,7 +18,7 @@
 Two mobile apps (Flutter, Android and iOS), **DM Staff** and **DM Admin**, sharing one core package (D-053), on one ASP.NET Core Web API (.NET 8) and one Microsoft SQL Server database. There is no web portal.
 
 - **Staff** take municipal fleet vehicles (cars, garbage trucks, ambulances…) out of parking lots and bring them back. **The staff member is the driver.** The app records who took which vehicle, from which lot, to which destination and for how long. A live timer runs until the vehicle is back.
-- **Admins** set up the master data (vehicles, staff, lots, destinations), create transfers between lots, and **monitor** activity live and in reports. They never act on trips themselves.
+- **Admins** set up the master data (vehicles, staff, lots, destinations), create transfers between lots, and **monitor** activity live and in reports. They don't drive; since v1.1 they can end a trip a driver forgot (D-063) and act on drivers' emergency requests (D-064).
 
 Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and Staff IDs, Dubai locations, +971 numbers. Single organisation, timezone GST (UTC+4), English in v1, with layouts ready for right-to-left (Arabic later).
 
@@ -28,8 +28,8 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 |---|---|---|
 | Who | Field staff on their **personal phones**. Each staff member drives the vehicles they take out | Supervisors; more admin accounts can be added. Our team creates the first one |
 | Login | Staff ID (`DM` + YY + 5 digits, e.g. `DM2600042`, generated) + password issued by the admin | Admin ID (`ADM` + YY + 5 digits, e.g. `ADM2600001`, D-037) + password |
-| Can | Scan a vehicle; start, swap, cancel and end **their own** trips; confirm transfers; see lots and space; see their own trips and profile | Manage vehicles, categories and types, QR labels, staff, admins, lots, destinations and settings; create transfers; see live trips, the dashboard, reports and the audit log; resolve "Not at a lot" vehicles and set vehicle status |
-| Cannot | Manage master data; see other people's trips | **End, swap or cancel trips; scan QR codes** (monitor only, D-021) |
+| Can | Scan a vehicle; start, swap the vehicle of, and end **their own** trips; send an emergency request (cancel ride, change driver, D-064); confirm transfers; see lots and space; see their own trips and profile | Manage vehicles, categories and types, QR labels, staff, admins, lots, destinations and settings; create transfers; see live trips, the dashboard, reports and the audit log; resolve "Not at a lot" vehicles and set vehicle status |
+| Cannot | Manage master data; see other people's trips | **Swap vehicles on trips; scan QR codes** (D-021). End a forgotten trip only with a reason (D-063); cancel or change driver only on a driver's request (D-064) |
 
 ## 3. Scope (v1)
 
@@ -38,7 +38,7 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 - Staff management (with driving licence), admin management
 - Vehicle catalogue (Category → Type), QR codes (generate, image or PDF label, bulk print)
 - Parking lots (capacity per type, baseline count; no map in v1, D-056), destinations (Area → Location)
-- Trips (start, live timer, reminders, swap or hand-over, cancel, end)
+- Trips (start, live timer, reminders, vehicle swap, end; emergency requests: admins cancel or change the driver, D-064; admins end forgotten trips, D-063)
 - Transfers
 - Push notifications
 - Admin dashboard, live view, on-screen reports
@@ -71,17 +71,22 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 - An **amber live bar** with the plate and a ticking timer is pinned on every staff screen. It turns **red** when overdue.
 - Reminders: the first goes out after a delay the admin sets, then every 30 minutes, to the staff member **and** the admin.
 
-**Swap** (staff, with a reason; the same trip continues, and a new segment starts):
-- **Change vehicle:** the new vehicle must be Available at a lot. For the old vehicle, staff pick the lot where it is or mark "Not at a lot".
-- **Hand over:** another staff member takes over the trip, and must have no active trip.
+**Swap vehicle** (staff, with a reason; the same trip continues, and a new segment starts): the new vehicle must be Available at a lot. For the old vehicle, staff pick the lot where it is or mark "Not at a lot".
 
-**Cancel** (staff): pick a reason (driver, vehicle, technical or other) and add a note. The trip ends now and **its hours still count**. Staff place the vehicle (a lot or "Not at a lot"). The vehicle's status doesn't change; the admin decides.
+**Emergency request** (D-064; staff can no longer cancel or hand over a trip themselves): the driver asks for **Cancel ride** or **Change driver**, with a reason (3–500 chars). One open request per trip. Every active admin gets a push. An admin then:
+- **Cancels the trip:** reason category + note (sent to the driver) + where the vehicle is (a lot or "Not at a lot"). The trip ends now and **its hours still count**; recorded as cancelled by that admin. The vehicle's status doesn't change.
+- **Changes the driver:** picks an active staff member with no trip or transfer; a hand-over segment starts now (reason = the driver's); the trip and its live bar move to the new driver's phone; both are notified.
+- **Declines** with a note; the trip keeps running.
+- If the trip ends first (driver ends it, or an admin ends it), the request closes by itself.
+- The admin does what was asked or declines: cancelling on a "change driver" request (or the reverse) is refused (`REQUEST_KIND_MISMATCH`). A driver sees only the requests they sent; a new driver doesn't see the previous driver's reason.
 
-**End** (staff, own trip only): scan or type the vehicle (it must match) → choose the return lot (any active lot; the origin is pre-selected; a full lot gives a warning but isn't blocked) → confirm → a summary shows the vehicle, category, from and to lots, start, end, duration, driver (staff) and signature.
+**Admin end** (D-063): an admin ends a forgotten trip now, with a reason sent to the driver and where the vehicle is.
 
-**States:** Active → Ended, or Cancelled. There is no "ended by admin" state any more (D-021).
+**End** (staff, own trip only): scan or type the vehicle (it must match) → choose the return lot (any active lot; none is pre-selected, the driver picks where they parked it; a full lot gives a warning but isn't blocked) → confirm → a summary shows the vehicle, category, from and to lots, start, end, duration, driver (staff) and signature.
 
-**Stuck trips (D-024, OI-10 closed):** nobody except the staff member can close a trip. If they can't act, the trip stays Active, reminders continue, it stays overdue in the admin's Live tab and "Needs attention", and hours keep growing. Risk accepted by the owner.
+**States:** Active → Ended, or Cancelled. Who closed it is recorded: the driver, or an admin (`endedBy`, shown as "Ended by admin" / "Cancelled by admin", D-063, D-064).
+
+**Stuck trips:** ~~nobody except the staff member can close a trip (D-024)~~. Since D-063 an admin ends a forgotten trip; since D-064 an admin cancels it or moves it to another driver on request.
 
 ### 4.2 Hours
 
@@ -100,11 +105,10 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 
 ### 4.4 Transfers
 
-- The admin creates a transfer: vehicle + destination lot, with an optional note. **No driver is chosen.**
-- Any staff member confirms departure (D-047), and **whoever confirms it drives**. Hours start then. They must have no active trip, and while driving the transfer they can't start a trip or receive a hand-over (D-026).
-- Any staff member confirms arrival, and hours end.
+- The admin creates a transfer: vehicle + destination lot + **the driver** (an active staff member), with an optional note (D-062). The admin is warned if the driver is on a trip right now (allowed).
+- **Only that driver** sees the transfer and gets its notifications. They confirm departure (hours start) and arrival (hours end). At departure they must have no active trip; while driving the transfer they can't start a trip or receive a hand-over (D-026).
+- Before departure the admin can **change the driver** (both are notified) or cancel it (the driver is notified).
 - The vehicle counts at the origin lot until arrival.
-- The admin can cancel a transfer before departure.
 - A transfer in transit gets the same reminder rule as trips.
 
 ### 4.5 Vehicles, statuses, QR
@@ -117,6 +121,7 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 ### 4.6 Accounts
 
 - Staff profile fields: full name, photo, mobile, optional email, **driving licence number**, Staff ID. **No assigned lots** (D-047).
+- **Profiles (D-066):** own Profile (both apps), staff detail and admin detail show status, member since, app version, activity this month and all time, latest 5 trips and transfers; others' also show last seen and sign-in state (failed tries, locked until). Staff activity = trips, transfers driven, driving time, emergency requests sent; admin activity = trips they ended/cancelled, transfers created, requests answered. "Last seen" = the `UserAppVersions` row, rewritten at least every 5 min while the app is used. Admins have photos.
 - The admin resets staff passwords; our team resets the first admin's. There's no forced password change at first login. Users can change their own password.
 - Lockout after 5 failed attempts, for 15 minutes.
 - Deactivated accounts end their sessions immediately.
@@ -126,7 +131,7 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 ### 4.7 Reports and dashboard (admin)
 
 - **Dashboard:** live count of vehicles on trip, a trips-per-hour chart, trips today, hours out, free spaces, then "Needs attention" (overdue trips, vehicles not at a lot, lots over capacity, transfers waiting).
-- **Live tab:** trips (overdue first) and transfers. No auto-updates: data loads on open and pull to refresh; timers tick on the phone (D-035).
+- **Live tab:** trips (overdue first), transfers, and **Parking** (each lot: occupied of capacity, every vehicle type, its vehicles with any transfer; then vehicles on a trip and not at a lot). Dashboard, each Live view and Lot utilisation reload every 30 s while on screen, on returning to them and on app resume, and stop while hidden; "Updated hh:mm" (or "Couldn't update", last data kept). Other screens load on open and pull to refresh; timers tick on the phone (D-035, D-065).
 - **Trip detail:** read-only, with staff, vehicle, route, segments and the reminder log.
 - **Reports** (5, on screen with filters, no export): vehicle running hours, staff hours and activity (= driver hours), lot utilization, trip log (including cancelled and handed-over trips), transfers.
 - **Audit log:** every admin create, edit, deactivate, status change and transfer.
@@ -220,6 +225,14 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | D-056 | No map or lot coordinates in v1 | Approved |
 | D-057 | Admin app details (all screens, QR label print/share/save, photos) | Approved |
 | D-058 | Minimum app versions: 426 `UPDATE_REQUIRED`, picked from versions in use | Approved |
+| D-059 | Firebase project `dm-vehicle-management` (Android apps registered; config files git-ignored); push not built yet | Approved |
+| D-060 | Sentry in both apps: crashes + API failures with app, version, account, screen and API trail (DSN in `dart_defines`; no names or phone numbers) | Approved |
+| D-061 | Push notifications (FCM) for staff and admins | Built 2026-12-05; needs the service-account key on the server |
+| D-062 | Transfers to an admin-chosen driver; only that driver sees and confirms | Built 2026-12-05 |
+| D-063 | Admin ends a forgotten trip (reason sent to driver, end = now) | Built 2026-12-05 |
+| D-064 | Emergency requests: driver asks admin to cancel / change driver; driver can't do either alone | Built 2026-12-05 |
+| D-065 | Admin Dashboard, Live, lot utilisation auto-refresh every 30 s; Live → Parking view | Built 2026-12-05 |
+| D-066 | Full profiles (own, staff, admin): status, last seen, app version, sign-in state, activity this month / all time, latest trips and transfers; admin detail screen and photo | Built 2026-12-05; admin activity counts to confirm with owner |
 
 ## 8. Phase status
 
@@ -357,6 +370,13 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | 2026-11-27 (later) | Owner's 2nd seed run also got 503 (server still on the old build). `seed-test-data.ps1` now retries sign-in on `DATABASE_NOT_READY` (12 × 5 s; tested against an unreachable database). **Security finding:** the SQL Server error log shows continuous `sa` password-guessing from many internet IPs (hundreds to 1,000+ attempts per IP, 2026-11-20 to 27). Port 1433 must be firewalled and the `sa` password changed (D-052 risk) |
 | 2026-11-27 (later) | Owner changed the `sa` password and limited port 1433 to the dev PC's IP (AWS security group + Windows Firewall rule *SQL 1433 - trusted IPs only*); no outside login attempts since. Dev/test user-secrets updated; 107 tests pass. Seed script run on the server: 2 categories / 4 types, lots TEST-A/TEST-B, 2 areas / 4 locations, vehicles TEST-1001…1005, staff DM2600001/DM2600002; all audited. Verified via SQL |
 | 2026-11-27 (later) | Owner: two apps (staff, admin), staff first, first cut; one repo with shared core; Android only; Emerald Ops approved; toolchain = owner's working setup. D-053–D-055 logged, D-007 superseded, D-014/D-017 approved. Built `app/` workspace (`dm_core` + `apps/staff`) with all staff screens; 17 tests pass, analyzer clean, release APK (66 MB) builds. Not yet checked on a phone |
+| 2026-12-05 | Owner sent a new change list (profiles, live parking, transfer to a chosen driver, admin trip end, emergency requests, push for all, live lot utilisation). Firebase project `dm-vehicle-management` created and both apps registered (D-059); Sentry added (D-060). Planned as 6 parts in `DEVELOPMENT_ROADMAP.md` (D-061–D-065 approved). Sentry now also reports API failures with app, version, account, screen and API trail |
+| 2026-12-05 | v1.1 part 1 built: push notifications (D-061). Device tokens + endpoints, queued Firebase sender, tokens dropped on deactivate / password reset / password change, banner + tap-to-open in both apps. Internal review: 3 important + 4 minor findings fixed. 135 backend + 51 Flutter tests pass |
+| 2026-12-05 | v1.1 part 2 built: transfers to a chosen driver (D-062). Admin picks the driver (busy warning), can change it before departure; only the driver sees, departs and arrives; migration cancels waiting transfers that had no driver |
+| 2026-12-05 | v1.1 part 3 built: admin ends a forgotten trip (D-063): reason + vehicle place (lot or not at a lot), ends now, driver notified, "Ended by admin" in detail and lists, audited `TripEnd`. Part 2 review fixes: scanning a vehicle on its way opens the driver's transfer, pushes refresh open screens, old broadcast transfer notices removed |
+| 2026-12-05 | v1.1 part 4 built: emergency requests (D-064). Staff Emergency (Cancel ride / Change driver + reason) replaces Cancel and Hand-over; admins answer on trip detail (cancel with place, change to a free driver, decline with note); dashboard and Live badges; notifications both ways; audited. Part 3 review fixes (staff app recovers when an admin closed the trip; admin end re-checks under lock; punctuation; vehicle history). Part 4 review fixes (request kind enforced, drivers see only their own requests, reminder job under the trip lock, stronger check constraint, staff keeps the trip on a failed reload) |
+| 2026-12-05 | v1.1 part 6 built: full profiles (D-066). `auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`, admin photo; profile sections shared in `dm_core` (`ProfileSections`); admin detail screen; last seen from the app-version record (5-min refresh, no migration; best-effort, one write per person). Internal review: 6 important + several minor findings fixed (stale staff Profile tab, narrow-phone layout, own-detail privacy, close-time order). 149 backend + 76 Flutter tests pass |
+| 2026-12-05 | v1.1 part 5 built: live parking and lot utilisation (D-065). `GET parking`; admin Live → Parking view; Dashboard, Live views and Lot utilisation reload every 30 s while on screen (`LiveRefresh`: tab showing, route on top, app in foreground), "Updated hh:mm"; over-capacity rows per vehicle type; every type shown; staff End trip no longer pre-selects the origin lot |
 | 2026-11-28 (night) | **Minimum app versions** (D-058), owner's request (as in Sufizz Bikes) plus "admin can't enter a wrong version": apps send the real installed version; API blocks older apps with 426 and records versions in use; admin picks a minimum from that list with a blocking confirm. 129 backend + 39 Flutter tests pass. Staff 1.0.3+2004, admin 1.0.2+3. Not yet deployed |
 | 2026-11-28 (evening) | **Every admin page tested** on the owner's phone (with the staff side of each flow) against a local API; 8 more fixes (staff running trip after switching user, scanner message when camera denied, reset-then-deactivate conflict, history refresh, report formatting). Phone-testing lessons: the owner's phone is in daily use, so input is only sent while a DM app has window focus; Google Password Manager prompts are dismissed (never saved, never "Never"). 114 backend + 33 Flutter tests pass |
 | 2026-11-28 (later) | Admin app tested on the owner's phone with the staff app against a local API (transfer created in admin, driven in staff, seen live in admin). Fixes: staff version code (split-APK 2001 blocked universal updates → staff now 1.0.1+2002, universal builds only), readable vehicle history, admin layout details. 113 backend + 33 Flutter tests pass |

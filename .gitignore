@@ -28,6 +28,9 @@ app/**/android/.gradle/
 app/**/android/app/.cxx/
 app/dart_defines/*.json
 !app/dart_defines/*.example.json
+# Firebase app config (API key, project IDs): public repo, so kept local. Recreate with `flutterfire configure` (DEPLOYMENT.md)
+app/apps/*/android/app/google-services.json
+app/apps/*/lib/firebase_options.dart
 
 # Test kit with live test passwords (made on request; never commit)
 test-kit/

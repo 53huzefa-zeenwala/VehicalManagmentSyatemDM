@@ -8,12 +8,15 @@ namespace VehicleManagementDM.Api.Features.Trips;
 public static class DutyRules
 {
     /// <summary>
-    /// A staff member is busy while they have an active trip or drive an in-transit transfer:
-    /// one person drives one vehicle at a time (BR-02, D-026).
+    /// Staff who are busy: an active trip, or driving an in-transit transfer. One person drives one vehicle at a
+    /// time (BR-02, D-026). The single definition of "busy"; usable inside other queries.
     /// </summary>
-    public static async Task<bool> IsStaffBusyAsync(this AppDbContext db, int staffId, CancellationToken cancellationToken) =>
-        await db.Trips.AnyAsync(t => t.Status == TripStatus.Active && t.CurrentStaffId == staffId, cancellationToken)
-        || await db.Transfers.AnyAsync(t => t.Status == TransferStatus.InTransit && t.DepartedByUserId == staffId, cancellationToken);
+    public static IQueryable<int> BusyStaffIds(this AppDbContext db) =>
+        db.Trips.Where(t => t.Status == TripStatus.Active).Select(t => t.CurrentStaffId)
+            .Concat(db.Transfers.Where(t => t.Status == TransferStatus.InTransit && t.DepartedByUserId != null).Select(t => t.DepartedByUserId!.Value));
+
+    public static Task<bool> IsStaffBusyAsync(this AppDbContext db, int staffId, CancellationToken cancellationToken) =>
+        db.BusyStaffIds().AnyAsync(id => id == staffId, cancellationToken);
 
     /// <summary>The vehicle has a pending or in-transit transfer, so it can't start a trip or be moved by hand.</summary>
     public static Task<bool> HasOpenTransferAsync(this AppDbContext db, int vehicleId, CancellationToken cancellationToken) =>

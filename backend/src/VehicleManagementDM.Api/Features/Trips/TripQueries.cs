@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Paging;
@@ -29,6 +30,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
             .Include(t => t.ReturnLot)
             .Include(t => t.DestinationLocation).ThenInclude(l => l.Area)
             .Include(t => t.CurrentStaff)
+            .Include(t => t.EndedBy)
             .Include(t => t.CurrentVehicle).ThenInclude(v => v.VehicleType).ThenInclude(vt => vt.Category)
             .Include(t => t.CurrentVehicle).ThenInclude(v => v.CurrentLot)
             .Include(t => t.Segments).ThenInclude(s => s.Staff)
@@ -78,8 +80,34 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
                 s.Kind == SegmentKind.VehicleSwap && s.OutgoingVehicleLotId is null)).ToList(),
             trip.ReturnLot is null ? null : Lot(trip.ReturnLot),
             trip.CancelCategory is { } category ? new CancelInfo(category, trip.CancelNote ?? string.Empty) : null,
+            trip.EndedBy is null ? null : Staff(trip.EndedBy),
+            trip.EndNote,
             warnings ?? [],
-            reminders);
+            reminders,
+            // A driver sees only the requests they sent, not a previous driver's reason (D-064).
+            await Requests(db.TripRequests.Where(r => r.TripId == trip.Id && (viewerIsAdmin || r.RequestedByUserId == viewerId)))
+                .ToListAsync(cancellationToken));
+    }
+
+    /// <summary>Drivers' emergency requests for the admin list (D-064), newest first.</summary>
+    public Task<PagedResult<TripRequestResponse>> RequestsAsync(TripRequestQuery query, CancellationToken cancellationToken)
+    {
+        var requests = db.TripRequests.AsNoTracking();
+        if (query.Status is { } status)
+        {
+            requests = requests.Where(r => r.Status == status);
+        }
+
+        return Requests(requests).ToPageAsync(query, cancellationToken);
+    }
+
+    /// <summary>Open requests, oldest first: the order admins should answer them in (dashboard).</summary>
+    public async Task<(int Count, IReadOnlyList<TripRequestResponse> Items)> OpenRequestsAsync(int take, CancellationToken cancellationToken)
+    {
+        var open = db.TripRequests.AsNoTracking().Where(r => r.Status == TripRequestStatus.Open);
+        var count = await open.CountAsync(cancellationToken);
+        var items = await Requests(open, oldestFirst: true).Take(take).ToListAsync(cancellationToken);
+        return (count, items);
     }
 
     /// <summary>The staff member's running trip, if any (TRP-04).</summary>
@@ -135,7 +163,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
         return Summaries(trips.OrderByDescending(t => t.StartedAtUtc).ThenByDescending(t => t.Id)).ToPageAsync(query, cancellationToken);
     }
 
-    /// <summary>Every active trip, overdue first (TRP-05, A-02). No auto-refresh (D-035).</summary>
+    /// <summary>Every active trip, overdue first (TRP-05, A-02). The admin app reloads it every 30 s while on screen (D-065).</summary>
     public async Task<IReadOnlyList<TripSummaryResponse>> LiveAsync(LiveTripsQuery query, CancellationToken cancellationToken)
     {
         var now = Now;
@@ -179,9 +207,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
     /// <summary>Trips taken part in and hours driven in the current GST calendar month (Profile, Home).</summary>
     public async Task<MonthStats> MonthStatsAsync(int staffId, CancellationToken cancellationToken)
     {
-        var today = Gst.Now(timeProvider);
-        var monthStart = GstDayStartUtc(new DateOnly(today.Year, today.Month, 1));
-        var monthEnd = GstDayStartUtc(new DateOnly(today.Year, today.Month, 1).AddMonths(1));
+        var (monthStart, monthEnd) = CurrentMonthUtc();
         var now = Now;
 
         var segments = await db.TripSegments.AsNoTracking()
@@ -193,21 +219,26 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
         return new MonthStats(segments.Select(s => s.TripId).Distinct().Count(), seconds);
     }
 
-    /// <summary>Active staff who could take over a trip: not the caller, not on a trip, not driving a transfer (TRP-07, D-026, D-041).</summary>
-    public async Task<IReadOnlyList<StaffRef>> HandoverCandidatesAsync(int callerId, string? search, CancellationToken cancellationToken)
+    /// <summary>The current GST calendar month as a UTC range [start, end).</summary>
+    public (DateTime Start, DateTime End) CurrentMonthUtc()
     {
-        var staff = db.Users.AsNoTracking()
-            .Where(u => u.Role == UserRole.Staff && u.IsActive && u.Id != callerId)
-            .Where(u => !db.Trips.Any(t => t.Status == TripStatus.Active && t.CurrentStaffId == u.Id))
-            .Where(u => !db.Transfers.Any(t => t.Status == TransferStatus.InTransit && t.DepartedByUserId == u.Id));
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var text = search.Trim();
-            staff = staff.Where(u => u.FullName.Contains(text) || u.LoginId.Contains(text));
-        }
+        var today = Gst.Now(timeProvider);
+        var first = new DateOnly(today.Year, today.Month, 1);
+        return (GstDayStartUtc(first), GstDayStartUtc(first.AddMonths(1)));
+    }
 
-        var users = await staff.OrderBy(u => u.FullName).Take(50).ToListAsync(cancellationToken);
-        return users.Select(Staff).ToList();
+    /// <summary>
+    /// The latest <paramref name="count"/> trips matching <paramref name="filter"/> (profiles): newest start first, or
+    /// newest end first with <paramref name="byEnd"/> (trips an admin closed).
+    /// </summary>
+    public async Task<IReadOnlyList<TripSummaryResponse>> LatestAsync(
+        Expression<Func<Trip, bool>> filter, int count, CancellationToken cancellationToken, bool byEnd = false)
+    {
+        var trips = db.Trips.AsNoTracking().Where(filter);
+        var ordered = byEnd
+            ? trips.OrderByDescending(t => t.EndedAtUtc).ThenByDescending(t => t.Id)
+            : trips.OrderByDescending(t => t.StartedAtUtc).ThenByDescending(t => t.Id);
+        return await Summaries(ordered.Take(count)).ToListAsync(cancellationToken);
     }
 
     public static bool IsOverdue(Trip trip, DateTime nowUtc) =>
@@ -236,7 +267,8 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
     private static VehicleRef VehicleRef(Vehicle vehicle) =>
         new(vehicle.Id, vehicle.RegistrationNumber, vehicle.VehicleType.Category.Name, vehicle.VehicleType.Name);
 
-    private async Task<long> SegmentSecondsAsync(int staffId, DateTime rangeStart, DateTime rangeEnd, CancellationToken cancellationToken)
+    /// <summary>Hours a staff member drove in [rangeStart, rangeEnd): trip segments and transfers (BR-06, TRF-05), in seconds.</summary>
+    public async Task<long> SegmentSecondsAsync(int staffId, DateTime rangeStart, DateTime rangeEnd, CancellationToken cancellationToken)
     {
         var now = Now;
         var segments = await db.TripSegments.AsNoTracking()
@@ -277,6 +309,46 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
                 t.CurrentStaff.FullName,
                 t.CurrentStaff.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, t.CurrentStaff.PhotoFileName)),
             new VehicleRef(t.CurrentVehicle.Id, t.CurrentVehicle.RegistrationNumber, t.CurrentVehicle.VehicleType.Category.Name, t.CurrentVehicle.VehicleType.Name),
-            t.Segments.Count));
+            t.Segments.Count,
+            t.EndedByUserId != null,
+            t.Requests.Any(r => r.Status == TripRequestStatus.Open)));
+    }
+
+    private static IQueryable<TripRequestResponse> Requests(IQueryable<TripRequest> requests, bool oldestFirst = false)
+    {
+        var ordered = oldestFirst
+            ? requests.OrderBy(r => r.CreatedAtUtc).ThenBy(r => r.Id)
+            : requests.OrderByDescending(r => r.CreatedAtUtc).ThenByDescending(r => r.Id);
+        return ordered.Select(r => new TripRequestResponse(
+            r.Id,
+            r.TripId,
+            r.Kind,
+            r.Reason,
+            r.Status,
+            new StaffRef(
+                r.RequestedBy.Id,
+                r.RequestedBy.LoginId,
+                r.RequestedBy.FullName,
+                r.RequestedBy.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, r.RequestedBy.PhotoFileName)),
+            r.CreatedAtUtc,
+            r.HandledBy == null
+                ? null
+                : new StaffRef(
+                    r.HandledBy.Id,
+                    r.HandledBy.LoginId,
+                    r.HandledBy.FullName,
+                    r.HandledBy.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, r.HandledBy.PhotoFileName)),
+            r.HandledAtUtc,
+            r.OutcomeNote,
+            new VehicleRef(
+                r.Trip.CurrentVehicle.Id,
+                r.Trip.CurrentVehicle.RegistrationNumber,
+                r.Trip.CurrentVehicle.VehicleType.Category.Name,
+                r.Trip.CurrentVehicle.VehicleType.Name),
+            new StaffRef(
+                r.Trip.CurrentStaff.Id,
+                r.Trip.CurrentStaff.LoginId,
+                r.Trip.CurrentStaff.FullName,
+                r.Trip.CurrentStaff.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, r.Trip.CurrentStaff.PhotoFileName))));
     }
 }

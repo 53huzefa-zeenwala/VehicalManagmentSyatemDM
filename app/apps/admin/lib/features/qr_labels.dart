@@ -164,7 +164,8 @@ class _QrLabelScreenState extends ConsumerState<QrLabelScreen> {
           return doc.save();
         },
       );
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      ErrorReporting.reportCaught(error, stackTrace, action: 'print QR labels');
       if (mounted) {
         showMessage(context, 'Printing failed: $error');
       }
@@ -181,7 +182,8 @@ class _QrLabelScreenState extends ConsumerState<QrLabelScreen> {
         files.add(XFile(file.path, mimeType: 'image/png'));
       }
       await Share.shareXFiles(files, subject: _single ? 'QR label ${labels.first.registrationNumber}' : 'QR labels');
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      ErrorReporting.reportCaught(error, stackTrace, action: 'share QR labels');
       if (mounted) {
         showMessage(context, 'Sharing failed: $error');
       }
@@ -203,7 +205,8 @@ class _QrLabelScreenState extends ConsumerState<QrLabelScreen> {
       if (mounted) {
         showMessage(context, images.length == 1 ? 'Saved to your photos.' : '${images.length} sheets saved to your photos.');
       }
-    } on GalException catch (error) {
+    } on GalException catch (error, stackTrace) {
+      ErrorReporting.reportCaught(error, stackTrace, action: 'save QR labels');
       if (mounted) {
         showMessage(context, 'Saving failed: ${error.type.message}');
       }

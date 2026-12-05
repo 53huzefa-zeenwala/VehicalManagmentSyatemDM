@@ -260,9 +260,9 @@ class _RunningHero extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 style: glass,
-                onPressed: () => context.push('/trip/cancel'),
-                icon: const Icon(Icons.close_rounded),
-                label: const Text('Cancel'),
+                onPressed: () => context.push('/trip/request'),
+                icon: const Icon(Icons.sos_rounded),
+                label: Text(trip.openRequest == null ? 'Emergency' : 'Request sent'),
               ),
             ),
           ],
@@ -288,7 +288,7 @@ class _TransferTasksCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Transfers', style: context.text.titleMedium),
+            Text('Your transfers', style: context.text.titleMedium),
             const SizedBox(height: 4),
             for (final transfer in all.take(4))
               ListTile(

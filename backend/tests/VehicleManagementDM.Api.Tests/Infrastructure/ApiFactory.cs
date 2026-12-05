@@ -8,6 +8,7 @@ using VehicleManagementDM.Api.Common.Database;
 using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Entities;
 using VehicleManagementDM.Api.Domain.Enums;
+using VehicleManagementDM.Api.Features.Notifications;
 
 namespace VehicleManagementDM.Api.Tests.Infrastructure;
 
@@ -29,6 +30,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public string FallbackLogDirectory => Path.Combine(TempRoot, "logs");
 
     public string FilesRoot => Path.Combine(TempRoot, "files");
+
+    /// <summary>Records the push notifications the API sends (D-061) instead of calling Firebase.</summary>
+    public FakePushTransport Push { get; } = new();
 
     protected virtual string ConnectionString => TestDatabase.ConnectionStringFor(DatabaseName);
 
@@ -52,7 +56,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Seed:FirstAdmin:Password"] = AdminPassword,
         }));
         builder.ConfigureTestServices(services =>
-            services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly));
+        {
+            services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly);
+            services.AddSingleton<IPushTransport>(Push);
+        });
     }
 
     public virtual async Task InitializeAsync()

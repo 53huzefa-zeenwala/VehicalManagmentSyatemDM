@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:staff/features/home.dart';
+import 'package:staff/features/profile.dart';
 import 'package:staff/features/trips.dart';
 import 'package:staff/state.dart';
 
@@ -188,5 +189,44 @@ void main() {
 
     expect(find.text('TEST-1003'), findsOneWidget);
     expect(find.text('Handed over'), findsOneWidget);
+  });
+
+  testWidgets('profile shows status, app version and activity this month and all time', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
+          myProfileProvider.overrideWith(
+            (ref) async => Profile.fromJson({
+              'id': 7,
+              'loginId': 'DM2600001',
+              'role': 'Staff',
+              'fullName': 'Test Driver One',
+              'mobile': '+971500000011',
+              'licenceNumber': 'LIC-1',
+              'isActive': true,
+              'isBusy': false,
+              'memberSinceUtc': '2026-11-01T08:00:00Z',
+              'lastSeenAtUtc': '2026-12-05T06:00:00Z',
+              'appVersion': '1.1.0',
+              'thisMonth': {'trips': 3, 'transfers': 1, 'seconds': 5400, 'requests': 0},
+              'allTime': {'trips': 12, 'transfers': 4, 'seconds': 36000, 'requests': 2},
+              'recentTrips': <Object>[],
+              'recentTransfers': <Object>[],
+            }),
+          ),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ProfileScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Free'), findsOneWidget);
+    expect(find.text('1.1.0'), findsOneWidget);
+    expect(find.text('Last seen'), findsNothing); // it's you, now
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('10h 00m'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('No transfers given yet.'), 200);
+    expect(find.text('No trips yet.'), findsOneWidget);
   });
 }

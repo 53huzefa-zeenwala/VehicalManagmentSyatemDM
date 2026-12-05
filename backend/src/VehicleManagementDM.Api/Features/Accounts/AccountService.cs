@@ -8,6 +8,7 @@ using VehicleManagementDM.Api.Common.Validation;
 using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Entities;
 using VehicleManagementDM.Api.Domain.Enums;
+using VehicleManagementDM.Api.Features.Trips;
 
 namespace VehicleManagementDM.Api.Features.Accounts;
 
@@ -20,7 +21,8 @@ public sealed class AccountService(
     LoginIdGenerator loginIdGenerator,
     FileStore fileStore)
 {
-    private static readonly Expression<Func<User, StaffResponse>> ToStaff = u => new StaffResponse(
+    /// <summary>Includes whether the person is on a trip or driving a transfer now (D-026), for the transfer driver picker (D-062).</summary>
+    private Expression<Func<User, StaffResponse>> ToStaff => u => new StaffResponse(
         u.Id,
         u.LoginId,
         u.FullName,
@@ -29,11 +31,20 @@ public sealed class AccountService(
         u.LicenceNumber ?? string.Empty,
         u.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, u.PhotoFileName),
         u.IsActive,
+        db.BusyStaffIds().Contains(u.Id),
         u.CreatedAtUtc,
         u.RowVersion);
 
     private static readonly Expression<Func<User, AdminResponse>> ToAdmin = u => new AdminResponse(
-        u.Id, u.LoginId, u.FullName, u.Mobile, u.Email, u.IsActive, u.CreatedAtUtc, u.RowVersion);
+        u.Id,
+        u.LoginId,
+        u.FullName,
+        u.Mobile,
+        u.Email,
+        u.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, u.PhotoFileName),
+        u.IsActive,
+        u.CreatedAtUtc,
+        u.RowVersion);
 
     // ----- Staff -----
 
@@ -117,6 +128,7 @@ public sealed class AccountService(
         {
             user.IsActive = request.IsActive;
             user.SecurityStamp = User.NewSecurityStamp();
+            await ForgetPhonesAsync(user.Id, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -130,13 +142,34 @@ public sealed class AccountService(
         user.SecurityStamp = User.NewSecurityStamp();
         user.FailedLoginCount = 0;
         user.LockoutEndUtc = null;
+        await ForgetPhonesAsync(user.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Ended sessions also stop push to the account's phones (D-061), in the same save: a lost or shared phone
+    /// must not keep showing trip details on its lock screen. The person's phone registers again at next sign-in.
+    /// </summary>
+    private async Task ForgetPhonesAsync(int userId, CancellationToken cancellationToken) =>
+        db.DeviceTokens.RemoveRange(await db.DeviceTokens.Where(t => t.UserId == userId).ToListAsync(cancellationToken));
 
     /// <summary>Stores a new staff photo (up to 20 MB, JPEG or PNG) and removes the old one (D-034).</summary>
     public async Task<StaffResponse> SetStaffPhotoAsync(int id, Stream content, CancellationToken cancellationToken)
     {
-        var user = await FindAsync(id, UserRole.Staff, cancellationToken);
+        await SetPhotoAsync(id, UserRole.Staff, content, cancellationToken);
+        return await GetStaffAsync(id, cancellationToken);
+    }
+
+    /// <summary>Same for an admin's photo (profiles, roadmap part 6). People's photos share one folder.</summary>
+    public async Task<AdminResponse> SetAdminPhotoAsync(int id, Stream content, CancellationToken cancellationToken)
+    {
+        await SetPhotoAsync(id, UserRole.Admin, content, cancellationToken);
+        return await GetAdminAsync(id, cancellationToken);
+    }
+
+    private async Task SetPhotoAsync(int id, UserRole role, Stream content, CancellationToken cancellationToken)
+    {
+        var user = await FindAsync(id, role, cancellationToken);
         var previous = user.PhotoFileName;
         await fileStore.SaveAsync(FileKind.StaffPhoto, content, async name =>
         {
@@ -148,8 +181,6 @@ public sealed class AccountService(
         {
             fileStore.Delete(FileKind.StaffPhoto, previous);
         }
-
-        return await GetStaffAsync(id, cancellationToken);
     }
 
     private async Task<User> FindAsync(int id, UserRole role, CancellationToken cancellationToken) =>

@@ -15,5 +15,7 @@ class StaffApp extends ConsumerWidget {
     darkTheme: AppTheme.dark(),
     themeMode: ref.watch(themeModeProvider),
     routerConfig: ref.watch(routerProvider),
+    // Pushes received while open, and tapped ones (D-061).
+    builder: (_, child) => PushListener(onOpen: openPush, onReceived: onPushReceived, child: child!),
   );
 }

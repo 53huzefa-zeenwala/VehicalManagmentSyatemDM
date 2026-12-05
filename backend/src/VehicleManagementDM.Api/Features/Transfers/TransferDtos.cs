@@ -14,8 +14,19 @@ public sealed class CreateTransferRequest
     [Range(1, int.MaxValue, ErrorMessage = "Pick the destination lot.")]
     public int ToLotId { get; init; }
 
+    /// <summary>The staff member who drives it (D-062).</summary>
+    [Range(1, int.MaxValue, ErrorMessage = "Pick the driver.")]
+    public int DriverId { get; init; }
+
     [StringLength(500, ErrorMessage = "The note can have at most 500 characters.")]
     public string? Note { get; init; }
+}
+
+/// <summary>Gives a transfer that hasn't departed to another driver (D-062).</summary>
+public sealed class ChangeTransferDriverRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Pick the driver.")]
+    public int DriverId { get; init; }
 }
 
 public sealed class TransferQuery : PageQuery
@@ -27,6 +38,8 @@ public sealed class TransferQuery : PageQuery
 
     public int? VehicleId { get; init; }
 
+    public int? DriverId { get; init; }
+
     /// <summary>First GST day (inclusive) the transfer was created.</summary>
     public DateOnly? From { get; init; }
 
@@ -34,7 +47,11 @@ public sealed class TransferQuery : PageQuery
     public DateOnly? To { get; init; }
 }
 
-/// <summary>A transfer with its timeline (A-07, S-22). The driver is whoever confirmed departure (D-020).</summary>
+/// <summary>
+/// A transfer with its timeline (A-07, S-22). <see cref="Driver"/> is the staff member the admin chose (D-062);
+/// null only for old transfers cancelled before drivers were chosen. Warnings: a full lot at arrival (BR-09), or
+/// a driver who is busy at creation or change of driver.
+/// </summary>
 public sealed record TransferResponse(
     int Id,
     TransferStatus Status,
@@ -54,5 +71,5 @@ public sealed record TransferResponse(
     bool IsOverdue,
     IReadOnlyList<Notice> Warnings);
 
-/// <summary>What staff can act on: transfers waiting for someone to drive them, and transfers on the road.</summary>
+/// <summary>The signed-in driver's transfers: waiting for departure, and on the road (S-22, D-062).</summary>
 public sealed record TransferTasksResponse(IReadOnlyList<TransferResponse> AwaitingDeparture, IReadOnlyList<TransferResponse> InTransit);

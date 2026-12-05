@@ -14,13 +14,16 @@ namespace VehicleManagementDM.Api.Common.Auth;
 /// were handed out before this check existed are covered too. The minimums are read from the settings row and
 /// cached briefly; saving the settings refreshes the cache at once.
 /// </summary>
-public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvider timeProvider)
+public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<AppVersionGate> logger)
 {
     public const string Header = "X-App-Version";
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
+    /// <summary>How stale "last seen" may get: the row is rewritten at most this often per person while the version stays the same.</summary>
+    public static readonly TimeSpan SeenEvery = TimeSpan.FromMinutes(5);
+
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly ConcurrentDictionary<int, string> _recorded = new();
+    private readonly ConcurrentDictionary<int, (string Version, DateTime WrittenAtUtc)> _recorded = new();
     private (Version? Staff, Version? Admin)? _minimums;
     private DateTimeOffset _loadedAt;
 
@@ -61,8 +64,11 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
     }
 
     /// <summary>
-    /// Remembers the version a person's app reported (UserAppVersions), so admins pick minimums from versions in use.
-    /// Writes only when the version differs from the last one seen by this server process.
+    /// Remembers the version a person's app reported and when (UserAppVersions): admins pick minimums from versions in
+    /// use, and profiles show "last seen". Writes when the version differs from the last one this server process wrote,
+    /// or when that write is older than <see cref="SeenEvery"/>, so "last seen" is at most that stale. One request per
+    /// person claims each write (the apps send several at once), and a failed write never fails the request: it is
+    /// logged and retried by a later request.
     /// </summary>
     public async Task RecordAsync(int userId, string? clientVersion, CancellationToken cancellationToken)
     {
@@ -72,14 +78,39 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
         }
 
         var version = Format(parsed);
-        if (_recorded.TryGetValue(userId, out var known) && known == version)
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var claim = (version, now);
+        var claimed = _recorded.TryGetValue(userId, out var known)
+            ? (known.Version != version || now - known.WrittenAtUtc >= SeenEvery) && _recorded.TryUpdate(userId, claim, known)
+            : _recorded.TryAdd(userId, claim);
+        if (!claimed)
         {
-            return;
+            return; // written recently, or another request of this person is writing it now
         }
 
+        var written = false;
+        try
+        {
+            await WriteAsync(userId, version, now, cancellationToken);
+            written = true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Could not record app version {Version} for user {UserId}", version, userId);
+        }
+        finally
+        {
+            if (!written)
+            {
+                _recorded.TryRemove(KeyValuePair.Create(userId, claim)); // let the next request try again
+            }
+        }
+    }
+
+    private async Task WriteAsync(int userId, string version, DateTime now, CancellationToken cancellationToken)
+    {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var now = timeProvider.GetUtcNow().UtcDateTime;
         var updated = await db.UserAppVersions.Where(v => v.UserId == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(v => v.Version, version).SetProperty(v => v.SeenAtUtc, now), cancellationToken);
         if (updated == 0)
@@ -91,11 +122,9 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
             }
             catch (DbUpdateException)
             {
-                // A parallel request inserted it first; the next request updates it if needed.
+                // Another server process inserted it first; its row is as fresh as this one.
             }
         }
-
-        _recorded[userId] = version;
     }
 
     /// <summary>Call after the settings change so the new minimums apply immediately.</summary>
@@ -140,7 +169,8 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
 
 /// <summary>
 /// Applies <see cref="AppVersionGate"/> to signed-in API requests. Files (images load without the header),
-/// health and sign-out stay open so an outdated app can still show pictures and let the person sign out.
+/// health, sign-out and removing the phone's push token stay open so an outdated app can still show pictures and
+/// let the person sign out.
 /// </summary>
 public sealed class AppVersionMiddleware(RequestDelegate next)
 {
@@ -150,7 +180,8 @@ public sealed class AppVersionMiddleware(RequestDelegate next)
         if (context.User.Identity?.IsAuthenticated == true
             && path.StartsWithSegments("/api/v1")
             && !path.StartsWithSegments("/api/v1/files")
-            && !path.StartsWithSegments("/api/v1/auth/logout"))
+            && !path.StartsWithSegments("/api/v1/auth/logout")
+            && !(HttpMethods.IsDelete(context.Request.Method) && path.StartsWithSegments("/api/v1/devices/push-token")))
         {
             var role = context.User.IsInRole(Roles.Admin) ? UserRole.Admin : UserRole.Staff;
             var version = context.Request.Headers[AppVersionGate.Header].ToString();

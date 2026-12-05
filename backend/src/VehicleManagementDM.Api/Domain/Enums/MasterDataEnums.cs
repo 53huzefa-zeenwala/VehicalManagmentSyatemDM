@@ -9,7 +9,7 @@ public enum VehicleStatus
     UnderMaintenance,
 }
 
-/// <summary>Trip state (BR-10). There is no "ended by admin" (D-021).</summary>
+/// <summary>Trip state (BR-10). An admin can end (D-063) or cancel (D-064) a trip; <c>Trip.EndedByUserId</c> says so.</summary>
 public enum TripStatus
 {
     Active,
@@ -34,6 +34,25 @@ public enum CancelCategory
     Other,
 }
 
+/// <summary>What a driver asks the admins to do with a running trip (D-064).</summary>
+public enum TripRequestKind
+{
+    CancelRide,
+    ChangeDriver,
+}
+
+/// <summary>
+/// Emergency request state (D-064): Open → Done (an admin acted), Dismissed (an admin declined, with a note) or
+/// Closed (the trip ended before anyone acted).
+/// </summary>
+public enum TripRequestStatus
+{
+    Open,
+    Done,
+    Dismissed,
+    Closed,
+}
+
 /// <summary>Transfer state (BR-10): PendingDeparture → InTransit → Completed, or PendingDeparture → Cancelled.</summary>
 public enum TransferStatus
 {
@@ -54,6 +73,13 @@ public enum NotificationType
     TransferAwaitingArrival,
     TripCancelled,
     VehicleReleased,
+    TransferCancelled,
+    TransferReassigned,
+    TripEndedByAdmin,
+    TripRequestOpened,
+    TripRequestDone,
+    TripRequestDismissed,
+    TripAssigned,
 }
 
 /// <summary>Parking lot type (LOT-01).</summary>

@@ -56,11 +56,21 @@ abstract final class ScanFlow {
       }
 
       final reason = lookup.blockReason;
-      if (reason?.code == 'VEHICLE_IN_TRANSFER' && result.qr != null) {
-        final transfer = await repos.transferByVehicle(result.qr!);
-        if (context.mounted) {
-          await context.push('/transfers/${transfer.id}');
+      if (reason?.code == 'VEHICLE_IN_TRANSFER') {
+        // Only the chosen driver can act on a transfer (D-062): open it if it's mine, otherwise explain the block.
+        final tasks = await repos.transferTasks();
+        final mine = [
+          ...tasks.awaitingDeparture,
+          ...tasks.inTransit,
+        ].where((t) => t.vehicle.id == lookup.vehicle.id).firstOrNull;
+        if (mine != null) {
+          if (context.mounted) {
+            await context.push('/transfers/${mine.id}');
+          }
+          return;
         }
+      }
+      if (!context.mounted) {
         return;
       }
       if (reason?.code == 'STAFF_HAS_ACTIVE_TRIP') {

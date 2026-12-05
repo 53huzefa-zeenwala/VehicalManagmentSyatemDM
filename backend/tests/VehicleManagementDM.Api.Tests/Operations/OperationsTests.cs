@@ -47,11 +47,14 @@ public sealed class OperationsTests(ApiFactory factory)
     {
         var world = await TripWorld.CreateAsync(factory);
         var trip = await world.StartedTripAsync();
-        (await world.Staff.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/cancel", new { category = "Vehicle", note = "Brakes", vehicleLotId = world.Lot.Id })).EnsureSuccessStatusCode();
+        var replacement = await world.AnotherVehicleAsync();
+        (await world.Staff.PostAsJsonAsync(
+            $"/api/v1/trips/{trip.Id}/swap-vehicle",
+            new { newVehicleQrToken = replacement.QrToken, reason = "Brakes", oldVehicleLotId = world.Lot.Id })).EnsureSuccessStatusCode();
         var (_, otherAdmin) = (0, await factory.AdminClientAsync());
 
         var inbox = await ApiAssert.OkAsync<NotificationPage>(await otherAdmin.GetAsync("/api/v1/notifications?pageSize=100"));
-        var cancelled = Assert.Single(inbox.Items, n => n.Type == NotificationType.TripCancelled && n.TargetId == trip.Id);
+        var cancelled = Assert.Single(inbox.Items, n => n.Type == NotificationType.VehicleReleased && n.TargetId == trip.Id);
         Assert.Contains("Brakes", cancelled.Body);
 
         Assert.Equal(HttpStatusCode.NoContent, (await otherAdmin.PostAsync($"/api/v1/notifications/{cancelled.Id}/read", null)).StatusCode);

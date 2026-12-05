@@ -22,17 +22,17 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-011 | 2026-11-22 | Business logic | Staff ID format `DM` + YY + 5-digit sequence | Approved 2026-11-22 |
 | D-012 | 2026-11-22 | Business logic | Business rules batch 4 (form 5 + final questions) | Approved; Driver ID part superseded by D-020 |
 | D-013 | 2026-11-22 | Process | `REQUIREMENTS.md` v1.0 approved, including P-01 to P-22; Phase 1 closed | Approved; P-02, P-11 superseded (D-020, D-021) → v1.1 |
-| D-014 | 2026-11-22 | UX/UI | UX structure: role-based navigation, active-trip bar, flows (UX-01 to UX-11) | Approved (2026-11-27, D-054) |
+| D-014 | 2026-11-22 | UX/UI | UX structure: role-based navigation, active-trip bar, flows (UX-01 to UX-11) | Approved (2026-11-27, D-054); End-trip return-lot pre-selection removed by D-065 (2026-12-05) |
 | D-015 | 2026-11-22 | UX/UI | Design system v0.1 "Fleet Signage": tokens, fonts, icons, components | Rejected |
 | D-016 | 2026-11-22 | Process | Review the UX structure and design system together, on themed screens | Approved |
 | D-017 | 2026-11-22 | UX/UI | New visual direction "Emerald Ops" (colours chosen by Claude, as the owner delegated) | Approved (2026-11-27, D-054) |
 | D-018 | 2026-11-22 | Process | Design deliverables = dummy app → screenshots → PDF; project knowledge base | Approved |
 | D-019 | 2026-11-22 | UX/UI | Centre Scan button in both tab bars (UX-12) | Superseded by D-022 |
-| D-020 | 2026-11-23 | Business logic | The staff member is the driver; no separate driver records | Approved |
-| D-021 | 2026-11-23 | Business logic | Admins monitor only: no ending, swapping, cancelling or scanning | Approved |
+| D-020 | 2026-11-23 | Business logic | The staff member is the driver; no separate driver records | Approved; transfer driver part superseded by D-062 (2026-12-05) |
+| D-021 | 2026-11-23 | Business logic | Admins monitor only: no ending, swapping, cancelling or scanning | Approved; partly superseded by D-063 and D-064 (2026-12-05) |
 | D-022 | 2026-11-23 | UX/UI | Tab bars: Staff = Home · Trips · Scan · Lots · Profile; Admin = 4 tabs, no Scan | Approved |
 | D-023 | 2026-11-23 | Business logic | Attendance removed from the app (v1 scope) | Approved |
-| D-024 | 2026-11-26 | Business logic | Stuck trips (staff can't act) stay open; risk OI-10 accepted | Approved |
+| D-024 | 2026-11-26 | Business logic | Stuck trips (staff can't act) stay open; risk OI-10 accepted | Approved; superseded by D-063 (2026-12-05) |
 | D-025 | 2026-11-26 | Process | Development continues on a Windows 11 machine (project started on a Mac) | Approved |
 | D-026 | 2026-11-26 | Business logic | Driving a transfer counts as the staff member's one active trip | Approved |
 | D-027 | 2026-11-26 | Process | Start backend (API) development now, ahead of Phases 4–6 (owner instruction) | Approved |
@@ -43,20 +43,20 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-032 | 2026-11-26 | API | Every error logged and returned in one JSON format, never HTML; real error sent where possible | Approved (format details proposed in D-033) |
 | D-033 | 2026-11-26 | Architecture | API structure and conventions: `ARCHITECTURE.md` (v0.1, answers in v0.2) | Approved 2026-11-26 |
 | D-034 | 2026-11-26 | Architecture | Photos and signatures stored in a server folder; DB keeps only the API-generated unique file name | Approved |
-| D-035 | 2026-11-26 | Business logic | No live auto-updates: users refresh manually | Approved |
+| D-035 | 2026-11-26 | Business logic | No live auto-updates: users refresh manually | Approved; superseded for admin Dashboard, Live and lot utilisation by D-065 (2026-12-05) |
 | D-036 | 2026-11-26 | Security | Self-signed HTTPS certificate; the app accepts every certificate (risk accepted) | Approved |
 | D-037 | 2026-11-26 | Business logic | Admin ID format `ADM` + YY + 5 digits | Approved |
 | D-038 | 2026-11-26 | Process | Dev and test databases on the server's SQL Server (separate from production) | Approved |
-| D-039 | 2026-11-26 | Architecture | Notifications: in-app list now; push (FCM) plugged in later | Approved |
+| D-039 | 2026-11-26 | Architecture | Notifications: in-app list now; push (FCM) plugged in later | Approved; superseded by D-061 (2026-12-05) |
 | D-040 | 2026-11-26 | Architecture | QR images and PDF labels generated in the Flutter app; API returns label data | Approved |
-| D-041 | 2026-11-26 | Business logic | Hand-over needs no action from the receiving staff member | Approved |
+| D-041 | 2026-11-26 | Business logic | Hand-over needs no action from the receiving staff member | Approved; superseded by D-064 (2026-12-05) |
 | D-042 | 2026-11-26 | Architecture | API implementation plan (milestones M0–M6); photo uploads up to 20 MB | Approved |
 | D-043 | 2026-11-26 | Database | Data rules Q1–Q4 and `DATABASE_DESIGN.md` v0.2 approved; M0 closed | Approved |
 | D-044 | 2026-11-27 | Security | Password length 8–128 characters; unknown API routes answer 404 to everyone | Approved (route part changed by owner) |
 | D-045 | 2026-11-27 | Business logic | Settings limits (prefix 1–5 letters, reminder delay 1–1,440 min) and M2 scope notes | Approved |
 | D-046 | 2026-11-27 | Business logic | Trip details settled while building M3 (origin = vehicle's lot, swap from any active lot, overdue rule, visibility) | Approved |
-| D-047 | 2026-11-27 | Business logic | Staff have no assigned lots: any staff member (the driver) can start from any active lot and confirm any transfer | Approved |
-| D-048 | 2026-11-27 | Business logic | Details settled while building M4–M6 (transfer rules, notification audiences, dashboard and report definitions, deployment layout) | Approved |
+| D-047 | 2026-11-27 | Business logic | Staff have no assigned lots: any staff member (the driver) can start from any active lot and confirm any transfer | Approved; transfer part superseded by D-062 (2026-12-05) |
+| D-048 | 2026-11-27 | Business logic | Details settled while building M4–M6 (transfer rules, notification audiences, dashboard and report definitions, deployment layout) | Approved; transfer audience and visibility superseded by D-062 (2026-12-05) |
 | D-049 | 2026-11-27 | Architecture | API controllers live in one `Controllers/` folder; business logic stays in `Features/<Area>` | Approved |
 | D-050 | 2026-11-27 | Deployment | API hosted in IIS on the app server, port 8445 (HTTPS), ASP.NET Core 8.0.18 runtime; first admin created by the owner | Approved |
 | D-051 | 2026-11-27 | Security | Passwords stored as plain text (replaces PBKDF2 hashing); risk accepted by the owner | Approved |
@@ -67,6 +67,14 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-056 | 2026-11-27 | Business logic | No map or location in v1: lots have no latitude/longitude; no lots map, no pin picker | Approved |
 | D-057 | 2026-11-27 | Architecture | Admin app details: scope (all admin screens), QR label outputs (print, share image, save image), photo upload, label size | Approved |
 | D-058 | 2026-11-28 | Security | Minimum app versions: admins block older DM Staff / DM Admin versions, picked from the versions in use | Approved |
+| D-059 | 2026-12-05 | Architecture | Firebase project `dm-vehicle-management` for push (FCM); app config files kept out of the public repo | Approved |
+| D-060 | 2026-12-05 | Architecture | Crash and error reporting in both apps with Sentry: crashes, API failures, app, version, account, screen trail (no names or phone numbers) | Approved |
+| D-061 | 2026-12-05 | Architecture | Push notifications (FCM) for staff and admins; every in-app notification also goes to the phone | Approved |
+| D-062 | 2026-12-05 | Business logic | Transfers go to a driver the admin chooses; only that driver sees and confirms them | Approved |
+| D-063 | 2026-12-05 | Business logic | Admins can end a trip the driver forgot, with a required reason sent to the driver | Approved |
+| D-064 | 2026-12-05 | Business logic | Emergency requests: drivers ask an admin to cancel the trip or change the driver; drivers no longer do either themselves | Approved |
+| D-065 | 2026-12-05 | Business logic | Admin Dashboard, Live and lot utilisation refresh themselves every 30 s while open | Approved |
+| D-066 | 2026-12-05 | Business logic | Full profiles in both apps; admin detail screen and photo; "last seen" from the app version record | Approved (admin activity counts to confirm) |
 
 ---
 
@@ -303,7 +311,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - A drawer menu for admins. Rejected: it hides the main areas.
   - A smart "scan to start or end" button. Deferred: unclear to new users.
 - **Final selection:** Pending owner approval.
-- **Status:** Approved by the owner on 2026-11-27 ("Use Emerald Ops", D-054). Staff screens follow it; mock-up items changed by later decisions (D-047, D-043, D-046) follow those decisions.
+- **Status:** Approved by the owner on 2026-11-27 ("Use Emerald Ops", D-054). Staff screens follow it; mock-up items changed by later decisions (D-047, D-043, D-046) follow those decisions. The End-trip return lot is no longer pre-selected (owner's change list, recorded in D-065, 2026-12-05).
 - **Impact:** Phase 3 components (timer bar, step flow, confirm sheet, pickers) and Phase 4 screens. Wireframes: `docs/ux/wireframes.html`.
 
 ## D-015 — Design system v0.1 "Fleet Signage" (proposed)
@@ -411,7 +419,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - Allowing vehicle swaps only, or no swaps.
   - Having the admin pick the transfer driver.
 - **Final selection:** As stated.
-- **Status:** Approved
+- **Status:** Approved **Transfer driver part superseded by D-062 (2026-12-05).**
 - **Impact:** `REQUIREMENTS.md` v1.1 §0. Screens: the driver step is removed; Profile, Swap, Review, Summary, My trips and Transfer are changed. Hours reports: "driver hours" equals "staff hours".
 
 ## D-021 — Admins monitor only
@@ -425,7 +433,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner instruction ("admin will not end ride… remove QR scanner") plus the "Monitor only" answer.
 - **Alternatives considered:** Letting admins cancel only.
 - **Final selection:** Monitor only.
-- **Status:** Approved
+- **Status:** Approved **Partly superseded by D-063 and D-064 (2026-12-05).**
 - **Impact:**
   - The admin-end screen (A-05) is removed and replaced by a read-only trip detail (A-04).
   - **Open risk OI-10:** a trip whose staff member can't act (lost phone, left the job) can't be closed by anyone, so the vehicle stays Active and hours keep growing. This needs a decision before Phase 5.
@@ -476,7 +484,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - Another staff member of the same lot closes it on the original staff member's behalf.
   - Auto-close after an admin-set maximum duration.
 - **Final selection:** Leave open; risk accepted.
-- **Status:** Approved. Closes OI-10.
+- **Status:** Approved. Closes OI-10. **Superseded by D-063 (2026-12-05).**
 - **Impact:**
   - A deactivated staff member's active trip remains Active (AUTH-07 ends the session, not the trip). The vehicle can't be used until the trip ends.
   - Hours reports can include inflated hours for such trips.
@@ -648,7 +656,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner instruction ("no need for refresh; the user refreshes manually").
 - **Alternatives considered:** Polling every 5 s; SignalR push.
 - **Final selection:** Manual refresh.
-- **Status:** Approved
+- **Status:** Approved **Superseded for admin Dashboard, Live and lot utilisation by D-065 (2026-12-05).**
 - **Impact:**
   - Supersedes the `REQUIREMENTS.md` §8 "Real-time: updates within 5 s" target. TRP-05 "live" now means elapsed time that ticks on the phone, with the list as fresh as the last refresh.
   - The client's clarification (D-006) said the admin sees active vehicles "in real time". Add this to what we tell the client (OI-08).
@@ -707,7 +715,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner's choice. Push needs a Firebase project and Apple keys that don't exist yet.
 - **Alternatives considered:** Building FCM sending now.
 - **Final selection:** In-app list now.
-- **Status:** Approved
+- **Status:** Approved **Superseded by D-061 (2026-12-05).**
 - **Impact:** NTF-01/NTF-02 (push) are delivered when push is plugged in. Until then staff only see reminders inside the app.
 
 ## D-040 — QR labels built in the app
@@ -729,7 +737,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner's choice; matches D-020 and TRP-07 as written.
 - **Alternatives considered:** B signs on A's phone; B accepts on their own phone (adds a pending state).
 - **Final selection:** No action by B.
-- **Status:** Approved
+- **Status:** Approved **Superseded by D-064 (2026-12-05).**
 - **Impact:** No signature on hand-over segments. B must be an active staff member with no active trip or transfer (D-026).
 
 ## D-042 — API implementation plan
@@ -830,7 +838,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner instruction: "staff member doesn't have lot assigned, staff is driver", then "remove completely".
 - **Alternatives considered:** Keeping lots on the staff profile as information only, without restricting anything.
 - **Final selection:** Remove completely.
-- **Status:** Approved
+- **Status:** Approved **Transfer part superseded by D-062 (2026-12-05).**
 - **Supersedes:** the "lots for staff" part of D-009; BR-03 (start part); STF-01 and P-01 (assigned lots); P-04 ("staff of the origin lot"); TRP-01 step 1; the "staff of the origin lot" wording in D-020 and TRF-02; the lot points in D-045 and D-046; UX screen S-02.
 - **Impact:**
   - API: staff endpoints and `auth/me` lose their lot fields; start no longer accepts `originLotId` (API_DOCUMENTATION.md v0.6).
@@ -871,7 +879,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Needed to finish M4–M6; each follows the closest requirement or decision.
 - **Alternatives considered:** Notifying only staff "near" a lot (impossible without lot links); a fixed reminder burst after downtime; optional report ranges.
 - **Final selection:** As listed; approved by the owner 2026-11-27.
-- **Status:** Approved
+- **Status:** Approved **Transfer audience and visibility superseded by D-062 (2026-12-05).**
 - **Impact:** `API_DOCUMENTATION.md` v1.0 §4.10–§4.13; `DEPLOYMENT.md`.
 
 ## D-049 — Controllers in one `Controllers/` folder
@@ -1000,3 +1008,125 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Alternatives considered:** remember each user's highest version and refuse lower ones (Sufizz Bikes; one person at a time, no central control); a typed version field with format checks only.
 - **Status:** Approved
 - **Impact:** migrations `AppMinimumVersions`, `UserAppVersions`; `GET settings/app-versions`; settings fields `minStaffAppVersion`, `minAdminAppVersion`; both apps (new package `package_info_plus` 8.3.1, Update required screen). Rollout: deploy the API, hand out the new APKs, then set the minimum once people have installed them. Old APKs report version 1.0.0.
+
+## D-059 — Firebase project for push notifications
+
+- **Date:** 2026-12-05
+- **Category:** Architecture
+- **Decision:**
+  - Firebase project **`dm-vehicle-management`** (owner's Google account) with two Android apps: `com.dm.vms.staff` and `com.dm.vms.admin`, registered with `flutterfire configure`. Both apps start Firebase at launch (`firebase_core`); Google Services Gradle plugin 4.4.2.
+  - `google-services.json` and `lib/firebase_options.dart` hold the project's API key, so they are **git-ignored** (public repository) like `dart_defines/*.json`. They are recreated with `flutterfire configure` (README) or copied from the owner's machine. `firebase.json` (app IDs only) is committed.
+  - iOS is not registered: the apps have no iOS project yet and push to iPhones needs an Apple developer account (APNs key).
+- **Reasoning:** Owner created the Firebase project (2026-12-05) so push can be added: the condition D-039 was waiting for. Push for staff and admins is in the owner's change list of 2026-12-05.
+- **Alternatives considered:** committing the Firebase config files (Google says the key isn't secret, but GitHub flags it and the repo is public).
+- **Status:** Approved
+- **Impact:** a new clone needs the two config files before it builds. Sending push (device tokens, `IPushSender` with FCM, server credentials) is planned separately; until then D-039 still describes behaviour.
+
+## D-060 — Crash reporting with Sentry
+
+- **Date:** 2026-12-05
+- **Category:** Architecture
+- **Decision:**
+  - Both apps report to the owner's Sentry project `dm-vehicle-management` (package `sentry_flutter` 9.30.2, in `dm_core`, `ErrorReporting`):
+    - **Crashes:** unhandled Flutter, Dart and Android errors.
+    - **API failures** that point to a bug or a server problem: 5xx, unreadable answers, `ROUTE_NOT_FOUND`, `MALFORMED_REQUEST`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `FORBIDDEN`, `REQUEST_FAILED`, `ID_SEQUENCE_EXHAUSTED`, `TOO_MANY_REQUESTS` (error) and timeouts (warning). Each carries method, endpoint (IDs replaced by `:id`), status, error code, server message, duration and the server's `traceId`, which is also in the API's error log (D-032). Grouped per endpoint and code.
+    - **Expected answers** (validation, wrong password, conflicts, business rules, no network) are not reported on their own; every API call goes into the trail of the next report instead.
+    - **Errors caught by screens** (loading a page, printing, sharing, saving QR labels) and by data providers (Riverpod).
+  - Every report carries: tag `app` (staff / admin), release (`com.dm.vms.staff@1.0.3+2004`), environment, account ID, login ID (e.g. DM0007) and role, tag `screen` (e.g. `/trips/:id`), the trail of screens opened and API calls made before it (up to 100), and the device (model, Android version, memory, locale, time zone).
+  - The Sentry key (DSN) comes from `SENTRY_DSN` in the git-ignored `dart_defines/<app>.json`; without it (local builds, tests) nothing is sent. `SENTRY_ENVIRONMENT` defaults to `production`.
+  - Privacy: no names, phone numbers, IP addresses (`sendDefaultPii` off), request bodies (passwords), query values (searches), screenshots or view hierarchy. Performance tracing is off.
+- **Reasoning:** Owner asked to add Sentry and to make sure every error, especially from the API, comes with the version, user, app and other details needed to reproduce it (2026-12-05). The API keeps its own error log (D-032); Sentry adds the phone's side and links to it by `traceId`.
+- **Alternatives considered:** the Sentry wizard (downloads an executable and adds a test error button); Firebase Crashlytics.
+- **Status:** Approved
+- **Impact:** release builds are obfuscated, so readable stack traces need the debug symbols uploaded to Sentry (`sentry_dart_plugin` with a Sentry auth token), not set up yet. Until then keep `build/debug-symbols` of each release.
+
+## D-061 — Push notifications
+
+- **Date:** 2026-12-05
+- **Category:** Architecture
+- **Decision:**
+  - Staff and admins get **push notifications** in the phone's notification bar (app in the background, closed, or open), through Firebase Cloud Messaging (project from D-059).
+  - Every in-app notification (NTF-03) is also pushed; tapping it opens its trip, transfer or request. The in-app list stays.
+  - Each phone registers its FCM token after sign-in and removes it at sign-out (new table of device tokens; one person can have several phones). Android 13+ asks for notification permission after sign-in.
+  - The API sends through `IPushSender` with Firebase Admin, using a Firebase service-account key kept only on the server (never in the repo). Tokens Firebase reports as invalid are deleted.
+- **Reasoning:** Owner's change list (2026-12-05): "Admin and staff should also receive notifications on their mobile devices through the top notification bar … even when the application is running in the background or closed."
+- **Alternatives considered:** keeping the in-app list only (D-039).
+- **Status:** Approved
+- **Impact:** supersedes D-039. Delivers NTF-01 and NTF-02. Needs the owner to create the service-account key in the Firebase console and place it on the server. Android only (no Apple account).
+
+## D-062 — Transfers to a chosen driver
+
+- **Date:** 2026-12-05
+- **Category:** Business logic
+- **Decision:**
+  - When creating a transfer, the admin **must pick the driver** (an active staff member).
+  - **Only that driver** sees the transfer, gets its notifications, and confirms both **departure and arrival**. Other staff don't see it.
+  - The admin can **change the driver** while the transfer is waiting for departure; the old and new driver are notified.
+  - Busy rule unchanged (D-026): checked at departure. The admin is warned at creation if the chosen driver is on a trip.
+- **Reasoning:** Owner's change list (2026-12-05): "the request should be visible only to the selected driver and only that driver should be able to view and confirm the transfer request." Owner chose "Same driver" confirms arrival.
+- **Alternatives considered:** driver confirms departure, anyone confirms arrival; the broadcast model of D-020/D-047/D-048.
+- **Status:** Approved
+- **Impact:** supersedes the transfer parts of D-020, D-047 and D-048 (TRF-01, TRF-02, TRF-04, NTF-02, A-06, S-22). Existing open transfers without a driver must be handled at migration (cancel or assign).
+
+## D-063 — Admin ends a forgotten trip
+
+- **Date:** 2026-12-05
+- **Category:** Business logic
+- **Decision:**
+  - An admin can **end an active trip** from the trip's detail screen.
+  - Required: a **reason note**, and where the vehicle is now (an active lot, or "Not at a lot").
+  - The end time is **when the admin ends it** (no back-dating).
+  - The driver gets a notification (push and in-app) saying the trip was ended by the admin, with the reason.
+  - The trip records who ended it and the note; detail screens, reports and the audit log show **"Ended by admin"**.
+- **Reasoning:** Owner's change list (2026-12-05): admin must be able to end a trip the driver forgot, with a note sent to the driver. Owner chose "Now" for the end time.
+- **Alternatives considered:** admin enters the actual end time (as in the old D-009).
+- **Status:** Approved
+- **Impact:** supersedes D-024 and the "admins don't end trips" part of D-021 (TRP-11 comes back in this form; BR-07, BR-10, AUD-01, RPT-02 change). Hours for such trips run until the admin's end time.
+
+## D-064 — Emergency requests from drivers
+
+- **Date:** 2026-12-05
+- **Category:** Business logic
+- **Decision:**
+  - On an active trip, the driver can send an **emergency request** to the admins: **Cancel ride** or **Change driver**, with a required reason.
+  - Every active admin gets a push and in-app notification. The admin app has a list of open requests.
+  - The admin reviews it and either **acts** (cancels the trip, with the vehicle's lot or "Not at a lot"; or picks the new driver, who must have no active trip, and the trip moves to them) or **dismisses** it with a note. The driver (and a new driver) is notified of the outcome.
+  - Drivers **can no longer cancel a trip or hand it over themselves**: those buttons become the request. Vehicle swap stays with the driver.
+  - One open request per trip; it closes when the trip ends.
+- **Reasoning:** Owner's change list (2026-12-05) and owner's choice "Admin acts, driver can't".
+- **Alternatives considered:** keeping the driver's own cancel and hand-over as well; a message-only alert.
+- **Status:** Approved
+- **Impact:** supersedes D-041 and the "admins don't cancel or swap" part of D-021 (TRP-07, TRP-08 change; S-12/S-13 flows replaced). Admins become the only ones who cancel trips or change drivers.
+
+## D-065 — Live admin data
+
+- **Date:** 2026-12-05
+- **Category:** Business logic
+- **Decision:**
+  - The admin **Dashboard**, **Live** tab (including a new Parking view of lots and the vehicles in them) and **Lot utilisation** report reload themselves **every 30 s while on screen**, when switching to their tab, and when the app comes back to the foreground. Each shows "Updated hh:mm". Pull-to-refresh stays.
+  - Polling stops when the screen isn't visible or the app is in the background.
+- **Reasoning:** Owner's change list (2026-12-05): live parking tracking and a live lot-utilisation report. Owner chose "Auto every 30 s".
+- **Alternatives considered:** instant refresh through silent push; keeping manual refresh.
+- **Status:** Approved
+- **Also in this change (owner's change list, 2026-12-05):**
+  - Dashboard "over capacity" lists a row per vehicle type over its own capacity, not only whole lots.
+  - Lot utilisation and Parking show every vehicle type at a lot, with its capacity where the lot sets one.
+  - End trip (staff): the return lot is **no longer pre-selected** as the trip's origin; the driver picks where they parked it (changes the End-trip part of D-014).
+- **Impact:** supersedes D-035 for these admin screens (closes OI-08). Other lists keep loading on open and on pull-to-refresh. New `GET parking` endpoint.
+
+## D-066 — Full profiles
+
+- **Date:** 2026-12-05
+- **Category:** Business logic
+- **Decision:**
+  - **Own profile** (both apps) and the admin's view of **a staff member** and of **an admin** show: status (active; for staff also "Driving now" or "Free"), member since, app version in use, activity **this month and all time**, and the latest 5 trips and 5 transfers. Others' profiles add **last seen** and the **sign-in state** (failed attempts, locked until).
+  - **Staff activity:** trips taken part in, transfers driven, driving time (trips + transfers, BR-06), emergency requests sent. Recent: their trips, the transfers they were chosen for.
+  - **Admin activity:** trips they ended or cancelled (D-063, D-064), transfers they created, emergency requests they acted on or declined. Recent: trips they closed, transfers they created. No hours.
+  - **Last seen** = the last request from the person's app. The API already records the app version per person (D-058); it now rewrites that row at least every 5 minutes while the app is used, so "last seen" is at most 5 minutes old. No new table.
+  - New **admin detail screen** (A-17), opened from the admins list: photo, details, the profile above, edit, reset password, deactivate (not yourself). Admins get a **photo** (set on the detail or on their own profile).
+  - Staff detail (A-16) keeps "Trips and hours" by date range as the full trip list.
+  - An admin opening their own detail sees it like their own profile (no last seen, no sign-in state).
+- **Reasoning:** Owner's change list (2026-12-05): full profiles for staff and admins. Owner approved the plan (part 6). The admin activity counts are this project's reading of "stats" for an admin, who drives nothing; to be confirmed by the owner.
+- **Alternatives considered:** a separate "last seen" column on `Users` (would change the account's row version on every request); admin activity from the audit log (wider, but slower and harder to explain).
+- **Status:** Approved (admin activity counts to confirm with the owner)
+- **Impact:** `GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`, `PUT admins/{id}/photo`; Admin gains `photoUrl`. No migration. Screens S-24, C-05, A-16, A-17.

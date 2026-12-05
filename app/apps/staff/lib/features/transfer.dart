@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state.dart';
 
-/// S-22: a transfer between lots. Any staff member confirms departure (and then drives, D-026/D-047) or arrival.
+/// S-22: a transfer an admin gave to me (D-062). I confirm departure when I take the vehicle (not while on a trip,
+/// D-026) and arrival when it's parked.
 class TransferScreen extends ConsumerWidget {
   const TransferScreen({super.key, required this.id});
 
@@ -18,14 +19,22 @@ class TransferScreen extends ConsumerWidget {
       ref
         ..invalidate(transferProvider(id))
         ..invalidate(transferTasksProvider)
-        ..invalidate(lotsProvider);
+        ..invalidate(lotsProvider)
+        ..invalidate(myProfileProvider); // driving now, transfers driven
       if (context.mounted) {
         showMessage(
           context,
-          departing ? 'Departure confirmed. You are driving this transfer.' : 'Arrival confirmed at ${updated.toLot.name}.',
+          departing
+              ? 'Departure confirmed. You are driving this transfer.'
+              : 'Arrival confirmed at ${updated.toLot.name}.',
         );
       }
     } on ApiException catch (error) {
+      // Reassigned (404) or cancelled (409) meanwhile: show the current state, not stale buttons.
+      ref
+        ..invalidate(transferProvider(id))
+        ..invalidate(transferTasksProvider)
+        ..invalidate(myProfileProvider);
       if (context.mounted) {
         showError(context, error);
       }
@@ -49,14 +58,21 @@ class TransferScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               if (t.status == TransferStatus.pendingDeparture) ...[
                 Text(
-                  'Whoever confirms departure drives the vehicle. You can’t be on a trip at the same time.',
+                  'An admin chose you to drive this. Confirm departure when you take the vehicle. You can’t be on a trip at the same time.',
                   style: context.text.bodySmall,
                 ),
                 const SizedBox(height: 10),
-                BusyButton(label: 'Confirm departure', icon: Icons.local_shipping_rounded, onPressed: () => _act(context, ref, t)),
+                BusyButton(
+                  label: 'Confirm departure',
+                  icon: Icons.local_shipping_rounded,
+                  onPressed: () => _act(context, ref, t),
+                ),
               ],
-              if (t.status == TransferStatus.inTransit)
+              if (t.status == TransferStatus.inTransit) ...[
+                Text('Confirm arrival once the vehicle is parked at ${t.toLot.name}.', style: context.text.bodySmall),
+                const SizedBox(height: 10),
                 BusyButton(label: 'Confirm arrival', icon: Icons.flag_rounded, onPressed: () => _act(context, ref, t)),
+              ],
             ],
           );
         },

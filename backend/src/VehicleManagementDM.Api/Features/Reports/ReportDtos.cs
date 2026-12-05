@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Nodes;
 using VehicleManagementDM.Api.Common.Paging;
+using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Lots.Dtos;
 using VehicleManagementDM.Api.Features.Transfers;
 using VehicleManagementDM.Api.Features.Trips.Dtos;
@@ -101,7 +102,40 @@ public sealed record LotUtilizationReport(DateOnly From, DateOnly To, IReadOnlyL
 
 public sealed record HourCount(int Hour, int Trips);
 
-public sealed record LotAttention(LotRef Lot, int Capacity, int Occupied);
+/// <summary>
+/// A lot over capacity: the whole lot (<see cref="Category"/> and <see cref="Type"/> null) or one vehicle type
+/// in it. A lot with both shows a row for each.
+/// </summary>
+public sealed record LotAttention(LotRef Lot, int Capacity, int Occupied, string? Category, string? Type);
+
+/// <summary>What a vehicle is doing now, for the Parking view (D-065).</summary>
+public enum ParkingActivityKind
+{
+    Trip,
+    TransferWaiting,
+    TransferOnTheWay,
+}
+
+/// <param name="Id">The trip or transfer.</param>
+/// <param name="Place">Trip: its destination ("Area · Location"). Transfer: the lot it goes to.</param>
+/// <param name="SinceUtc">Trip start, transfer departure, or when a waiting transfer was created.</param>
+public sealed record ParkingActivity(ParkingActivityKind Kind, int Id, string? Driver, string Place, DateTime SinceUtc, bool IsOverdue);
+
+public sealed record ParkingVehicle(int Id, string RegistrationNumber, string Category, string Type, VehicleStatus Status, ParkingActivity? Activity);
+
+/// <summary>A lot with its occupancy and the vehicles counted there (a vehicle on its way out by transfer still counts at its lot, TRF-03).</summary>
+public sealed record ParkingLotView(
+    LotRef Lot,
+    bool IsActive,
+    OccupancyTotal Total,
+    IReadOnlyList<OccupancyByType> ByType,
+    IReadOnlyList<ParkingVehicle> Vehicles);
+
+/// <summary>Live parking (D-065): every active lot (and an inactive one still holding vehicles), vehicles out on a trip, and vehicles not at a lot.</summary>
+public sealed record ParkingResponse(
+    IReadOnlyList<ParkingLotView> Lots,
+    IReadOnlyList<ParkingVehicle> OnTrip,
+    IReadOnlyList<ParkingVehicle> NotAtLot);
 
 public sealed record NeedsAttention(
     int OverdueTrips,
@@ -111,7 +145,9 @@ public sealed record NeedsAttention(
     IReadOnlyList<VehicleRef> VehiclesNotAtLotList,
     IReadOnlyList<LotAttention> LotsOverCapacity,
     int TransfersWaiting,
-    IReadOnlyList<TransferResponse> TransfersWaitingList);
+    IReadOnlyList<TransferResponse> TransfersWaitingList,
+    int OpenRequests,
+    IReadOnlyList<TripRequestResponse> OpenRequestList);
 
 /// <summary>Admin home (A-01, RPT-01). Figures are for the current GST day unless named otherwise.</summary>
 public sealed record DashboardResponse(

@@ -63,6 +63,7 @@ public sealed class AccountTests(ApiFactory factory)
         var staff = await admin.CreateStaffAsync();
         var phone = factory.CreateApiClient();
         (await phone.LoginAsync(staff.LoginId, ApiFactory.DefaultPassword)).EnsureSuccessStatusCode();
+        (await phone.PutAsJsonAsync("/api/v1/devices/push-token", new { token = $"fcm-{Guid.NewGuid():N}" })).EnsureSuccessStatusCode();
 
         var result = await ApiAssert.OkAsync<StaffResponse>(await admin.PutAsJsonAsync($"/api/v1/staff/{staff.Id}/status", new { isActive = false, rowVersion = staff.RowVersion }));
 
@@ -71,6 +72,7 @@ public sealed class AccountTests(ApiFactory factory)
         var actions = await factory.WithDbAsync((db, _) =>
             db.AuditLogs.AsNoTracking().Where(a => a.EntityType == "User" && a.EntityId == staff.Id).Select(a => a.Action).ToListAsync());
         Assert.Contains("Deactivate", actions);
+        Assert.Equal(0, await PhonesOfAsync(staff.Id)); // no more pushes to that phone (D-061)
     }
 
     [Fact]
@@ -80,6 +82,7 @@ public sealed class AccountTests(ApiFactory factory)
         var staff = await admin.CreateStaffAsync();
         var phone = factory.CreateApiClient();
         (await phone.LoginAsync(staff.LoginId, ApiFactory.DefaultPassword)).EnsureSuccessStatusCode();
+        (await phone.PutAsJsonAsync("/api/v1/devices/push-token", new { token = $"fcm-{Guid.NewGuid():N}" })).EnsureSuccessStatusCode();
 
         var reset = await admin.PostAsJsonAsync($"/api/v1/staff/{staff.Id}/reset-password", new { newPassword = "Reset-Pass-123" });
 
@@ -90,7 +93,11 @@ public sealed class AccountTests(ApiFactory factory)
             db.AuditLogs.AsNoTracking().SingleAsync(a => a.EntityType == "User" && a.EntityId == staff.Id && a.Action == "PasswordReset"));
         Assert.Null(audit.BeforeJson);
         Assert.Null(audit.AfterJson);
+        Assert.Equal(0, await PhonesOfAsync(staff.Id));
     }
+
+    private Task<int> PhonesOfAsync(int userId) =>
+        factory.WithDbAsync((db, _) => db.DeviceTokens.CountAsync(t => t.UserId == userId));
 
     [Fact]
     public async Task Admins_get_ADM_ids_and_cannot_deactivate_themselves()

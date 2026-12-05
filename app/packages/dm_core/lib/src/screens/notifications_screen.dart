@@ -131,15 +131,20 @@ class NotificationsScreen extends ConsumerWidget {
 
   static IconData _icon(NotificationType type) => switch (type) {
     NotificationType.tripReminder || NotificationType.tripOverdue => Icons.schedule_rounded,
+    NotificationType.tripEndedByAdmin => Icons.flag_rounded,
+    NotificationType.tripRequestOpened || NotificationType.tripRequestDismissed => Icons.sos_rounded,
+    NotificationType.tripRequestDone || NotificationType.tripAssigned => Icons.assignment_turned_in_rounded,
     NotificationType.transferAwaitingDeparture ||
     NotificationType.transferAwaitingArrival ||
+    NotificationType.transferCancelled ||
+    NotificationType.transferReassigned ||
     NotificationType.transferReminder ||
     NotificationType.transferOverdue => Icons.local_shipping_rounded,
     _ => Icons.info_rounded,
   };
 
   static Tone _tone(NotificationType type) => switch (type) {
-    NotificationType.tripOverdue || NotificationType.transferOverdue => Tone.bad,
+    NotificationType.tripOverdue || NotificationType.transferOverdue || NotificationType.tripRequestOpened => Tone.bad,
     NotificationType.tripReminder || NotificationType.transferReminder => Tone.live,
     _ => Tone.info,
   };

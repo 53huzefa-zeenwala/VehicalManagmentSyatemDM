@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Emerald Ops primary (D-017), tints push notifications (D-061). -->
+    <color name="notification_accent">#0B7A62</color>
+</resources>

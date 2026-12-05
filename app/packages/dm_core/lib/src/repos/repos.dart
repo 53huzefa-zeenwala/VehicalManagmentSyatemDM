@@ -6,7 +6,9 @@ import '../net/api_client.dart';
 import '../time/gst.dart';
 
 /// The API client; each app overrides this in `main()` after creating it.
-final apiClientProvider = Provider<ApiClient>((ref) => throw UnimplementedError('apiClientProvider must be overridden'));
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => throw UnimplementedError('apiClientProvider must be overridden'),
+);
 
 /// Typed calls to the API, one group per area. Each method maps to one endpoint in API_DOCUMENTATION.md.
 class Repos {
@@ -22,6 +24,9 @@ class Repos {
   );
 
   Future<Me> me() => _api.get('auth/me', parse: (json) => Me.fromJson(asJson(json)));
+
+  /// The signed-in person's profile: activity this month and all time, latest trips and transfers.
+  Future<Profile> myProfile() => _api.get('auth/me/profile', parse: (json) => Profile.fromJson(asJson(json)));
 
   Future<void> logout() => _api.postNoContent('auth/logout');
 
@@ -43,11 +48,12 @@ class Repos {
 
   Future<TripDetail> trip(int id) => _api.get('trips/$id', parse: (json) => TripDetail.fromJson(asJson(json)));
 
-  Future<PagedResult<TripSummary>> trips({required DateTime fromGst, required DateTime toGst, int page = 1}) => _api.get(
-    'trips',
-    query: {'from': Gst.dateParam(fromGst), 'to': Gst.dateParam(toGst), 'page': page, 'pageSize': 50},
-    parse: (json) => PagedResult.fromJson(asJson(json), TripSummary.fromJson),
-  );
+  Future<PagedResult<TripSummary>> trips({required DateTime fromGst, required DateTime toGst, int page = 1}) =>
+      _api.get(
+        'trips',
+        query: {'from': Gst.dateParam(fromGst), 'to': Gst.dateParam(toGst), 'page': page, 'pageSize': 50},
+        parse: (json) => PagedResult.fromJson(asJson(json), TripSummary.fromJson),
+      );
 
   Future<TripDetail> startTrip({
     String? vehicleQrToken,
@@ -82,26 +88,10 @@ class Repos {
     parse: (json) => TripDetail.fromJson(asJson(json)),
   );
 
-  Future<List<StaffRef>> handoverCandidates({String? search}) => _api.get(
-    'staff/handover-candidates',
-    query: {'search': (search?.trim().isEmpty ?? true) ? null : search!.trim()},
-    parse: (json) => asList(json, StaffRef.fromJson),
-  );
-
-  Future<TripDetail> handOver(int tripId, {required int toStaffId, required String reason}) => _api.post(
-    'trips/$tripId/handover',
-    body: {'toStaffId': toStaffId, 'reason': reason},
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  Future<TripDetail> cancelTrip(
-    int tripId, {
-    required CancelCategory category,
-    required String note,
-    required int? vehicleLotId,
-  }) => _api.post(
-    'trips/$tripId/cancel',
-    body: {'category': apiName(category), 'note': note, 'vehicleLotId': vehicleLotId},
+  /// The driver's emergency request to the admins: cancel the ride or change the driver (D-064).
+  Future<TripDetail> sendTripRequest(int tripId, {required TripRequestKind kind, required String reason}) => _api.post(
+    'trips/$tripId/requests',
+    body: {'kind': apiName(kind), 'reason': reason},
     parse: (json) => TripDetail.fromJson(asJson(json)),
   );
 
@@ -112,11 +102,7 @@ class Repos {
     required int returnLotId,
   }) => _api.post(
     'trips/$tripId/end',
-    body: {
-      'vehicleQrToken': ?vehicleQrToken,
-      'vehicleRegistration': ?vehicleRegistration,
-      'returnLotId': returnLotId,
-    },
+    body: {'vehicleQrToken': ?vehicleQrToken, 'vehicleRegistration': ?vehicleRegistration, 'returnLotId': returnLotId},
     parse: (json) => TripDetail.fromJson(asJson(json)),
   );
 
@@ -150,6 +136,14 @@ class Repos {
   Future<void> markNotificationRead(int id) => _api.postNoContent('notifications/$id/read');
 
   Future<void> markAllNotificationsRead() => _api.postNoContent('notifications/read-all');
+
+  // Push notifications (D-061): this phone's Firebase token for the signed-in person.
+  Future<void> registerPushToken(String token) => _api.putNoContent('devices/push-token', body: {'token': token});
+
+  Future<void> removePushToken(String token) => _api.deleteNoContent('devices/push-token', body: {'token': token});
 }
 
 final reposProvider = Provider<Repos>((ref) => Repos(ref.watch(apiClientProvider)));
+
+/// The signed-in person's profile (both apps' Profile screen); pull to refresh reloads it.
+final myProfileProvider = FutureProvider.autoDispose<Profile>((ref) => ref.watch(reposProvider).myProfile());

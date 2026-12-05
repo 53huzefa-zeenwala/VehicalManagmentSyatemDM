@@ -1,13 +1,18 @@
+import 'package:admin/features/accounts.dart';
 import 'package:admin/features/dashboard.dart';
+import 'package:admin/features/live.dart';
 import 'package:admin/features/qr_labels.dart';
 import 'package:admin/features/settings.dart';
+import 'package:admin/features/trip_detail.dart';
 import 'package:admin/features/vehicles.dart';
 import 'package:admin/state.dart';
 import 'package:admin/widgets/admin_widgets.dart';
+import 'package:admin/widgets/live_refresh.dart';
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 class _FakeSession extends SessionController {
   _FakeSession(this.initial);
@@ -39,6 +44,42 @@ class _FakeRepos implements AdminRepos {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 }
+
+class _RequestRepos extends _FakeRepos {
+  final dismissed = <(int, String)>[];
+  final driverChanges = <(int, int)>[];
+
+  @override
+  Future<TripDetail> dismissTripRequest(int requestId, {required String note}) async {
+    dismissed.add((requestId, note));
+    return _trip();
+  }
+
+  @override
+  Future<TripDetail> changeTripDriver(int requestId, {required int newDriverId, String? note}) async {
+    driverChanges.add((requestId, newDriverId));
+    return _trip();
+  }
+
+  @override
+  Future<PagedResult<StaffMember>> staffList({String? search, bool? isActive, int page = 1}) async => PagedResult(
+    items: [_staff(7, 'Test Driver'), _staff(8, 'Busy Driver', busy: true), _staff(9, 'Free Driver')],
+    page: 1,
+    pageSize: 50,
+    totalCount: 3,
+  );
+}
+
+StaffMember _staff(int id, String name, {bool busy = false}) => StaffMember.fromJson({
+  'id': id,
+  'loginId': 'DM260000$id',
+  'fullName': name,
+  'mobile': '+97150000000$id',
+  'licenceNumber': 'TEST-L$id',
+  'isActive': true,
+  'isBusy': busy,
+  'rowVersion': 'AAAAAAAAB9E=',
+});
 
 class _OutdatedSession extends SessionController {
   bool signedOut = false;
@@ -75,6 +116,43 @@ Dashboard _dashboard({bool attention = true}) => Dashboard.fromJson({
   },
 });
 
+final _parking = Parking.fromJson({
+  'lots': [
+    {
+      'lot': {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'},
+      'isActive': true,
+      'total': {'capacity': 2, 'occupied': 3, 'available': -1, 'isFull': true, 'isOverCapacity': true},
+      'byType': [
+        {'vehicleTypeId': 2, 'type': 'Test Sedan', 'category': 'Test Car', 'capacity': 2, 'baselineOccupied': 0, 'occupied': 3, 'available': -1},
+        {'vehicleTypeId': 3, 'type': 'Test Van', 'category': 'Test Car', 'capacity': null, 'baselineOccupied': 0, 'occupied': 0, 'available': null},
+      ],
+      'vehicles': [
+        {'id': 3, 'registrationNumber': 'TEST-1001', 'category': 'Test Car', 'type': 'Test Sedan', 'status': 'Available'},
+        {
+          'id': 4,
+          'registrationNumber': 'TEST-1002',
+          'category': 'Test Car',
+          'type': 'Test Sedan',
+          'status': 'Active',
+          'activity': {'kind': 'TransferOnTheWay', 'id': 8, 'driver': 'Test Driver One', 'place': 'Test Lot B', 'sinceUtc': '2026-12-05T06:00:00Z'},
+        },
+        {'id': 6, 'registrationNumber': 'TEST-1006', 'category': 'Test Car', 'type': 'Test Sedan', 'status': 'UnderMaintenance'},
+      ],
+    },
+  ],
+  'onTrip': [
+    {
+      'id': 5,
+      'registrationNumber': 'TEST-1005',
+      'category': 'Test Car',
+      'type': 'Test Sedan',
+      'status': 'Active',
+      'activity': {'kind': 'Trip', 'id': 41, 'driver': 'Test Driver Two', 'place': 'Test Area · Test Mall', 'sinceUtc': '2026-12-05T07:00:00Z'},
+    },
+  ],
+  'notAtLot': <Object>[],
+});
+
 Widget _app(Widget child, {List<Override> overrides = const []}) => ProviderScope(
   overrides: [
     appRoleProvider.overrideWithValue(UserRole.admin),
@@ -84,6 +162,79 @@ Widget _app(Widget child, {List<Override> overrides = const []}) => ProviderScop
   ],
   child: MaterialApp(theme: AppTheme.light(), home: child),
 );
+
+const _openRequest = {
+  'id': 9,
+  'tripId': 41,
+  'kind': 'CancelRide',
+  'reason': 'Customer cancelled',
+  'status': 'Open',
+  'requestedBy': {'id': 7, 'loginId': 'DM2600007', 'fullName': 'Test Driver'},
+  'createdAtUtc': '2026-12-05T07:00:00Z',
+  'vehicle': {'id': 3, 'registrationNumber': 'TEST-1003', 'category': 'Test Car', 'type': 'Test Sedan'},
+  'driver': {'id': 7, 'loginId': 'DM2600007', 'fullName': 'Test Driver'},
+};
+
+TripDetail _trip({
+  String status = 'Active',
+  Map<String, Object?>? endedBy,
+  String? endNote,
+  List<Map<String, Object?>> requests = const [],
+}) => TripDetail.fromJson({
+  'id': 41,
+  'status': status,
+  'startedAtUtc': '2026-12-05T06:00:00Z',
+  'endedAtUtc': status == 'Active' ? null : '2026-12-05T09:00:00Z',
+  'totalSeconds': status == 'Active' ? null : 10800,
+  'isOverdue': false,
+  'originLot': {'id': 1, 'code': 'AQD', 'name': 'Test Lot A'},
+  'destination': {'locationId': 2, 'area': 'Deira', 'location': 'Fish Market'},
+  'currentStaff': {'id': 7, 'loginId': 'DM2600007', 'fullName': 'Test Driver'},
+  'currentVehicle': {
+    'id': 3,
+    'registrationNumber': 'TEST-1003',
+    'category': 'Test Car',
+    'type': 'Test Sedan',
+    'brand': 'Test',
+    'model': 'One',
+    'colour': 'White',
+    'status': status == 'Active' ? 'Active' : 'Available',
+  },
+  'segments': <Object>[],
+  'endedBy': endedBy,
+  'endNote': endNote,
+  'requests': requests,
+});
+
+AdminAccount _admin(int id) => AdminAccount.fromJson({
+  'id': id,
+  'loginId': 'ADM260000$id',
+  'fullName': id == 1 ? 'Admin User' : 'Other Admin',
+  'mobile': '+97150000000$id',
+  'email': null,
+  'photoUrl': null,
+  'isActive': true,
+  'createdAtUtc': '2026-11-01T08:00:00Z',
+  'rowVersion': 'AAAAAAAAB9E=',
+});
+
+Profile _adminProfile(int id, {Map<String, Object?>? lockout}) => Profile.fromJson({
+  'id': id,
+  'loginId': 'ADM260000$id',
+  'role': 'Admin',
+  'fullName': 'Other Admin',
+  'mobile': '+97150000000$id',
+  'isActive': true,
+  'isBusy': false,
+  'memberSinceUtc': '2026-11-01T08:00:00Z',
+  'lastSeenAtUtc': null,
+  'appVersion': '1.1.0',
+  'lockout': lockout,
+  'thisMonth': {'trips': 2, 'transfers': 5, 'seconds': 0, 'requests': 1},
+  'allTime': {'trips': 9, 'transfers': 21, 'seconds': 0, 'requests': 4},
+  'recentTrips': <Object>[],
+  'recentTransfers': <Object>[],
+});
 
 void main() {
   testWidgets('login screen speaks to admins', (tester) async {
@@ -119,6 +270,261 @@ void main() {
     await tester.scrollUntilVisible(find.text('1 vehicle not at a lot'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('1 vehicle not at a lot'), findsOneWidget);
     expect(find.text('TEST-1003'), findsOneWidget);
+  });
+
+  testWidgets('parking lists each lot with its types and, when opened, its vehicles; then vehicles out', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        appRoleProvider.overrideWithValue(UserRole.admin),
+        sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
+        unreadCountProvider.overrideWith((ref) async => 0),
+        parkingProvider.overrideWith((ref) async => _parking),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(liveViewProvider.notifier).state = LiveView.parking;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: AppTheme.light(), home: const LiveScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('1 on a trip'), findsOneWidget);
+    expect(find.text('1 in transfer'), findsOneWidget);
+    expect(find.text('Test Lot A'), findsOneWidget);
+    expect(find.text('3 / 2'), findsOneWidget);
+    expect(find.text('1 over capacity'), findsOneWidget);
+    expect(find.text('Test Sedan 3/2'), findsOneWidget); // every type, with or without a capacity
+    expect(find.text('Test Van 0'), findsOneWidget);
+    expect(find.text('TEST-1002'), findsNothing); // closed until tapped
+    expect(find.textContaining('Updated '), findsOneWidget);
+
+    await tester.tap(find.text('3 vehicles here'));
+    await tester.pump();
+    expect(find.text('TEST-1002'), findsOneWidget);
+    expect(find.text('On the way to Test Lot B · Test Driver One'), findsOneWidget);
+    expect(find.text('Maintenance'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('On a trip (1)'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Test Driver Two · to Test Area · Test Mall'), findsOneWidget);
+  });
+
+  testWidgets('live data reloads every 30 s only while its screen is on top', (tester) async {
+    var loads = 0;
+    final counter = FutureProvider.autoDispose<int>((ref) async => ++loads);
+    final router = GoRouter(
+      initialLocation: '/dashboard',
+      routes: [
+        GoRoute(
+          path: '/dashboard',
+          builder: (_, _) => Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) {
+                ref.watch(counter);
+                return LiveRefresh(
+                  provider: counter,
+                  builder: (context, status) => Column(
+                    children: [
+                      UpdatedLabel(status),
+                      TextButton(onPressed: () => context.push('/other'), child: const Text('Open other')),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        GoRoute(path: '/other', builder: (_, _) => const Scaffold(body: Text('Other'))),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(child: MaterialApp.router(routerConfig: router)));
+    await tester.pump();
+    expect(loads, 1);
+    expect(find.textContaining('Updated '), findsOneWidget);
+
+    await tester.pump(liveRefreshInterval);
+    await tester.pump();
+    expect(loads, 2);
+
+    await tester.tap(find.text('Open other'));
+    await tester.pumpAndSettle();
+    await tester.pump(liveRefreshInterval * 3);
+    expect(loads, 2); // hidden: no polling
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(loads, 3); // back in view with old data: reloads at once
+    await tester.pump(liveRefreshInterval);
+    await tester.pump();
+    expect(loads, 4);
+  });
+
+  testWidgets('live data stops reloading while its tab is in the background', (tester) async {
+    var loads = 0;
+    final counter = FutureProvider.autoDispose<int>((ref) async => ++loads);
+    final showing = ValueNotifier(true);
+    addTearDown(showing.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: ValueListenableBuilder(
+            valueListenable: showing,
+            builder: (_, on, _) => TickerMode(
+              enabled: on, // what the tab bar does for the tabs not showing
+              child: Consumer(
+                builder: (context, ref, _) {
+                  ref.watch(counter);
+                  return LiveRefresh(provider: counter, builder: (_, status) => UpdatedLabel(status));
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(loads, 1);
+
+    showing.value = false;
+    await tester.pump();
+    await tester.pump(liveRefreshInterval * 2);
+    expect(loads, 1);
+
+    showing.value = true;
+    await tester.pump();
+    await tester.pump();
+    expect(loads, 2); // switched back after a while: reloads at once
+  });
+
+  testWidgets('live data follows the tab bar and screens pushed over it', (tester) async {
+    var loads = 0;
+    final counter = FutureProvider.autoDispose<int>((ref) async => ++loads);
+    final router = GoRouter(
+      initialLocation: '/a',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, shell) => Scaffold(
+            body: shell,
+            bottomNavigationBar: Row(
+              children: [
+                TextButton(onPressed: () => shell.goBranch(0), child: const Text('Tab A')),
+                TextButton(onPressed: () => shell.goBranch(1), child: const Text('Tab B')),
+              ],
+            ),
+          ),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/a',
+                  builder: (_, _) => Consumer(
+                    builder: (context, ref, _) {
+                      ref.watch(counter);
+                      return LiveRefresh(
+                        provider: counter,
+                        builder: (context, _) =>
+                            TextButton(onPressed: () => context.push('/detail'), child: const Text('Open detail')),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            StatefulShellBranch(routes: [GoRoute(path: '/b', builder: (_, _) => const Text('Other tab'))]),
+          ],
+        ),
+        GoRoute(path: '/detail', builder: (_, _) => const Scaffold(body: Text('Detail'))),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(child: MaterialApp.router(routerConfig: router)));
+    await tester.pump();
+    expect(loads, 1);
+
+    await tester.tap(find.text('Tab B'));
+    await tester.pumpAndSettle();
+    await tester.pump(liveRefreshInterval * 2);
+    expect(loads, 1); // its tab isn't showing
+
+    await tester.tap(find.text('Tab A'));
+    await tester.pumpAndSettle();
+    expect(loads, 2); // back with old data: reloads at once
+
+    await tester.tap(find.text('Open detail'));
+    await tester.pumpAndSettle();
+    await tester.pump(liveRefreshInterval * 2);
+    expect(loads, 2); // covered by a screen pushed over the tab bar
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(loads, 3);
+  });
+
+  testWidgets('live data stops while the app is in the background', (tester) async {
+    var loads = 0;
+    final counter = FutureProvider.autoDispose<int>((ref) async => ++loads);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(counter);
+              return LiveRefresh(provider: counter, builder: (_, status) => UpdatedLabel(status));
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(loads, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(liveRefreshInterval * 3); // no frames while paused; timers still run
+    expect(loads, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+    expect(loads, 2);
+  });
+
+  testWidgets('a failed reload keeps the last data and says so', (tester) async {
+    var loads = 0;
+    final counter = FutureProvider.autoDispose<int>((ref) async {
+      if (++loads > 1) {
+        throw const ApiException(status: 0, code: 'NETWORK', title: 'No connection', detail: 'Check the connection.');
+      }
+      return 7;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => LiveRefresh(
+                provider: counter,
+                builder: (_, status) => Column(
+                  children: [
+                    UpdatedLabel(status),
+                    AsyncBody(value: ref.watch(counter), keepDataOnError: true, data: (n) => Text('Value $n')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('Updated '), findsOneWidget);
+
+    await tester.pump(liveRefreshInterval);
+    await tester.pump();
+    expect(loads, 2);
+    expect(find.text('Value 7'), findsOneWidget);
+    expect(find.textContaining("Couldn't update · showing"), findsOneWidget);
   });
 
   testWidgets('dashboard says all clear when nothing needs attention', (tester) async {
@@ -273,5 +679,188 @@ void main() {
     await tester.tap(find.text('Sign out'));
     await tester.pump();
     expect(session.signedOut, isTrue);
+  });
+
+  testWidgets('a running trip can be ended by an admin; the reason and the place are required first', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const AdminEndTripScreen(id: 41),
+        overrides: [
+          tripProvider(41).overrideWith((ref) async => _trip()),
+          activeLotsProvider.overrideWith((ref) async => <Lot>[]),
+          adminReposProvider.overrideWithValue(_FakeRepos()), // any server call would fail the test
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Not at a lot'), findsOneWidget);
+    await tester.tap(find.text('End trip now'));
+    await tester.pump();
+    expect(find.text('Enter the reason (at least 3 characters). The driver sees it.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Driver forgot');
+    await tester.tap(find.text('End trip now'));
+    await tester.pump();
+    expect(find.text('Pick where the vehicle is now.'), findsOneWidget);
+  });
+
+  testWidgets('a trip ended by an admin says who and why, and offers no End button', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const TripDetailScreen(id: 41),
+        overrides: [
+          tripProvider(41).overrideWith(
+            (ref) async => _trip(
+              status: 'Ended',
+              endedBy: {'id': 1, 'loginId': 'ADM2600001', 'fullName': 'Admin User'},
+              endNote: 'Driver forgot',
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Admin User (admin)'), findsOneWidget);
+    expect(find.text('Driver forgot'), findsOneWidget);
+    expect(find.text('End trip'), findsNothing);
+  });
+
+  testWidgets('an open emergency request can be declined with a note for the driver', (tester) async {
+    final repos = _RequestRepos();
+    await tester.pumpWidget(
+      _app(
+        const TripDetailScreen(id: 41),
+        overrides: [
+          tripProvider(41).overrideWith((ref) async => _trip(requests: [_openRequest])),
+          adminReposProvider.overrideWithValue(repos),
+          liveTripsProvider.overrideWith((ref) async => const <TripSummary>[]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Waiting for an admin'), findsOneWidget);
+    expect(find.text('Customer cancelled'), findsOneWidget);
+    expect(find.text('Cancel trip'), findsOneWidget);
+    expect(find.textContaining('If they forgot, end it here'), findsNothing);
+
+    await tester.tap(find.text('Decline'));
+    await tester.pump(const Duration(milliseconds: 400)); // the running clock never settles
+    await tester.enterText(find.byType(TextFormField), ' x ');
+    await tester.tap(find.widgetWithText(TextButton, 'Decline'));
+    await tester.pump();
+    expect(find.text('Enter a note (at least 3 characters).'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), 'Finish the job first');
+    await tester.tap(find.widgetWithText(TextButton, 'Decline'));
+    await tester.pump(const Duration(milliseconds: 400)); // the running clock never settles
+    expect(repos.dismissed, [(9, 'Finish the job first')]);
+    await tester.pumpWidget(const SizedBox()); // stop the running clock
+  });
+
+  testWidgets('a change-driver request is answered with a free driver only', (tester) async {
+    final repos = _RequestRepos();
+    await tester.pumpWidget(
+      _app(
+        const TripDetailScreen(id: 41),
+        overrides: [
+          tripProvider(41).overrideWith(
+            (ref) async => _trip(requests: [{..._openRequest, 'kind': 'ChangeDriver', 'reason': 'Feeling unwell'}]),
+          ),
+          adminReposProvider.overrideWithValue(repos),
+          liveTripsProvider.overrideWith((ref) async => const <TripSummary>[]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Cancel trip'), findsNothing); // only what the driver asked for
+
+    await tester.tap(find.widgetWithText(BusyButton, 'Change driver'));
+    await tester.pump(const Duration(milliseconds: 400)); // the running clock never settles
+    await tester.pump(const Duration(milliseconds: 100)); // the list loads
+    expect(find.text('DM2600007 · current driver'), findsOneWidget);
+    await tester.tap(find.text('Busy Driver'));
+    await tester.tap(find.text('Test Driver').last);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Free Driver'), findsOneWidget); // neither the busy nor the current driver closes the list
+
+    await tester.tap(find.text('Free Driver'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Give the trip to Free Driver?'), findsOneWidget);
+    await tester.tap(find.text('Change driver').last); // the dialog's button
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(repos.driverChanges, [(9, 9)]);
+    await tester.pumpWidget(const SizedBox()); // stop the running clock
+  });
+
+  testWidgets('cancelling a trip as the driver asked needs the cancel reason', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const AdminEndTripScreen(id: 41, requestId: 9),
+        overrides: [
+          tripProvider(41).overrideWith((ref) async => _trip(requests: [_openRequest])),
+          activeLotsProvider.overrideWith((ref) async => <Lot>[]),
+          adminReposProvider.overrideWithValue(_FakeRepos()), // any server call would fail the test
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Customer cancelled'), findsOneWidget); // the driver's reason
+    await tester.enterText(find.byType(TextField), 'Cancelled as asked');
+    await tester.tap(find.text('Cancel trip now'));
+    await tester.pump();
+    expect(find.text('Pick the cancel reason.'), findsOneWidget);
+  });
+
+  testWidgets('the detail of another admin shows their profile and sign-in state, with reset and deactivate', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const AdminDetailScreen(id: 5),
+        overrides: [
+          adminAccountProvider(5).overrideWith((ref) async => _admin(5)),
+          adminProfileProvider(5).overrideWith(
+            (ref) async => _adminProfile(5, lockout: {'failedSignIns': 0, 'lockedUntilUtc': '2099-01-01T08:00:00Z'}),
+          ),
+          adminReposProvider.overrideWithValue(_FakeRepos()), // any server call would fail the test
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Other Admin'), findsOneWidget);
+    expect(find.text('Last seen'), findsOneWidget);
+    expect(find.text('Not yet'), findsOneWidget);
+    expect(find.text('Locked until 12:00'), findsOneWidget);
+    expect(find.text('Requests answered'), findsOneWidget);
+    expect(find.text('No transfers created yet.'), findsOneWidget);
+    expect(find.text('Reset password'), findsOneWidget);
+    expect(find.text('Deactivate'), findsOneWidget);
+  });
+
+  testWidgets('your own admin detail offers no reset or deactivate', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const AdminDetailScreen(id: 1),
+        overrides: [
+          adminAccountProvider(1).overrideWith((ref) async => _admin(1)),
+          adminProfileProvider(1).overrideWith((ref) async => _adminProfile(1)), // the API sends no lock-out for yourself
+          adminReposProvider.overrideWithValue(_FakeRepos()),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Admin User (you)'), findsOneWidget);
+    expect(find.text('Last seen'), findsNothing);
+    expect(find.text('Reset password'), findsNothing);
+    expect(find.text('Deactivate'), findsNothing);
   });
 }

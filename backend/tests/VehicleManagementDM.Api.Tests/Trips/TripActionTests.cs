@@ -9,7 +9,7 @@ using VehicleManagementDM.Api.Tests.Infrastructure;
 
 namespace VehicleManagementDM.Api.Tests.Trips;
 
-/// <summary>Swap, hand-over, cancel, end, history, live view and hours (TRP-05..12, BR-06, BR-07, BR-09, D-043).</summary>
+/// <summary>Swap, end, history, live view and hours (TRP-05..12, BR-06, BR-09, D-043); cancel and hand-over are retired (D-064).</summary>
 [Collection(ApiCollection.Name)]
 public sealed class TripActionTests(ApiFactory factory)
 {
@@ -40,47 +40,24 @@ public sealed class TripActionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Hand_over_moves_the_trip_to_another_staff_member()
+    public async Task Drivers_can_no_longer_cancel_or_hand_over_a_trip_themselves()
     {
         var world = await TripWorld.CreateAsync(factory);
         var trip = await world.StartedTripAsync();
-        var (busyUser, busy) = await world.AnotherStaffAsync();
-        await world.StartedTripAsync(busy, await world.AnotherVehicleAsync());
-        var (nextUser, next) = await world.AnotherStaffAsync();
+        var (next, _) = await world.AnotherStaffAsync();
 
-        var candidates = await ApiAssert.OkAsync<List<StaffRef>>(await world.Staff.GetAsync("/api/v1/staff/handover-candidates"));
-        var toBusy = await world.Staff.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/handover", new { toStaffId = busyUser.Id, reason = "Shift change" });
-        var handed = await ApiAssert.OkAsync<TripDetailResponse>(await world.Staff.PostAsJsonAsync(
-            $"/api/v1/trips/{trip.Id}/handover", new { toStaffId = nextUser.Id, reason = "Shift change" }));
+        await ApiAssert.ErrorAsync(
+            await world.Staff.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/cancel", new { category = "Technical", note = "Engine light", vehicleLotId = (int?)null }),
+            HttpStatusCode.Conflict,
+            ErrorCodes.EmergencyRequestRequired);
+        await ApiAssert.ErrorAsync(
+            await world.Staff.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/handover", new { toStaffId = next.Id, reason = "Shift change" }),
+            HttpStatusCode.Conflict,
+            ErrorCodes.EmergencyRequestRequired);
+        await ApiAssert.ErrorAsync(await world.Staff.GetAsync("/api/v1/staff/handover-candidates"), HttpStatusCode.Conflict, ErrorCodes.EmergencyRequestRequired);
 
-        Assert.Contains(candidates, c => c.Id == nextUser.Id);
-        Assert.DoesNotContain(candidates, c => c.Id == busyUser.Id || c.Id == world.StaffUser.Id);
-        await ApiAssert.ErrorAsync(toBusy, HttpStatusCode.Conflict, ErrorCodes.HandoverTargetInvalid);
-        Assert.Equal(nextUser.Id, handed.CurrentStaff.Id);
-        Assert.Equal(SegmentKind.HandOver, handed.Segments[^1].Kind);
-
-        var oldDriverEnds = await world.Staff.PostAsJsonAsync(
-            $"/api/v1/trips/{trip.Id}/end", new { vehicleQrToken = world.Vehicle.QrToken, returnLotId = world.Lot.Id });
-        await ApiAssert.ErrorAsync(oldDriverEnds, HttpStatusCode.Forbidden, ErrorCodes.NotYourTrip);
-        Assert.Equal(trip.Id, (await ApiAssert.OkAsync<TripDetailResponse>(await next.GetAsync("/api/v1/trips/active"))).Id);
-        Assert.Equal(HttpStatusCode.NoContent, (await world.Staff.GetAsync("/api/v1/trips/active")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await world.Staff.GetAsync($"/api/v1/trips/{trip.Id}")).StatusCode); // still in their history
-    }
-
-    [Fact]
-    public async Task Cancel_ends_the_trip_now_and_leaves_the_vehicle_where_staff_say()
-    {
-        var world = await TripWorld.CreateAsync(factory);
-        var trip = await world.StartedTripAsync();
-
-        var cancelled = await ApiAssert.OkAsync<TripDetailResponse>(await world.Staff.PostAsJsonAsync(
-            $"/api/v1/trips/{trip.Id}/cancel", new { category = "Technical", note = "Engine warning light", vehicleLotId = (int?)null }));
-
-        Assert.Equal(TripStatus.Cancelled, cancelled.Status);
-        Assert.Equal(new CancelInfo(CancelCategory.Technical, "Engine warning light"), cancelled.Cancel);
-        Assert.NotNull(cancelled.TotalSeconds);
-        var vehicle = await world.AdminVehicleAsync(world.Vehicle.Id);
-        Assert.Equal((VehicleStatus.Available, true), (vehicle.Status, vehicle.IsNotAtLot));
+        var still = await ApiAssert.OkAsync<TripDetailResponse>(await world.Staff.GetAsync("/api/v1/trips/active"));
+        Assert.Equal((trip.Id, TripStatus.Active, world.StaffUser.Id), (still.Id, still.Status, still.CurrentStaff.Id));
     }
 
     [Fact]

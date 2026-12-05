@@ -24,6 +24,9 @@ class AdminRepos {
 
   Future<Dashboard> dashboard() => _api.get('dashboard', parse: (json) => Dashboard.fromJson(asJson(json)));
 
+  /// Live parking: lots with their vehicles, vehicles on a trip and not at a lot (D-065).
+  Future<Parking> parking() => _api.get('parking', parse: (json) => Parking.fromJson(asJson(json)));
+
   /// Running trips, overdue first (TRP-05).
   Future<List<TripSummary>> liveTrips({int? lotId, int? typeId}) => _api.get(
     'trips/live',
@@ -55,18 +58,71 @@ class AdminRepos {
     parse: (json) => PagedResult.fromJson(asJson(json), TripSummary.fromJson),
   );
 
+  /// Ends a trip the driver forgot (D-063): now, with the reason the driver is sent. [vehicleLotId] null = not at a lot.
+  Future<TripDetail> adminEndTrip(int id, {required String note, int? vehicleLotId}) => _api.post(
+    'trips/$id/admin-end',
+    body: {'note': note.trim(), 'vehicleLotId': vehicleLotId},
+    parse: (json) => TripDetail.fromJson(asJson(json)),
+  );
+
+  // Emergency requests (D-064) ---------------------------------------------------------------------------
+
+  /// Newest first; [status] null = all.
+  Future<PagedResult<TripRequestInfo>> tripRequests({TripRequestStatus? status, int page = 1, int pageSize = 50}) => _api.get(
+    'trip-requests',
+    query: {'status': status == null ? null : apiName(status), 'page': page, 'pageSize': pageSize},
+    parse: (json) => PagedResult.fromJson(asJson(json), TripRequestInfo.fromJson),
+  );
+
+  /// Cancels the trip as the driver asked. [vehicleLotId] null = not at a lot.
+  Future<TripDetail> cancelTripByRequest(
+    int requestId, {
+    required CancelCategory category,
+    required String note,
+    required int? vehicleLotId,
+  }) => _api.post(
+    'trip-requests/$requestId/cancel-trip',
+    body: {'category': apiName(category), 'note': note.trim(), 'vehicleLotId': vehicleLotId},
+    parse: (json) => TripDetail.fromJson(asJson(json)),
+  );
+
+  /// Gives the trip to [newDriverId] (active, not busy) as the driver asked.
+  Future<TripDetail> changeTripDriver(int requestId, {required int newDriverId, String? note}) => _api.post(
+    'trip-requests/$requestId/change-driver',
+    body: {'newDriverId': newDriverId, 'note': (note?.trim().isEmpty ?? true) ? null : note!.trim()},
+    parse: (json) => TripDetail.fromJson(asJson(json)),
+  );
+
+  /// Declines the request; the driver is sent [note].
+  Future<TripDetail> dismissTripRequest(int requestId, {required String note}) => _api.post(
+    'trip-requests/$requestId/dismiss',
+    body: {'note': note.trim()},
+    parse: (json) => TripDetail.fromJson(asJson(json)),
+  );
+
   // Transfers -----------------------------------------------------------------------------------------
 
-  Future<Transfer> createTransfer({required int vehicleId, required int toLotId, String? note}) => _api.post(
+  /// Only [driverId] sees and drives it (D-062). Warnings: the driver is busy right now.
+  Future<Transfer> createTransfer({
+    required int vehicleId,
+    required int toLotId,
+    required int driverId,
+    String? note,
+  }) => _api.post(
     'transfers',
-    body: {'vehicleId': vehicleId, 'toLotId': toLotId, 'note': _blank(note)},
+    body: {'vehicleId': vehicleId, 'toLotId': toLotId, 'driverId': driverId, 'note': _blank(note)},
     parse: (json) => Transfer.fromJson(asJson(json)),
   );
+
+  /// Only before departure (D-062); both drivers are notified.
+  Future<Transfer> changeTransferDriver(int id, int driverId) =>
+      _api.put('transfers/$id/driver', body: {'driverId': driverId}, parse: (json) => Transfer.fromJson(asJson(json)));
 
   Future<PagedResult<Transfer>> transfers({
     TransferStatus? status,
     int? lotId,
     int? vehicleId,
+    int? driverId,
     DateTime? fromGst,
     DateTime? toGst,
     int page = 1,
@@ -76,6 +132,7 @@ class AdminRepos {
       'status': _enum(status),
       'lotId': lotId,
       'vehicleId': vehicleId,
+      'driverId': driverId,
       'from': _date(fromGst),
       'to': _date(toGst),
       'page': page,
@@ -328,6 +385,10 @@ class AdminRepos {
     parse: (json) => StaffMember.fromJson(asJson(json)),
   );
 
+  /// Last seen, app version, lock-out, activity, latest trips and transfers.
+  Future<Profile> staffProfile(int id) =>
+      _api.get('staff/$id/profile', parse: (json) => Profile.fromJson(asJson(json)));
+
   Future<StaffTrips> staffTrips(int id, {required DateTime fromGst, required DateTime toGst, int page = 1}) => _api.get(
     'staff/$id/trips',
     query: {'from': _date(fromGst), 'to': _date(toGst), 'page': page, 'pageSize': 50},
@@ -340,6 +401,17 @@ class AdminRepos {
 
   Future<AdminAccount> admin(int id) =>
       _api.get('admins/$id', parse: (json) => AdminAccount.fromJson(asJson(json)));
+
+  Future<Profile> adminProfile(int id) =>
+      _api.get('admins/$id/profile', parse: (json) => Profile.fromJson(asJson(json)));
+
+  Future<AdminAccount> uploadAdminPhoto(int id, List<int> jpegBytes) => _api.upload(
+    'admins/$id/photo',
+    bytes: jpegBytes,
+    fileName: 'admin-$id.jpg',
+    mimeType: 'image/jpeg',
+    parse: (json) => AdminAccount.fromJson(asJson(json)),
+  );
 
   Future<AdminAccount> createAdmin({
     required String fullName,

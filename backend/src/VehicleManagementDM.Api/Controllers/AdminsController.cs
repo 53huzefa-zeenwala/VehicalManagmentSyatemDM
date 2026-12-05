@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VehicleManagementDM.Api.Common.Auth;
+using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Accounts;
 
@@ -10,7 +11,7 @@ namespace VehicleManagementDM.Api.Controllers;
 [ApiController]
 [Route("api/v1/admins")]
 [Authorize(Roles = Roles.Admin)]
-public sealed class AdminsController(AccountService accounts) : ControllerBase
+public sealed class AdminsController(AccountService accounts, ProfileService profiles) : ControllerBase
 {
     [HttpGet]
     public Task<IReadOnlyList<AdminResponse>> List(CancellationToken cancellationToken) =>
@@ -19,6 +20,11 @@ public sealed class AdminsController(AccountService accounts) : ControllerBase
     [HttpGet("{id:int}")]
     public Task<AdminResponse> Get(int id, CancellationToken cancellationToken) =>
         accounts.GetAdminAsync(id, cancellationToken);
+
+    /// <summary>The admin's profile: last seen, app version, lock-out, activity, latest trips closed and transfers created.</summary>
+    [HttpGet("{id:int}/profile")]
+    public Task<ProfileResponse> Profile(int id, CancellationToken cancellationToken) =>
+        profiles.GetAsync(id, UserRole.Admin, User.GetUserId(), cancellationToken);
 
     /// <summary>Creates an admin account; the response carries the generated Admin ID (D-037).</summary>
     [HttpPost]
@@ -42,5 +48,20 @@ public sealed class AdminsController(AccountService accounts) : ControllerBase
     {
         await accounts.ResetPasswordAsync(id, UserRole.Admin, request.NewPassword, cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>Uploads an admin's photo as multipart form field "file" (JPEG or PNG, up to 20 MB).</summary>
+    [HttpPut("{id:int}/photo")]
+    [RequestSizeLimit(VehiclesController.PhotoRequestLimit)]
+    [RequestFormLimits(MultipartBodyLengthLimit = VehiclesController.PhotoRequestLimit)]
+    public async Task<AdminResponse> SetPhoto(int id, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw BadRequestException.ForField("file", "Choose a photo to upload.");
+        }
+
+        await using var content = file.OpenReadStream();
+        return await accounts.SetAdminPhotoAsync(id, content, cancellationToken);
     }
 }

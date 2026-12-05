@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// C-05: the admin's details, theme, change password, log out.
+import '../state.dart';
+import '../widgets/admin_widgets.dart';
+
+/// C-05: the admin's photo and details, status, app version, activity this month and all time, the trips they closed
+/// and transfers they created (roadmap part 6), theme, change password, log out.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -11,11 +15,15 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final profile = ref.watch(myProfileProvider);
     final c = context.dm;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: RefreshIndicator(
-        onRefresh: () => ref.read(sessionProvider.notifier).refreshMe(),
+        onRefresh: () async {
+          ref.invalidate(myProfileProvider);
+          await Future.wait([ref.read(sessionProvider.notifier).refreshMe(), ref.read(myProfileProvider.future).then((_) {}, onError: (_) {})]);
+        },
         child: ListView(
           padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
           children: [
@@ -24,7 +32,23 @@ class ProfileScreen extends ConsumerWidget {
               decoration: BoxDecoration(gradient: c.hero, borderRadius: BorderRadius.circular(DmSize.rHero)),
               child: Row(
                 children: [
-                  Avatar(name: me.fullName, photoUrl: me.photoUrl, size: 60),
+                  PhotoEditor(
+                    photoUrl: me.photoUrl,
+                    size: 72,
+                    placeholder: Avatar(name: me.fullName, size: 60),
+                    upload: (bytes) async {
+                      // Read before the await: this screen may be gone when the upload finishes.
+                      final repos = ref.read(adminReposProvider);
+                      final session = ref.read(sessionProvider.notifier);
+                      final container = ProviderScope.containerOf(context, listen: false);
+                      await repos.uploadAdminPhoto(me.id, bytes);
+                      container
+                        ..invalidate(myProfileProvider)
+                        ..invalidate(adminAccountProvider(me.id))
+                        ..invalidate(adminsProvider);
+                      await session.refreshMe();
+                    },
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -47,6 +71,16 @@ class ProfileScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            switch (profile) {
+              AsyncValue(:final value?) => ProfileSections(
+                profile: value,
+                own: true,
+                onOpenTrip: (id) => context.push('/trips/$id'),
+                onOpenTransfer: (id) => context.push('/transfers/$id'),
+              ),
+              AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(myProfileProvider)),
+              _ => const SkeletonList(count: 3, height: 70),
+            },
             const SectionLabel('Theme'),
             SegmentedButton<ThemeMode>(
               showSelectedIcon: false,

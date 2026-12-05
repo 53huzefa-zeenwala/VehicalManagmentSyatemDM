@@ -16,6 +16,8 @@ const _entityTypes = <String?, String>{
   'LotTypeCapacity': 'Lot capacities',
   'Area': 'Areas',
   'Location': 'Locations',
+  'Trip': 'Trips',
+  'TripRequest': 'Emergency requests',
   'Transfer': 'Transfers',
   'User': 'People',
 };
@@ -29,6 +31,8 @@ const _entityNames = <String, String>{
   'LotTypeCapacity': 'Lot capacity',
   'Area': 'Area',
   'Location': 'Location',
+  'Trip': 'Trip',
+  'TripRequest': 'Emergency request',
   'Transfer': 'Transfer',
   'User': 'Person',
 };

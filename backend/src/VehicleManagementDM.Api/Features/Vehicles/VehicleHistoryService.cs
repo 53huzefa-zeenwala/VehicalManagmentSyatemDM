@@ -24,11 +24,21 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var segments = await db.TripSegments.AsNoTracking()
             .Where(s => s.VehicleId == vehicleId)
-            .Select(s => new { s.TripId, s.Kind, s.StartedAtUtc, s.EndedAtUtc, Staff = s.Staff.FullName, s.Trip.Status, Origin = s.Trip.OriginLot.Name })
+            .Select(s => new
+            {
+                s.TripId,
+                s.Kind,
+                s.StartedAtUtc,
+                s.EndedAtUtc,
+                Staff = s.Staff.FullName,
+                s.Trip.Status,
+                Origin = s.Trip.OriginLot.Name,
+                ClosedByAdmin = s.Trip.EndedByUserId != null && s.EndedAtUtc == s.Trip.EndedAtUtc,
+            })
             .ToListAsync(cancellationToken);
         var transfers = await db.Transfers.AsNoTracking()
             .Where(t => t.VehicleId == vehicleId)
-            .Select(t => new { t.Id, t.Status, t.CreatedAtUtc, t.DepartedAtUtc, t.ArrivedAtUtc, From = t.FromLot.Name, To = t.ToLot.Name, Driver = t.DepartedBy == null ? null : t.DepartedBy.FullName })
+            .Select(t => new { t.Id, t.Status, t.CreatedAtUtc, t.DepartedAtUtc, t.ArrivedAtUtc, From = t.FromLot.Name, To = t.ToLot.Name, Driver = t.Driver == null ? null : t.Driver.FullName })
             .ToListAsync(cancellationToken);
         var changes = await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == "Vehicle" && a.EntityId == vehicleId)
@@ -46,7 +56,9 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
                     SegmentKind.Start => $"Trip from {s.Origin}, driven by {s.Staff}",
                     SegmentKind.VehicleSwap => $"Swapped into a trip, driven by {s.Staff}",
                     _ => $"Trip handed over to {s.Staff}",
-                } + (s.EndedAtUtc is null ? " (running)" : string.Empty),
+                } + (s.EndedAtUtc is null ? " (running)"
+                    : s.ClosedByAdmin ? (s.Status == TripStatus.Cancelled ? " (cancelled by admin)" : " (ended by admin)")
+                    : string.Empty),
                 (long)((s.EndedAtUtc ?? now) - s.StartedAtUtc).TotalSeconds,
                 s.TripId,
                 null))

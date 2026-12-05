@@ -23,15 +23,16 @@
 |---|---|---|
 | **The staff member is the driver.** There are no driver records, no driver picker and no Driver ID. The staff profile gains a driving licence number | D-020 | DRV-01–03; the driver parts of TRP-01, TRP-03 and TRF-01; P-01 (licence added) |
 | **Start flow:** vehicle (scan or type) → destination → **staff signs** → review → start. *(The origin-lot step was removed by D-047: the origin is the lot the vehicle is parked at)* | D-020, D-047 | TRP-01 |
-| **Swap:** change the vehicle, or **hand the trip over to another staff member**, who must have no active trip. Either way a new segment starts and a reason is required | D-020 | TRP-07 ("driver" swap) |
+| **Swap:** change the vehicle, ~~or hand the trip over to another staff member~~, a new segment starts and a reason is required. Since 2026-12-05 a change of driver is an **emergency request** an admin acts on (D-064) | D-020, D-064 | TRP-07 ("driver" swap) |
+| **Emergency requests** (2026-12-05): on a running trip the driver asks the admins to **cancel the ride** or **change the driver**, with a reason. Every admin is notified; an admin acts (cancels, or picks a free driver) or declines with a note; the driver is told. Drivers no longer cancel or hand over trips themselves | D-064 | TRP-07, TRP-08, D-041 |
 | **Hours:** staff hours and vehicle hours both come from segments. "Driver hours" in reports = staff hours | D-020 | BR-06, P-11 |
-| **Transfers:** the admin chooses the vehicle and destination lot only. Any staff member confirms departure (D-047), and **that person drives it**. Any staff member confirms arrival | D-020, D-047 | TRF-01, TRF-02 |
-| **Admins monitor only.** No ending, swapping or cancelling trips (TRP-11 and P-02 removed). They have a read-only trip detail, overdue alerts and the reminder log | D-021 | TRP-11, P-02, §4 rows |
+| **Transfers:** the admin chooses the vehicle, destination lot and **the driver** (an active staff member). Only that driver sees the transfer and confirms departure and arrival; the admin can change the driver before departure (2026-12-05) | ~~D-020, D-047~~ D-062 | TRF-01, TRF-02 |
+| **Admins monitor**, ~~no ending, swapping or cancelling trips~~. Since 2026-12-05 an admin can **end a forgotten trip** (D-063) and acts on drivers' emergency requests (cancel, change driver, D-064). They have trip detail, overdue alerts and the reminder log | D-021, D-063, D-064 | TRP-11, P-02, §4 rows |
 | **Admins have no QR scanner** | D-021 | QR-05 (admin part) |
 | **Navigation.** Staff tab bar: Home · Trips · Scan · Lots · Profile. Attendance is removed (D-023). Admin tab bar: Dashboard · Live · Manage · Reports | D-022 | UX-01, UX-12 |
 | **Stuck trips (OI-10, closed).** A trip whose staff member can't act stays open, because nobody else can close it. Risk accepted (D-024) | D-021, D-024 | — |
 | **Transfer driving counts as the active trip** (2026-11-26) | D-026 | BR-02 |
-| **Staff have no assigned lots** (2026-11-27): any staff member starts from any active lot and confirms any transfer | D-047 | BR-03, STF-01, TRP-01, TRF-02, P-01, P-04 |
+| **Staff have no assigned lots** (2026-11-27): any staff member starts from any active lot. ~~Confirms any transfer~~: transfers go to a chosen driver (D-062) | D-047, D-062 | BR-03, STF-01, TRP-01, TRF-02, P-01, P-04 |
 | **Backend rules** (2026-11-26): cookie sessions; one JSON error format; photos and signatures as files on the server; no auto-refresh; self-signed HTTPS; admin IDs `ADM`+YY+5 digits | D-031–D-037 | §8 Security, Real-time; AUTH-03; TRP-05 |
 | **Attendance removed from the app.** No check in/out, breaks, photo + GPS, shift rules or attendance report. Location permission is no longer needed | D-023 | ATT-01–08; the shift settings in SET-01; the attendance report in RPT-02; the attendance navigation in D-022 |
 
@@ -57,7 +58,7 @@ It tracks municipal fleet vehicles (cars, garbage trucks, ambulances, and so on)
 - Staff (who are also the drivers, D-020), vehicle catalogue, QR codes
 - Parking lots with capacity (map removed for v1, D-056)
 - Destinations
-- Trips: start, live timer, swap or hand-over, cancel, end (staff only; admins monitor, D-021)
+- Trips: start, live timer, vehicle swap, end (staff); emergency requests to cancel or change the driver (staff ask, admins act, D-064); admins end forgotten trips (D-063)
 - Transfers
 - Reminders (push notifications)
 - Admin dashboard and on-screen reports
@@ -105,13 +106,15 @@ It tracks municipal fleet vehicles (cars, garbage trucks, ambulances, and so on)
 | ~~Map view of lots~~ | — | — *(removed for v1, D-056)* |
 | Manage destinations (areas, locations) | ✓ | — |
 | Start a trip (from any active lot, D-047) | — `[P-22]` | ✓ |
-| Swap (vehicle, or hand over to another staff member) or cancel an active trip | — (D-021) | Own trips |
-| End a trip | — (D-021) | Own trips |
+| Swap the vehicle of an active trip | — (D-021) | Own trips |
+| Send an emergency request (cancel ride, change driver) | — | Own active trip (D-064) |
+| Cancel a trip or change its driver | On a driver's request (D-064) | — (D-064) |
+| End a trip | Forgotten trips (D-063) | Own trips |
 | View active trips | All, live | Own |
 | View trip history | All | Own |
 | Create a transfer | ✓ | — |
-| Confirm transfer departure (the person who confirms drives it, D-020) | — | Any staff (D-047) |
-| Confirm transfer arrival | — | Any staff `[P-04]` |
+| Confirm transfer departure | — | The chosen driver only (D-062) |
+| Confirm transfer arrival | — | The chosen driver only (D-062) `[P-04]` |
 | ~~Record own attendance~~ (removed, D-023) | — | — |
 | ~~View everyone's attendance~~ (removed, D-023) | — | — |
 | Reminder and ID-prefix settings (shift settings removed, D-023) | ✓ | — |
@@ -143,7 +146,7 @@ The server enforces every permission. The app only hides what a role can't use `
 |---|---|---|
 | STF-01 | Create, edit, deactivate and reactivate staff. Fields: full name, photo, mobile, email (optional), Staff ID (generated), driving licence number (D-020), status. *(No assigned lots, D-047)* | P-01, D-020, D-047 |
 | STF-02 | Reset a staff member's password | D-009 |
-| STF-03 | View a staff member's trips and hours (attendance removed, D-023) | PDF |
+| STF-03 | View a staff member's trips and hours (attendance removed, D-023); their profile: status, last seen, app version, sign-in state, activity this month and all time, latest transfers (D-066) | PDF, change list 2026-12-05 |
 
 ### 5.3 Driver management (DRV): removed in v1.1 (D-020). Rows kept for history only.
 
@@ -201,23 +204,23 @@ The server enforces every permission. The app only hides what a role can't use `
 | TRP-02 | Start checks: the vehicle is Available and located at the origin lot `[P-07]`; the staff member has no other active trip (the staff member is the driver, D-020) | D-009, D-020 |
 | TRP-03 | Recorded at start: staff name and ID (= driver, D-020), vehicle (registration, category, type, brand, model), origin lot, destination, signature, start date and time | Client |
 | TRP-04 | A **live timer** shows in the Staff app's top bar from Start until End, on every screen | Client |
-| TRP-05 | The admin sees every active trip with elapsed time (the timer ticks on the phone; the list updates when the admin refreshes, D-035) | Client, D-035 |
+| TRP-05 | The admin sees every active trip with elapsed time (the timer ticks on the phone; the list reloads every 30 s while on screen and on pull, D-065) | Client, D-035, D-065 |
 | TRP-06 | **Reminders:** after a duration the admin sets, the staff member gets a push notification, repeated every 30 minutes until the trip ends. The admin is alerted on the same schedule | D-009 |
-| TRP-07 | **Swap (v1.1, D-020):** on an active trip, **change the vehicle**, or **hand the trip over to another staff member** (who must have no active trip; the trip and its live bar move to their phone). It stays the same trip; the current segment closes and a new one opens at the swap time. A reason is required `[P-03]`. The new vehicle must be Available and at a lot, and it leaves that lot. For the swapped-out vehicle, staff pick the lot where it is or mark "Not at a lot" | D-010, D-012, D-020 |
-| TRP-08 | **Cancel:** reason category (driver, vehicle, technical or other issue) + note. The trip ends at the moment of cancelling and its hours count. Staff pick the lot where the vehicle is, or "Not at a lot". The vehicle's status doesn't change; the admin decides. *(D-043: the vehicle becomes Available there; admins are notified and set Inactive / Under maintenance if needed. Same for the old vehicle on a vehicle swap)* | D-010, D-012, D-043 |
+| TRP-07 | **Swap (v1.1, D-020):** on an active trip, **change the vehicle**. ~~Or hand the trip over to another staff member~~: since D-064 the driver sends a **Change driver** emergency request and an admin picks the new driver (active, no active trip or transfer); the trip and its live bar move to their phone and both drivers are notified. It stays the same trip; the current segment closes and a new one opens at the swap time. A reason is required `[P-03]`. The new vehicle must be Available and at a lot, and it leaves that lot. For the swapped-out vehicle, staff pick the lot where it is or mark "Not at a lot" | D-010, D-012, D-020 |
+| TRP-08 | **Cancel (since D-064: by an admin, on the driver's Cancel ride emergency request):** reason category (driver, vehicle, technical or other issue) + note. The trip ends at the moment of cancelling and its hours count. The admin picks the lot where the vehicle is, or "Not at a lot", and the driver is told (D-064). The vehicle's status doesn't change; the admin decides. *(D-043: the vehicle becomes Available there; admins are notified and set Inactive / Under maintenance if needed. Same for the old vehicle on a vehicle swap)* | D-010, D-012, D-043 |
 | TRP-09 | **End** (staff, own trip): identify the vehicle (scan or type) → pick the return lot (any active lot) → confirm. The server records the end time | Client, D-010 |
 | TRP-10 | **End summary:** vehicle details, category, origin and return lots, staff/driver(s) per segment, signature, destination, start, end, total duration, and segments if there were swaps | Client |
-| TRP-11 | **Removed in v1.1 (D-021).** Old text: **Admin end:** the admin enters the actual end time (after the start, not in the future), a required reason, and the return lot or "Not at a lot". The action is audited | D-009 |
+| TRP-11 | **Admin end (back in v1.1 as D-063):** on an active trip the admin gives a required reason (sent to the driver) and where the vehicle is (an active lot or "Not at a lot"); the trip ends **now** (no back-dating). Recorded as ended by that admin, shown as "Ended by admin", audited (`TripEnd`) | D-009, D-063 |
 | TRP-12 | Trip history: staff see their own trips; admins see all trips, with filters | Client |
 
 ### 5.9 Transfers (TRF)
 
 | ID | Requirement | Source |
 |---|---|---|
-| TRF-01 | The admin creates a transfer: vehicle (Available, at a lot), destination lot, optional note. **No driver is chosen** (D-020) | D-010, D-020 |
-| TRF-02 | Any staff member confirms departure (D-047), and **that person drives** the vehicle. Hours start and the vehicle becomes Active | D-012, P-04, D-020, D-047 |
+| TRF-01 | The admin creates a transfer: vehicle (Available, at a lot), destination lot, **driver** (active staff; warned if on a trip), optional note. Only the driver is notified; the admin can change the driver before departure (D-062) | D-010, D-062 |
+| TRF-02 | The chosen driver confirms departure (D-062); they must not be on a trip (D-026). Hours start and the vehicle becomes Active | D-012, P-04, D-062 |
 | TRF-03 | Until arrival is confirmed, the vehicle is counted at the origin lot | D-010 |
-| TRF-04 | Any staff member confirms arrival at the destination. Hours end, and the vehicle becomes Available at the destination lot | D-010, P-04 |
+| TRF-04 | The same driver confirms arrival at the destination (D-062). Hours end, and the vehicle becomes Available at the destination lot | D-010, P-04, D-062 |
 | TRF-05 | Transfer hours count toward the hours of the staff member who confirmed departure (the driver) and the vehicle | D-010, D-020 |
 | TRF-06 | The admin can cancel a transfer before departure | P-05 |
 | TRF-07 | A transfer that is in transit gets the same reminder rule as trips | P-21 |
@@ -240,7 +243,7 @@ The server enforces every permission. The app only hides what a role can't use `
 | ID | Requirement | Source |
 |---|---|---|
 | NTF-01 | Push notifications for trip and transfer reminders (TRP-06, TRF-07). *Until a Firebase project exists, reminders go to the in-app list only (D-039)* | D-009, D-039 |
-| NTF-02 | Push notifications to the relevant staff when a transfer is waiting for departure or arrival. *(Relevant staff = all active staff, since staff have no lots, D-047, D-048)* | P-17, D-048 |
+| NTF-02 | Push notifications to the chosen driver when a transfer is created for them, given to them, or cancelled (D-062). Emergency requests notify every active admin; the outcome notifies the driver and any new driver (D-064) | P-17, D-062, D-064 |
 | NTF-03 | An in-app list of notifications | P-17 |
 
 ### 5.12 Dashboard and reports (RPT)
@@ -248,7 +251,7 @@ The server enforces every permission. The app only hides what a role can't use `
 | ID | Requirement | Source |
 |---|---|---|
 | RPT-01 | Admin dashboard: vehicles by status, trips active now, completed trips in the chosen period, staff totals, free spaces, lot utilization (occupied and available per lot and per type), over-capacity flags, trips over the reminder threshold | PDF, Client |
-| RPT-02 | Reports on screen with filters (date range, lot, category or type, vehicle, staff): vehicle running hours · staff hours and activity (= driver hours, D-020) · lot utilization · trip log (including cancelled, swapped and handed-over trips) · transfer history. *(v1.1: attendance report removed, D-023; no admin-ended trips, D-021)* | PDF, D-009, D-012, D-020 |
+| RPT-02 | Reports on screen with filters (date range, lot, category or type, vehicle, staff): vehicle running hours · staff hours and activity (= driver hours, D-020) · lot utilization · trip log (including cancelled, swapped, handed-over and admin-ended trips, D-063) · transfer history. *(v1.1: attendance report removed, D-023)* | PDF, D-009, D-012, D-020 |
 | RPT-03 | No exports in v1 | D-012 |
 | RPT-04 | Hours that cross midnight are split by calendar day in date-filtered reports | P-12 |
 
@@ -257,8 +260,8 @@ The server enforces every permission. The app only hides what a role can't use `
 | ID | Requirement | Source |
 |---|---|---|
 | SET-01 | Admin settings: Staff ID prefix, reminder delay, oldest app versions allowed (D-058) *(shift settings removed, D-023)* | D-011, D-009, D-023, D-058 |
-| SET-02 | Settings for every user: theme (System, Light, Dark), profile, change password, logout | P-18, P-14 |
-| AUD-01 | Every admin create, edit or deactivate action is logged with who, when and the before/after values. So are password resets, transfers and status changes *(no manual trip ends in v1.1, D-021)* | P-16, D-021 |
+| SET-02 | Settings for every user: theme (System, Light, Dark), profile (status, member since, app version, activity this month and all time, latest trips and transfers; admins also a photo, D-066), change password, logout | P-18, P-14, change list 2026-12-05 |
+| AUD-01 | Every admin create, edit or deactivate action is logged with who, when and the before/after values. So are password resets, transfers, status changes and admin trip ends / cancels (`TripEnd`, `TripCancel`, D-063, D-064) | P-16, D-021, D-063 |
 | AUD-02 | Admins can view the audit log, with filters | P-16 |
 
 ## 6. Business rules
@@ -271,10 +274,10 @@ The server enforces every permission. The app only hides what a role can't use `
 | BR-04 | Only a vehicle that is Available and located at the origin lot can be started or transferred | P-07 |
 | BR-05 | A lot's occupied spaces (per type and in total) = the baseline count + vehicles located there and not on a trip + vehicles in a transfer that hasn't arrived yet. Available spaces = capacity − occupied | Client, D-009, D-010 |
 | BR-06 | Staff hours (staff are the drivers) and vehicle hours = the total of their segment durations. A hand-over or vehicle swap splits the hours at the swap time | D-012, D-020 (replaces P-11) |
-| BR-07 | Hours count for cancelled trips. *(No admin-ended trips in v1.1, D-021)* | D-010, D-021 |
+| BR-07 | Hours count for cancelled trips, and for trips an admin ended, up to the end time (D-063) | D-010, D-063 |
 | BR-08 | Records are deactivated, never deleted. Deactivated records stay in history and reports | D-009 |
 | BR-09 | Capacity warnings never block an action | D-009 |
-| BR-10 | Trip states: Active → Ended, or Cancelled (no "Ended by admin", D-021; a trip whose staff member can't act stays Active, D-024). Transfer states: Pending departure → In transit → Completed, or Pending departure → Cancelled | D-009, D-010, D-012 |
+| BR-10 | Trip states: Active → Ended (by the driver, or by an admin: D-063), or Cancelled. Transfer states: Pending departure → In transit → Completed, or Pending departure → Cancelled | D-009, D-010, D-012, D-063 |
 
 ## 7. Workflows
 
@@ -283,9 +286,9 @@ The server enforces every permission. The app only hides what a role can't use `
 ```mermaid
 stateDiagram-v2
     [*] --> Active: Staff starts (vehicle, destination, staff signature)
-    Active --> Active: Swap vehicle or hand over to another staff (new segment)
-    Active --> Ended: Staff ends (return lot)
-    Active --> Cancelled: Staff cancels (reason; hours count)
+    Active --> Active: Staff swaps vehicle, or admin changes driver on request (new segment)
+    Active --> Ended: Staff ends (return lot), or admin ends a forgotten trip (D-063)
+    Active --> Cancelled: Admin cancels on the driver's request (reason; hours count, D-064)
     Ended --> [*]
     Cancelled --> [*]
 ```
@@ -296,10 +299,10 @@ Reminders run while a trip is Active: the first after the admin-set delay, then 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PendingDeparture: Admin creates (vehicle, destination lot)
+    [*] --> PendingDeparture: Admin creates (vehicle, destination lot, driver)
     PendingDeparture --> Cancelled: Admin cancels
-    PendingDeparture --> InTransit: Origin staff confirm departure (hours start)
-    InTransit --> Completed: Staff confirm arrival (hours end)
+    PendingDeparture --> InTransit: The driver confirms departure (hours start)
+    InTransit --> Completed: The same driver confirms arrival (hours end, D-062)
     Cancelled --> [*]
     Completed --> [*]
 ```
@@ -311,10 +314,10 @@ The vehicle stays counted at the origin lot until the transfer is Completed.
 1. **Admin setup:** categories and types → lots (capacity, baseline count) → destinations → vehicles (QR generated) → print labels → staff (licence).
 2. **Staff start:** home → Scan → vehicle → destination → staff signs → review → start → live bar runs.
 3. **Staff end:** timer bar or Active trip → End → scan vehicle → return lot → confirm → summary.
-4. **Swap:** active trip → Swap → **change vehicle** (scan new, reason, place the old one: lot or "Not at a lot") **or hand over** (pick staff with no active trip, reason) → confirm.
-5. **Cancel:** active trip → Cancel → reason + note → place the vehicle → confirm.
-6. **Forgotten trip:** reminders to the staff member and the admin → only the staff member can end it; the admin monitors (D-021). See OI-10.
-7. **Transfer:** admin creates → origin staff are notified and confirm departure → destination staff confirm arrival.
+4. **Swap:** active trip → Swap vehicle → scan new, reason, place the old one (lot or "Not at a lot") → confirm.
+5. **Emergency request (D-064):** active trip → Emergency → Cancel ride or Change driver + reason → sent; every admin is notified → an admin opens the trip and cancels it (reason, note, place the vehicle), gives it to a free driver, or declines with a note → the driver (and a new driver) is notified.
+6. **Forgotten trip:** reminders to the staff member and the admin → the staff member ends it, or an admin ends it with a reason (D-063).
+7. **Transfer:** admin creates with a driver → only that driver is notified, confirms departure, then confirms arrival (D-062).
 8. ~~**Attendance**~~: removed (D-023).
 9. **Monitoring:** dashboard → live active trips → reports with filters.
 
@@ -327,7 +330,7 @@ All targets here are `[P-19]` unless tagged otherwise.
 | Platforms | Android 8.0+ (API 26) and iOS 15+, phone, portrait. Tablets work but aren't specially optimised |
 | Connectivity | Online only `[D-009]`. The app shows a clear offline state and lets the user retry; it never loses an action without telling the user |
 | Performance | API p95 < 500 ms for standard requests. Scan to vehicle details < 2 s. App cold start < 3 s on a mid-range phone |
-| Real-time | ~~The admin's active-trip list and dashboard update within 5 s of a change~~ Superseded by D-035: no auto-updates; data loads on screen open and manual pull to refresh. Trip timers tick on the phone |
+| Real-time | ~~The admin's active-trip list and dashboard update within 5 s of a change~~ Superseded by D-035: no auto-updates; data loads on screen open and manual pull to refresh. Trip timers tick on the phone. **D-065:** the admin Dashboard, Live (trips, transfers, parking) and Lot utilisation reload every 30 s while on screen, on returning to them and on app resume, and show "Updated hh:mm"; other screens unchanged |
 | Availability | 99.5% monthly uptime for the API |
 | Security | HTTPS (TLS 1.2+) with a self-signed certificate that the app accepts without verification (D-036, risk accepted). ~~Passwords stored with a modern adaptive hash.~~ Passwords stored as plain text, by owner decision (D-051, risk accepted). **Cookie-based sessions** (HttpOnly, Secure, encrypted; ended immediately on deactivation or password reset) *(replaces "short-lived access tokens with refresh tokens", D-031)*. Permissions checked on the server for every request. Login lockout (AUTH-08). The session cookie is kept in the platform's secure storage. Audit log (AUD-01). Follows the OWASP mobile security standard (MASVS) |
 | Privacy | Staff and vehicle photos, signatures, phone numbers and licence numbers are personal data (attendance photos and GPS removed, D-023). Only admins see other people's data. Privacy policy text and retention periods come from the client (OI-02) |
@@ -372,7 +375,7 @@ All targets here are `[P-19]` unless tagged otherwise.
 | P-01 | Staff profile fields: full name, photo, mobile, optional email, ~~assigned lots~~ (removed, D-047) |
 | P-02 | Admins can swap or cancel any active trip, as well as end it |
 | P-03 | A reason is required when swapping the driver or vehicle |
-| P-04 | Transfer departure is confirmed by ~~staff of the origin lot~~ any staff member (D-047); arrival by any staff member |
+| P-04 | Transfer departure is confirmed by ~~staff of the origin lot~~ ~~any staff member (D-047)~~ the driver the admin chose; arrival by the same driver (D-062) |
 | P-05 | Admins can cancel a transfer before departure |
 | P-06 | A destination is required at Start |
 | P-07 | The vehicle must be located at the origin lot to start; otherwise Start is blocked with a message |

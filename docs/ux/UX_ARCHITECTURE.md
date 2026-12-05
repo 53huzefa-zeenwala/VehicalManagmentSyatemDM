@@ -28,7 +28,7 @@
 | Device | Personal phone, outdoors, varied phone quality | Phone; may also be at a desk |
 | Context | At a lot or on the road, glare, gloves possible | Office or on the move; monitoring many lots |
 | Frequency | Many starts and ends per shift | Monitors all day; master data occasionally |
-| Main jobs | Start, end, fix a trip (swap vehicle, hand over, cancel); check lot space; confirm transfers | Watch live activity; follow up on overdue trips; set up master data; create transfers; run reports |
+| Main jobs | Start, end, fix a trip (swap vehicle; ask an admin to cancel or change the driver, D-064); check lot space; confirm transfers | Watch live activity; follow up on overdue trips; answer emergency requests; end forgotten trips; set up master data; create transfers; run reports |
 | Main risks | Wrong vehicle; forgetting to end; poor signal | Missing an overdue vehicle; inaccurate hours; data-entry errors; can't close a stuck trip (OI-10) |
 
 These are derived from the requirements, not from research. They should be validated with 2–3 real staff and 1 admin before Phase 4 sign-off.
@@ -52,7 +52,7 @@ One app. After login, the account's role decides which shell loads (D-007).
 | Tab | Purpose | Main content |
 |---|---|---|
 | Dashboard | What needs attention + totals | Live count + activity chart, then needs attention, then fleet status and lot use |
-| Live | Everything moving right now | Two views: **Trips** (active, overdue first) and **Transfers** (pending departure, in transit) |
+| Live | Everything moving right now | Three views: **Trips** (active, overdue first), **Transfers** (pending departure, in transit) and **Parking** (each lot with its vehicles, D-065) |
 | Manage | Master data and system settings | Grouped hub: Fleet (vehicles, types, QR labels) · People (staff, admins) · Places (lots, destinations) · System (settings, audit log) |
 | Reports | On-screen reports | 5 reports with a shared filter sheet |
 
@@ -72,8 +72,8 @@ flowchart TD
     SH --> ST[S-03..S-07 Start trip flow]
     SH --> SA[S-09 Active trip]
     SA --> SE[S-10..S-13 End trip]
-    SA --> SW[S-14 Swap or hand over]
-    SA --> SC[S-15 Cancel]
+    SA --> SW[S-14 Swap vehicle]
+    SA --> SC[S-15 Emergency request]
     SH --> STT[S-22 Transfer task]
     STR[S-16 My trips] --> STD[S-17 Trip detail]
     SL[S-18 Lots] --> LD[C-10 Lot detail]
@@ -82,7 +82,7 @@ flowchart TD
 
   subgraph ADMIN[Admin shell]
     AD --> AL[A-02 Live trips]
-    AL --> ATD[A-04 Trip detail · read-only]
+    AL --> ATD[A-04 Trip detail · end, answer request]
     AD --> ALT[A-03 Live transfers]
     ALT --> ATF[A-06 New transfer]
     ALT --> ATFD[A-07 Transfer detail]
@@ -114,7 +114,7 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | C-02 ✓ | Login | AUTH-01..08 | ID + password, show/hide, Remember me, Forgot password |
 | C-03 | Forgot password (sheet) | AUTH-05 | Explains that the admin (or support) resets passwords; no self-service |
 | C-04 | Permission primer (sheet) | NTF | Shown just before the camera (staff scanning) or notifications are first needed. Location is no longer needed (D-023) |
-| C-05 | Admin profile & preferences | SET-02 | Details · theme (System, Light, Dark) · change password · log out |
+| C-05 | Admin profile & preferences | SET-02 | Photo (tap to change) · details · status, member since, app version · activity this month and all time (trips closed, transfers created, requests answered) · trips closed and transfers created, latest 5 · theme (System, Light, Dark) · change password · log out *(D-066)* |
 | C-06 | Change password | P-14 | Current, new, confirm |
 | C-07 | Account notice | AUTH-07 | Shown on session expiry or deactivation; leads to Login |
 | C-08 | Notifications | NTF-03 | Grouped by day; tapping one opens its target |
@@ -137,17 +137,17 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | S-08 | Trip started | — | Short success message, then Home with the live bar |
 | S-09 ✓ | Active trip | TRP-04..08 | Timer ring · vehicle, route · segment timeline (vehicle swaps, hand-overs) · **End trip** · Swap · Cancel |
 | S-10 | End · Verify vehicle | TRP-09 | Scan or type; must match the trip's current vehicle |
-| S-11 ✓ | End · Return lot | TRP-09, LOT-04 | Origin lot pre-selected; any active lot allowed; capacity warning inline |
+| S-11 ✓ | End · Return lot | TRP-09, LOT-04 | No lot pre-selected, the driver picks it (D-065); any active lot allowed; capacity warning inline |
 | S-12 | End · Confirm (sheet) | TRP-09 | Restates the vehicle, return lot and duration |
 | S-13 ✓ | Trip summary | TRP-10 | Vehicle, category, brand and model, from and to lots, start, end, total, driver (staff), signature, segments |
-| S-14 ✓ | Swap | TRP-07 (v1.1) | **Change vehicle** (scan the new one, reason, place the old one: lot or Not at a lot) **or Hand over** (pick a staff member with no active trip, reason) |
-| S-15 ✓ | Cancel trip | TRP-08 | Reason category + note → place the vehicle → confirm (hours count, and the screen says so) |
+| S-14 ✓ | Swap vehicle | TRP-07 (v1.1) | **Change vehicle** (scan the new one, reason, place the old one: lot or Not at a lot). ~~Hand over~~: now an emergency request (D-064) |
+| S-15 ✓ | Emergency request | D-064 | **Cancel ride** or **Change driver** + required reason → send. While one is waiting, the screen (and the Emergency button on S-09 and Home) shows "Request sent" with its card; the latest request and its answer show on S-09. ~~Cancel trip~~ (staff no longer cancel) |
 | S-16 ✓ | My trips | TRP-12 | Active card pinned at the top; history by day with outcome badges; date filter |
 | S-17 | Trip detail | TRP-10 | Read-only; segment timeline |
 | S-18 ✓ | Lots | LOT-07 | Per-lot cards with free spaces per type (no map, D-056) |
 | ~~S-19–S-21~~ | ~~Attendance~~ | — | **Removed (D-023)** |
-| S-22 | Transfer task | TRF-02, TRF-04 | Shows the transfer; **Confirm departure** (any staff member, D-047; the person who confirms drives) or **Confirm arrival** (any staff) |
-| S-24 ✓ | Profile (tab) | P-01 + licence | Details, driving licence, my trips this month, theme, change password, log out *(assigned lots removed, D-047; the mock-up still shows them)* |
+| S-22 | Transfer task | TRF-02, TRF-04 | A transfer given to me (D-062): **Confirm departure**, then **Confirm arrival**. Other staff don't see it |
+| S-24 ✓ | Profile (tab) | P-01 + licence | Details, driving licence, status (driving now / free), member since, app version, activity this month and all time (trips, transfers driven, time driving, emergency requests), latest 5 trips and transfers given to them, theme, change password, log out *(D-066; assigned lots removed, D-047; the mock-up still shows them)* |
 
 ### 4.3 Admin
 
@@ -156,9 +156,10 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | A-01 ✓ | Dashboard | RPT-01 | Live count + trips/hour chart + today (trips, hours, free spaces) → Needs attention (overdue, Not at a lot, over capacity, transfers waiting) |
 | A-02 ✓ | Live · Trips | TRP-05 | Updates live · overdue first · timers ticking · filter by lot or type |
 | A-03 | Live · Transfers | TRF | Pending departure / in transit · **New transfer** |
-| A-04 ✓ | Trip detail (read-only) | TRP-05, D-021 | Timer, staff (driver), vehicle, route, segments, reminder log; note "Monitoring only" |
+| A-03b | Live · Parking | D-065 | Counts on a trip / in transfer / not at a lot · each lot: occupied of capacity, free or over, every vehicle type (type capacity where set), tap to list its vehicles (plate, type, transfer or status) · then vehicles on a trip (driver, destination, since) and not at a lot · rows open the trip, transfer or vehicle |
+| A-04 ✓ | Trip detail | TRP-05, D-063, D-064 | Timer, staff (driver), vehicle, route, segments, reminder log, emergency requests. An open request shows on top with **Cancel trip** (A-04b: reason category, note, place the vehicle) or **Change driver** (free staff only), and **Decline** (note). **End trip** (A-04a) for a forgotten trip |
 | ~~A-05~~ | ~~Admin end~~ | — | **Removed (D-021)** |
-| A-06 ✓ | New transfer | TRF-01 (v1.1) | Vehicle (search) · from → to lot · optional note. No driver field |
+| A-06 ✓ | New transfer | TRF-01 (v1.1) | Vehicle (search) · from → to lot · **driver** (search active staff, "On a trip" badge, D-062) · optional note |
 | A-07 | Transfer detail | TRF-01..06 | Status timeline (who confirmed departure / arrival) · Cancel (only before departure) |
 | A-08 ✓ | Manage hub | — | Fleet: Vehicles, Types, QR labels · People: Staff (drivers, lots, licences), Admins · Places & system: Parking lots, Destinations, Settings & audit log |
 | A-09 | Vehicles | VEH | Search · filter by status, type or lot · "Not at a lot" filter |
@@ -168,8 +169,8 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | A-13 | Bulk QR print | QR-03 | Select vehicles (filters, select all) → generate PDF → share or print |
 | A-14 | Categories & types | VEH-01 | Category list with expandable types; add or edit inline |
 | ~~A-15~~ | ~~Drivers~~ | — | **Removed (D-020)**: drivers are staff |
-| A-16 | Staff · list / detail / form | STF-01..03 | Generated ID shown after creation · licence number · reset password · trips and hours *(no assigned lots, D-047)* |
-| A-17 | Admins · list / form | AUTH-05, 06 | Add an admin · reset password · deactivate (can't deactivate yourself) |
+| A-16 | Staff · list / detail / form | STF-01..03 | Generated ID shown after creation · licence number · reset password · status, member since, last seen, app version, sign-in state (failed tries, locked until) · activity this month and all time · latest transfers · trips and hours by date range *(no assigned lots, D-047; profile D-066)* |
+| A-17 | Admins · list / detail / form | AUTH-05, 06 | Add an admin · tap one for the detail: photo, details, status, last seen, app version, sign-in state, activity, trips closed and transfers created · edit · reset password · deactivate (not yourself) *(detail D-066)* |
 | A-18 ✓ | Parking lots · list / detail / form | LOT-01, 02 | Detail designed. Form sections: basics · contact and hours · capacity per type · baseline counts |
 | ~~A-19~~ | ~~Map pin picker~~ | — | **Removed for v1 (D-056)** |
 | A-20 | Destinations | DST-01 | Areas → locations; add or edit inline |
@@ -193,31 +194,28 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 
 ### J2 · Staff ends a trip (target ≤ 4 taps)
 
-Live bar or **End trip** on Home → scan or type the vehicle (must match) → return lot (origin pre-selected; a full lot shows a warning but is allowed) → confirm → **S-13 summary**.
+Live bar or **End trip** on Home → scan or type the vehicle (must match) → return lot (none pre-selected: the driver picks where they parked it; a full lot shows a warning but is allowed) → confirm → **S-13 summary**.
 
-### J3 · Swap or hand over mid-trip
+### J3 · Swap the vehicle mid-trip
 
-S-09 → **Swap**, then one of two paths:
-- **Change vehicle:** scan the new vehicle (same rules as Start) → reason → place the old vehicle (a lot or **Not at a lot**) → confirm.
-- **Hand over:** pick a staff member with no active trip → reason → confirm. The trip and its live bar move to that person's phone.
+S-09 → **Swap vehicle** → scan the new vehicle (same rules as Start) → reason → place the old vehicle (a lot or **Not at a lot**) → confirm. The trip continues, a new segment starts, and hours split by segment.
 
-Either way the trip continues, a new segment starts, and hours split by segment.
+### J4 · Emergency request: cancel the ride or change the driver (D-064)
 
-### J4 · Cancel a trip
-
-S-09 → **Cancel trip** → reason (driver, vehicle, technical or other issue) + note → place the vehicle → confirm, which states "Trip ends now. Hours count." The vehicle's status doesn't change; the admin is notified.
+- **Staff:** S-09 → **Emergency** → Cancel ride or Change driver → reason → send. The trip keeps running; the button reads "Request sent" until an admin answers, and a push tells the driver the outcome.
+- **Admin:** push or dashboard "Needs attention" (and an "Emergency request" badge on Live) → A-04 → **Cancel trip** (reason category + note → place the vehicle → confirm: "The trip stops now: its hours still count") or **Change driver** (pick a free staff member → confirm; the trip and its live bar move to that person's phone and both are notified) or **Decline** with a note.
+- If the driver ends the trip first, the request closes by itself.
 
 ### J5 · Forgotten trip (reminders)
 
 - **Staff:** a reminder push → tapping it opens S-09 → they end the trip.
-- **Admin:** gets the same alerts → A-02 (the trip shows as overdue) → A-04 read-only detail with the reminder log. The admin follows up outside the app; they can't end the trip (D-021).
-- **Open item OI-10:** what happens if the staff member can never act.
+- **Admin:** gets the same alerts → A-02 (the trip shows as overdue) → A-04 detail with the reminder log → **End trip** with a reason (sent to the driver) and where the vehicle is; it ends now (D-063).
 
 ### J6 · Transfer
 
-1. **Admin:** A-03 → **New transfer** → vehicle, destination lot, optional note. All active staff are notified (D-047).
-2. **Departure:** any one of those staff opens S-22 → **Confirm departure**. That person drives, and hours start.
-3. **Arrival:** any staff member opens the task (from a push or by scanning) → **Confirm arrival**.
+1. **Admin:** A-03 → **New transfer** → vehicle, destination lot, driver, optional note. Only the driver is notified (D-062); the admin can change the driver or cancel before departure (A-07).
+2. **Departure:** the driver opens S-22 (Home "Your transfers", the notification, or by scanning the vehicle) → **Confirm departure**. Hours start.
+3. **Arrival:** the same driver opens the task → **Confirm arrival**.
 
 ### J7 · Admin setup (first run)
 
@@ -251,7 +249,7 @@ Dashboard "Needs attention" → tap an item to go to its list → read-only deta
 | Pickers | Lists over 7 items get search; recent items first; disabled items show the reason (e.g. a staff member already on a trip, during hand-over) |
 | Forms | One page, grouped into sections, Save pinned at the bottom; validate on blur and on submit; errors under the field |
 | Lists | Pull to refresh; load more as you scroll; filter chips under the search |
-| Live data | The admin's Live tab and Dashboard update automatically; elapsed times tick on the device; "Live" indicator |
+| Live data | The admin's Dashboard, Live (each view) and Lot utilisation reload every 30 s while on screen, on returning to them and on app resume; they stop while hidden; "Updated hh:mm" shows, or "Couldn't update · showing hh:mm" with the last data kept; elapsed times tick on the device (D-065) |
 | Destructive actions | Deactivate needs a confirmation that explains the effect ("Can't log in. History is kept.") |
 | Time display | 24-hour `HH:mm`, durations `hh:mm:ss` or "2 h 15 min"; GST |
 | Touch | Targets ≥ 44–48 dp, ≥ 8 dp apart; primary actions in the bottom thumb zone |
@@ -266,7 +264,7 @@ Dashboard "Needs attention" → tap an item to go to its list → read-only deta
 
 ## 9. Microcopy rules
 
-Sentence case. Buttons are verbs ("Start trip", "Confirm arrival"). Errors say what happened and what to do next. Trip vocabulary is fixed: **Start trip / End trip / Swap / Hand over / Cancel trip**. "Session" isn't used in the interface. The person driving is always called **staff** in the UI; "Driver (staff)" appears only on the summary, to match the client's record fields.
+Sentence case. Buttons are verbs ("Start trip", "Confirm arrival"). Errors say what happened and what to do next. Trip vocabulary is fixed: **Start trip / End trip / Swap vehicle / Emergency request (Cancel ride, Change driver)**. "Session" isn't used in the interface. The person driving is always called **staff** in the UI; "Driver (staff)" appears only on the summary, to match the client's record fields.
 
 ## 10. UX decisions to approve (D-014)
 
@@ -277,7 +275,7 @@ Sentence case. Buttons are verbs ("Start trip", "Confirm arrival"). Errors say w
 | UX-03 | Start trip as a stepped flow: Lot (only if needed) → Vehicle → Destination → Signature (staff) → Review *(driver step removed, D-020)* |
 | UX-04 | End trip checks the vehicle by scan or typing; the return lot defaults to the origin lot |
 | UX-05 | Confirmation for End and Cancel; a review screen for Start *(admin end removed, D-021)* |
-| UX-06 | The admin's Live tab combines active trips (overdue first) and transfers; trip detail is read-only |
+| UX-06 | The admin's Live tab combines active trips (overdue first), transfers and parking (D-065); trip detail is read-only |
 | UX-07 | The Manage hub is grouped Fleet · People · Places · System |
 | ~~UX-08~~ | ~~Recent drivers first in the driver picker~~ *(no driver picker, D-020). Recent-first still applies to the hand-over staff picker* |
 | ~~UX-09~~ | ~~Attendance next-action + timeline~~ *(attendance removed, D-023)* |

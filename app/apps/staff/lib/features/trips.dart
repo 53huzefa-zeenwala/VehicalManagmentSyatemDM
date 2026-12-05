@@ -142,6 +142,12 @@ class _TripRow extends ConsumerWidget {
             children: [
               if (handedOver)
                 const StatusBadge('Handed over', tone: Tone.info, icon: Icons.swap_horiz_rounded)
+              else if (trip.endedByAdmin)
+                StatusBadge(
+                  trip.status == TripStatus.cancelled ? 'Cancelled by admin' : 'Ended by admin',
+                  tone: Tone.info,
+                  icon: Icons.admin_panel_settings_rounded,
+                )
               else
                 tripStatusBadge(trip.status),
               const SizedBox(height: 4),
@@ -175,6 +181,10 @@ class TripDetailScreen extends ConsumerWidget {
             TripFactsCard(trip: detail),
             const SizedBox(height: 14),
             AppCard(child: SegmentTimeline(segments: detail.segments)),
+            if (detail.requests.isNotEmpty) ...[
+              const SectionLabel('Emergency requests'),
+              for (final request in detail.requests) ...[TripRequestCard(request: request), const SizedBox(height: 10)],
+            ],
           ],
         ),
       ),

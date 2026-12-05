@@ -11,8 +11,11 @@ class ActiveTripController extends AsyncNotifier<TripDetail?> {
     return userId == null ? Future.value() : ref.read(reposProvider).activeTrip();
   }
 
+  /// Reloads the trip. A failed reload (e.g. no signal when a push arrives) keeps the trip already on screen
+  /// instead of replacing it with an error; with nothing loaded yet, the error shows with a retry.
   Future<void> refresh() async {
-    state = await AsyncValue.guard(() => ref.read(reposProvider).activeTrip());
+    final next = await AsyncValue.guard(() => ref.read(reposProvider).activeTrip());
+    state = next.hasError && state.hasValue ? state : next;
   }
 
   /// After an action that returns the trip (start, swap): show it without another request.

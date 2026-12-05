@@ -18,6 +18,11 @@ public sealed class ReportsController(ReportService reports) : ControllerBase
     public Task<DashboardResponse> Dashboard(CancellationToken cancellationToken) =>
         reports.DashboardAsync(cancellationToken);
 
+    /// <summary>Live parking: lots with their vehicles, vehicles on a trip and not at a lot (D-065).</summary>
+    [HttpGet("parking")]
+    public Task<ParkingResponse> Parking(CancellationToken cancellationToken) =>
+        reports.ParkingAsync(cancellationToken);
+
     /// <summary>R-1 Vehicle running hours.</summary>
     [HttpGet("reports/vehicle-hours")]
     public Task<VehicleHoursReport> VehicleHours([FromQuery] VehicleHoursQuery query, CancellationToken cancellationToken) =>

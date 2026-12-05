@@ -56,7 +56,8 @@ Flutter pub workspace (D-053): `packages/dm_core` (API client, session, models, 
 - Flutter is not on PATH; prepend it per shell: `$env:Path = "E:\downloads\flutter_windows_3.35.3-stable\flutter\bin;" + $env:Path`
 - `$env:PUB_CACHE = 'E:\flutter_pub_cache'`
 - `app/apps/staff/android/local.properties` and `app/apps/admin/android/local.properties` (not in git): `sdk.dir=` your Android SDK, `flutter.sdk=` your Flutter folder.
-- Copy `app/dart_defines/staff.example.json` to `staff.json` and `admin.example.json` to `admin.json`, and set `API_BASE_URL` (server origin, e.g. `https://<server>:8445`). The real files are git-ignored.
+- Copy `app/dart_defines/staff.example.json` to `staff.json` and `admin.example.json` to `admin.json`, and set `API_BASE_URL` (server origin, e.g. `https://<server>:8445`) and `SENTRY_DSN` (crash reports, D-060; leave empty to send none). The real files are git-ignored.
+- Firebase config (D-059, git-ignored): `app/apps/<app>/android/app/google-services.json` and `app/apps/<app>/lib/firebase_options.dart`. Recreate them with `flutterfire configure --project=dm-vehicle-management --platforms=android --android-package-name=com.dm.vms.<staff|admin> --out=lib/firebase_options.dart --yes` in each app folder (needs `firebase login` with access to the project), or copy them from the owner's machine.
 
 **Commands** (from `app/`):
 

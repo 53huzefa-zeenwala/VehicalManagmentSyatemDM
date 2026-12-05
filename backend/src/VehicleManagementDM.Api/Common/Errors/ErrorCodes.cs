@@ -42,7 +42,10 @@ public static class ErrorCodes
     public const string LotInactive = "LOT_INACTIVE";
     public const string TripNotActive = "TRIP_NOT_ACTIVE";
     public const string NotYourTrip = "NOT_YOUR_TRIP";
-    public const string HandoverTargetInvalid = "HANDOVER_TARGET_INVALID";
+    public const string EmergencyRequestRequired = "EMERGENCY_REQUEST_REQUIRED";
+    public const string RequestAlreadyOpen = "REQUEST_ALREADY_OPEN";
+    public const string RequestNotOpen = "REQUEST_NOT_OPEN";
+    public const string RequestKindMismatch = "REQUEST_KIND_MISMATCH";
     public const string InvalidIdPrefix = "INVALID_ID_PREFIX";
     public const string VehicleInTransfer = "VEHICLE_IN_TRANSFER";
     public const string TransferInvalidState = "TRANSFER_INVALID_STATE";
@@ -50,6 +53,7 @@ public static class ErrorCodes
 
     // Warnings returned inside successful responses (never block, BR-09)
     public const string LotFull = "LOT_FULL";
+    public const string DriverBusy = "DRIVER_BUSY";
 
     // Server and database
     public const string InternalError = "INTERNAL_ERROR";

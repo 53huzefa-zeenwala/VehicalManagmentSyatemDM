@@ -60,16 +60,18 @@ public sealed class SwapVehicleRequest : IValidatableObject
     }
 }
 
-public sealed class HandOverRequest
+/// <summary>A driver's emergency request on their running trip (D-064).</summary>
+public sealed class SendTripRequest
 {
-    [Range(1, int.MaxValue, ErrorMessage = "Pick the staff member taking over.")]
-    public int ToStaffId { get; init; }
+    [Required(ErrorMessage = "Pick what you need.")]
+    public TripRequestKind? Kind { get; init; }
 
-    [Required(ErrorMessage = "Enter the reason for the hand-over.")]
-    [StringLength(500, ErrorMessage = "The reason can have at most 500 characters.")]
+    [Required(ErrorMessage = "Enter the reason. The admins see it.")]
+    [StringLength(500, MinimumLength = 3, ErrorMessage = "The reason needs 3 to 500 characters.")]
     public string Reason { get; init; } = string.Empty;
 }
 
+/// <summary>An admin cancels the trip a driver asked to cancel (D-064). The vehicle is left where the admin says.</summary>
 public sealed class CancelTripRequest
 {
     [Required(ErrorMessage = "Pick a reason.")]
@@ -80,6 +82,41 @@ public sealed class CancelTripRequest
     public string Note { get; init; } = string.Empty;
 
     /// <summary>Where the vehicle is now; null = "Not at a lot".</summary>
+    public int? VehicleLotId { get; init; }
+}
+
+/// <summary>An admin moves the trip to another driver, as the driver asked (D-064).</summary>
+public sealed class ChangeTripDriverRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Pick the new driver.")]
+    public int NewDriverId { get; init; }
+
+    [StringLength(500, ErrorMessage = "The note can have at most 500 characters.")]
+    public string? Note { get; init; }
+}
+
+/// <summary>An admin declines a driver's request; the driver sees the note (D-064).</summary>
+public sealed class DismissTripRequest
+{
+    [Required(ErrorMessage = "Enter why. The driver sees it.")]
+    [StringLength(500, MinimumLength = 3, ErrorMessage = "The note needs 3 to 500 characters.")]
+    public string Note { get; init; } = string.Empty;
+}
+
+/// <summary>Emergency requests, newest first; all statuses when <see cref="Status"/> is empty.</summary>
+public sealed class TripRequestQuery : PageQuery
+{
+    public TripRequestStatus? Status { get; init; }
+}
+
+/// <summary>An admin ends a trip the driver forgot to end (D-063). The end time is now.</summary>
+public sealed class AdminEndTripRequest
+{
+    [Required(ErrorMessage = "Enter the reason. The driver sees it.")]
+    [StringLength(500, MinimumLength = 3, ErrorMessage = "The reason needs 3 to 500 characters.")]
+    public string Note { get; init; } = string.Empty;
+
+    /// <summary>Where the vehicle is now: an active lot, or null = "Not at a lot".</summary>
     public int? VehicleLotId { get; init; }
 }
 
@@ -180,7 +217,11 @@ public sealed record SegmentResponse(
     LotRef? OutgoingVehicleLot,
     bool OutgoingVehicleNotAtLot);
 
-/// <summary>Full trip (TRP-10 summary, S-09 active trip, A-04 admin detail).</summary>
+/// <summary>
+/// Full trip (TRP-10 summary, S-09 active trip, A-04 admin detail). <see cref="EndedBy"/>: the admin who ended or
+/// cancelled it (null when the driver did); <see cref="EndNote"/>: the admin's reason for ending it (D-063);
+/// <see cref="Requests"/>: the driver's emergency requests, newest first (D-064).
+/// </summary>
 public sealed record TripDetailResponse(
     int Id,
     TripStatus Status,
@@ -197,8 +238,29 @@ public sealed record TripDetailResponse(
     IReadOnlyList<SegmentResponse> Segments,
     LotRef? ReturnLot,
     CancelInfo? Cancel,
+    StaffRef? EndedBy,
+    string? EndNote,
     IReadOnlyList<Notice> Warnings,
-    IReadOnlyList<ReminderEntry> Reminders);
+    IReadOnlyList<ReminderEntry> Reminders,
+    IReadOnlyList<TripRequestResponse> Requests);
+
+/// <summary>
+/// A driver's emergency request (D-064). <see cref="Vehicle"/> and <see cref="Driver"/> are the trip's current ones;
+/// <see cref="HandledBy"/> is the admin who acted on or dismissed it (or ended the trip first).
+/// </summary>
+public sealed record TripRequestResponse(
+    int Id,
+    int TripId,
+    TripRequestKind Kind,
+    string Reason,
+    TripRequestStatus Status,
+    StaffRef RequestedBy,
+    DateTime CreatedAtUtc,
+    StaffRef? HandledBy,
+    DateTime? HandledAtUtc,
+    string? OutcomeNote,
+    VehicleRef Vehicle,
+    StaffRef Driver);
 
 /// <summary>One reminder sent for a trip or transfer (TRP-06); shown to admins (A-04).</summary>
 public sealed record ReminderEntry(int Number, DateTime SentAtUtc);
@@ -216,7 +278,9 @@ public sealed record TripSummaryResponse(
     DestinationRef Destination,
     StaffRef CurrentStaff,
     VehicleRef CurrentVehicle,
-    int SegmentCount);
+    int SegmentCount,
+    bool EndedByAdmin,
+    bool HasOpenRequest);
 
 /// <summary>A staff member's trips and hours (STF-03). Hours are the staff member's segment time within the range (BR-06).</summary>
 public sealed record StaffTripsResponse(StaffRef Staff, long TotalSeconds, PagedResult<TripSummaryResponse> Trips);

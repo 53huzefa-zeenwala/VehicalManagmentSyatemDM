@@ -12,7 +12,11 @@ internal sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
     public void Configure(EntityTypeBuilder<Transfer> builder)
     {
         builder.ToTable("Transfers", table =>
-            table.HasCheckConstraint("CK_Transfers_DifferentLots", "[FromLotId] <> [ToLotId]"));
+        {
+            table.HasCheckConstraint("CK_Transfers_DifferentLots", "[FromLotId] <> [ToLotId]");
+            // Every transfer has a driver (D-062), except ones cancelled before drivers were chosen.
+            table.HasCheckConstraint("CK_Transfers_Driver", "[DriverId] IS NOT NULL OR [Status] = 'Cancelled'");
+        });
         builder.Property(t => t.Note).HasMaxLength(500);
         builder.Property(t => t.RowVersion).IsRowVersion();
 
@@ -20,6 +24,7 @@ internal sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
             .HasFilter("[Status] IN ('PendingDeparture', 'InTransit')")
             .HasDatabaseName(OpenVehicleIndex);
         builder.HasIndex(t => t.DepartedByUserId).HasFilter("[Status] = 'InTransit'");
+        builder.HasIndex(t => t.DriverId).HasFilter("[Status] IN ('PendingDeparture', 'InTransit')");
         builder.HasIndex(t => new { t.Status, t.NextReminderAtUtc });
         builder.HasIndex(t => t.CreatedAtUtc);
 
@@ -27,6 +32,7 @@ internal sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
         builder.HasOne(t => t.FromLot).WithMany().HasForeignKey(t => t.FromLotId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne(t => t.ToLot).WithMany().HasForeignKey(t => t.ToLotId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne(t => t.CreatedBy).WithMany().HasForeignKey(t => t.CreatedByUserId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne(t => t.Driver).WithMany().HasForeignKey(t => t.DriverId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne(t => t.DepartedBy).WithMany().HasForeignKey(t => t.DepartedByUserId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne(t => t.ArrivedBy).WithMany().HasForeignKey(t => t.ArrivedByUserId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne(t => t.CancelledBy).WithMany().HasForeignKey(t => t.CancelledByUserId).OnDelete(DeleteBehavior.NoAction);

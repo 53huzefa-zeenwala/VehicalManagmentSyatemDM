@@ -58,7 +58,11 @@ The app shows `detail`, branches on `code`, highlights fields from `errors`, and
 | `LOT_INACTIVE` | Inactive lot used for start, return or transfer (LOT-07) |
 | `TRIP_NOT_ACTIVE` | Action on an ended or cancelled trip |
 | `NOT_YOUR_TRIP` (403) | Staff acting on someone else's trip |
-| `HANDOVER_TARGET_INVALID` | Target is inactive, not staff, yourself, or busy |
+| `EMERGENCY_REQUEST_REQUIRED` | Retired staff `trips/{id}/cancel` or `/handover` (D-064): drivers send an emergency request instead |
+| `REQUEST_ALREADY_OPEN` | The trip already has an emergency request waiting for an admin |
+| `REQUEST_NOT_OPEN` | Acting on an emergency request that was already answered, or whose trip ended |
+| `REQUEST_KIND_MISMATCH` | Cancelling a trip on a "change driver" request, or changing the driver on a "cancel ride" request: admins do what the driver asked, or decline |
+| `DRIVER_BUSY` | Transfer: warning that the driver is on a trip. Trip request: the new driver is on a trip or driving a transfer |
 | `TRANSFER_INVALID_STATE` | Depart/arrive/cancel in the wrong state |
 | `CANNOT_DEACTIVATE_SELF` | Admin deactivating their own account |
 | `STATUS_CHANGE_NOT_ALLOWED` | Inactive / maintenance while the vehicle is Active |
@@ -102,6 +106,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | POST | `auth/login` | — | Sign in; sets the cookie |
 | POST | `auth/logout` | A,S | Ends the session; clears the cookie |
 | GET | `auth/me` | A,S | Current user, role, staff stats |
+| GET | `auth/me/profile` | A,S | Own profile (part 6, D-066): Profile shape below, without `lockout` |
 | POST | `auth/change-password` | A,S | Own password; ends other sessions |
 
 ```jsonc
@@ -119,6 +124,24 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 
 // POST auth/change-password
 { "currentPassword": "•••", "newPassword": "•••" }   // 204
+
+// GET auth/me/profile, staff/{id}/profile, admins/{id}/profile → Profile (D-066)
+{ "id": 7, "loginId": "DM2600042", "role": "Staff", "fullName": "Imran Tahir", "mobile": "+971…",
+  "email": null, "licenceNumber": "…", "photoUrl": null, "isActive": true,
+  "isBusy": false,                       // staff on a trip or driving a transfer now (D-026); admins false
+  "memberSinceUtc": "…",                 // account created
+  "lastSeenAtUtc": "…", "appVersion": "1.1.0",   // last request from their app, at most 5 min stale (D-058); null if never
+  "lockout": { "failedSignIns": 2, "lockedUntilUtc": null },  // staff/{id} and admins/{id} only; null on auth/me/profile and on your own admins/{id}
+  "thisMonth": { "trips": 18, "transfers": 3, "seconds": 149400, "requests": 1 },   // GST calendar month
+  "allTime":   { "trips": 240, "transfers": 41, "seconds": 2016000, "requests": 4 },
+  "recentTrips": [ /* TripSummary, newest first, up to 5 */ ],
+  "recentTransfers": [ /* Transfer, newest first, up to 5 */ ] }
+// Staff: trips taken part in, transfers driven, driving time (trips + transfers, BR-06), emergency requests sent;
+//   recent = their trips and the transfers they were chosen for. Counts use overlap with the period, like hours.
+// Admins: trips they ended or cancelled (D-063, D-064), transfers they created, requests they acted on or
+//   dismissed (not those closed because the trip ended); seconds = 0; recent = trips they closed (newest close
+//   first), transfers they created.
+// 404 NOT_FOUND when the id isn't a staff member (staff/{id}) or an admin (admins/{id}).
 ```
 
 ### 4.2 Vehicle lookup (staff, M3 ✅)
@@ -218,7 +241,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | POST | `staff/{id}/reset-password` | A | `{ "newPassword": "…" }` (8–128 characters) → 204; unlocks the account and ends its sessions |
 | PUT | `staff/{id}/photo` | A | Multipart, ≤ 20 MB |
 | GET | `staff/{id}/trips?from=&to=&page=` | A | Trips and hours (STF-03), see §4.9 |
-| GET | `staff/handover-candidates?search=` | S | Active staff with no active trip → `StaffRef[]` (transfer drivers excluded, D-026), see §4.9 |
+| GET | `staff/{id}/profile` | A | Profile with lock-out state (§4.1, D-066) |
 
 ```jsonc
 // POST staff
@@ -226,7 +249,9 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
   "password": "•••" }
 // 201 → Staff
 { "id": 7, "loginId": "DM2600042", "fullName": "Imran Tahir", "mobile": "+971…", "email": null,
-  "licenceNumber": "…", "photoUrl": null, "isActive": true, "createdAtUtc": "…", "rowVersion": "…" }
+  "licenceNumber": "…", "photoUrl": null, "isActive": true,
+  "isBusy": false,            // on a trip or driving a transfer right now (D-026); the driver pickers show it (a trip's new driver must not be busy)
+  "createdAtUtc": "…", "rowVersion": "…" }
 ```
 
 ### 4.8 Admins (M2)
@@ -234,7 +259,9 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | GET | `admins` | A | List |
-| GET | `admins/{id}` | A | One admin (for the edit form) |
+| GET | `admins/{id}` | A | One admin: `id`, `loginId`, `fullName`, `mobile`, `email`, `photoUrl`, `isActive`, `createdAtUtc`, `rowVersion` |
+| GET | `admins/{id}/profile` | A | Profile with lock-out state (§4.1, D-066) |
+| PUT | `admins/{id}/photo` | A | Multipart field `file`, JPEG or PNG ≤ 20 MB → Admin (D-066) |
 | POST | `admins` | A | `{ "fullName", "mobile", "email", "password" }` → `ADM2600002` |
 | PUT | `admins/{id}` | A | Edit name, mobile, email, plus `rowVersion` |
 | PUT | `admins/{id}/status` | A | `{ "isActive", "rowVersion" }`; not yourself (`CANNOT_DEACTIVATE_SELF`) |
@@ -250,9 +277,11 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | GET | `trips/{id}` | A,S | Detail: segments, signature URL (reminder log added in M5). Staff: only trips they took part in, otherwise 404 |
 | GET | `trips/live?lotId=&typeId=` | A | Active trips, overdue first, then oldest first (TRP-05). Overdue = the first reminder time has passed |
 | POST | `trips/{id}/swap-vehicle` | S | Change vehicle (TRP-07) |
-| POST | `trips/{id}/handover` | S | Hand over to another staff (TRP-07, D-041) |
-| POST | `trips/{id}/cancel` | S | Cancel (TRP-08) |
+| POST | `trips/{id}/requests` | S | Emergency request on your running trip (D-064): `{ "kind": "CancelRide" \| "ChangeDriver", "reason" }` (reason 3–500 chars) → `201` Trip. Every active admin is notified (`TripRequestOpened`). `409 REQUEST_ALREADY_OPEN` while one is waiting |
+| POST | `trips/{id}/handover`, `trips/{id}/cancel` | S | **Retired (D-064):** always `409 EMERGENCY_REQUEST_REQUIRED`; drivers can't hand over or cancel a trip themselves |
+| GET | `staff/handover-candidates` | S | **Retired (D-064):** always `409 EMERGENCY_REQUEST_REQUIRED` (older apps load it before handing over) |
 | POST | `trips/{id}/end` | S | End (TRP-09) → summary |
+| POST | `trips/{id}/admin-end` | A | `{ "note", "vehicleLotId" }` → Trip. An admin ends a forgotten trip now (D-063): `note` 3–500 chars, sent to the driver; `vehicleLotId` an active lot or null = not at a lot. `TRIP_NOT_ACTIVE` if already closed; `LOT_INACTIVE`; `warnings` (LOT_FULL). Audited as `TripEnd` |
 
 ```jsonc
 // POST trips   (the origin is the active lot the vehicle is parked at; staff have no assigned lots, D-047)
@@ -274,7 +303,20 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
                   "vehicle": { "id": 12, "registrationNumber": "D 01423", "category": "Truck", "type": "Garbage truck" },
                   "startedAtUtc": "…", "endedAtUtc": null, "reason": null,
                   "outgoingVehicleLot": null, "outgoingVehicleNotAtLot": false } ],
-  "returnLot": null, "cancel": null, "warnings": [] }
+  "returnLot": null, "cancel": null,
+  "endedBy": null,            // the admin who ended or cancelled it (D-063, D-064); null when the driver did
+  "endNote": null,            // the admin's reason for ending it (D-063)
+  "requests": [ /* TripRequest, newest first (D-064) */ ],
+  "warnings": [] }
+// TripSummary rows also carry "endedByAdmin": true | false and "hasOpenRequest": true | false (D-064)
+
+// TripRequest (D-064)
+{ "id": 9, "tripId": 501, "kind": "ChangeDriver", "reason": "Feeling unwell",
+  "status": "Open",           // Open | Done (an admin acted) | Dismissed (declined) | Closed (the trip ended first)
+  "requestedBy": { /* StaffRef */ }, "createdAtUtc": "…",
+  "handledBy": null,          // the admin who acted, declined, or ended the trip; null while open or when the driver ended it
+  "handledAtUtc": null, "outcomeNote": null,
+  "vehicle": { /* VehicleRef: the trip's current vehicle */ }, "driver": { /* StaffRef: the trip's current driver */ } }
 // The app runs the timer from startedAtUtc. TripSummary (lists) = id, status, times, totalSeconds, isOverdue,
 // originLot, returnLot, destination, currentStaff, currentVehicle, segmentCount.
 
@@ -282,14 +324,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 // the old one becomes Available at oldVehicleLotId (an active lot) or Not at a lot (D-043).
 { "newVehicleQrToken": "…", "reason": "Flat tyre", "oldVehicleLotId": 3 }   // null = Not at a lot
 
-// POST trips/{id}/handover   (target: an active staff member with no active trip; pick from staff/handover-candidates)
-{ "toStaffId": 9, "reason": "Shift change" }
-// 409 HANDOVER_TARGET_INVALID. Afterwards the previous driver gets 403 NOT_YOUR_TRIP for actions but keeps the trip in history.
-
-// POST trips/{id}/cancel
-{ "category": "Technical", "note": "Engine warning light", "vehicleLotId": null }
-// The vehicle (and the old vehicle on swap-vehicle) becomes Available at that lot or Not at a lot;
-// admins decide its status (D-043). The admin notification is sent from M5 (notifications). Note is required.
+// The vehicle swapped out becomes Available at that lot or Not at a lot; admins decide its status (D-043).
 
 // POST trips/{id}/end
 { "vehicleQrToken": "…", "returnLotId": 3 }
@@ -302,26 +337,37 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `staff/handover-candidates?search=` | S | Up to 50 active staff (not you) with no active trip → `StaffRef[]` |
 | GET | `staff/{id}/trips?from=&to=&page=&pageSize=` | A | `{ "staff": StaffRef, "totalSeconds": 5400, "trips": Page<TripSummary> }`. `totalSeconds` = this staff member's segment time inside the GST date range (BR-06) |
+
+**Emergency requests (admin, D-064):** each action returns the Trip as it now is. The driver (and a new driver) is notified. A request closes by itself when the trip ends (`Closed`).
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `trip-requests?status=&page=&pageSize=` | A | Requests, newest first; `status=Open` for the ones waiting |
+| POST | `trip-requests/{id}/cancel-trip` | A | `{ "category", "note", "vehicleLotId" }`: cancels the trip now (hours still count); `note` 3–500 chars, sent to the driver; `vehicleLotId` an active lot or null = not at a lot. Audited `TripCancel` + `RequestDone`; `warnings` (LOT_FULL) |
+| POST | `trip-requests/{id}/change-driver` | A | `{ "newDriverId", "note" }` (note optional): a hand-over segment starts now with the driver's reason. New driver: active staff, not the current one (`400`), not busy (`409 DRIVER_BUSY`). Audited `DriverChange` + `RequestDone` |
+| POST | `trip-requests/{id}/dismiss` | A | `{ "note" }` (3–500 chars, sent to the driver): declines; the trip keeps running. Audited `RequestDismissed` |
+
+All three: `404` unknown request; `409 REQUEST_NOT_OPEN` if already answered; `409 REQUEST_KIND_MISMATCH` (cancel-trip and change-driver) if the driver asked for the other action; `409 TRIP_NOT_ACTIVE` if the trip closed; `409 CONCURRENCY_CONFLICT` if the trip's driver or vehicle changed while acting (reload and retry).
 
 ```jsonc
 // Concurrency: two phones acting on the same vehicle, staff member or trip at the same moment are serialised;
 // the loser gets the normal rule error (e.g. 409 VEHICLE_NOT_AVAILABLE), or 503 DATABASE_TIMEOUT if it waited over 10 s.
 ```
 
-### 4.10 Transfers (M4 ✅)
+### 4.10 Transfers (M4 ✅, driver chosen by the admin: D-062)
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| POST | `transfers` | A | `{ "vehicleId", "toLotId", "note" }` → 201 Transfer (TRF-01). All active staff get a "transfer waiting" notification |
-| GET | `transfers?status=&lotId=&vehicleId=&from=&to=&page=&pageSize=` | A | List, newest first. `lotId` = from or to that lot; `from`/`to` = GST creation dates |
-| GET | `transfers/{id}` | A,S | Detail with timeline |
-| POST | `transfers/{id}/cancel` | A | Only while `PendingDeparture` (TRF-06) |
-| GET | `transfers/tasks` | S | `{ "awaitingDeparture": [Transfer], "inTransit": [Transfer] }`: every open transfer (any staff may act, D-047) |
-| GET | `transfers/by-vehicle?qr={token}` | S | The open transfer of a scanned vehicle (e.g. at arrival) |
-| POST | `transfers/{id}/depart` | S | I confirm departure and **drive** it (TRF-02, D-020). Vehicle becomes Active but still counts at the origin lot (TRF-03). Other staff are notified |
-| POST | `transfers/{id}/arrive` | S | Any staff member confirms arrival (TRF-04) → vehicle Available at the destination; `warnings` (LOT_FULL) as for trip end |
+| POST | `transfers` | A | `{ "vehicleId", "toLotId", "driverId", "note" }` → 201 Transfer (TRF-01). `driverId`: an active staff member, required. Only that driver gets a "transfer for you" notification. `warnings`: `DRIVER_BUSY` when the driver is on a trip or driving another transfer (allowed; they depart later) |
+| GET | `transfers?status=&lotId=&vehicleId=&driverId=&from=&to=&page=&pageSize=` | A | List, newest first. `lotId` = from or to that lot; `from`/`to` = GST creation dates |
+| GET | `transfers/{id}` | A,S | Detail with timeline. Staff: only their own transfers (404 otherwise) |
+| PUT | `transfers/{id}/driver` | A | `{ "driverId" }` → Transfer. Only while `PendingDeparture`; the new driver gets the task, the previous one a "transfer reassigned" notification. `warnings` as for create |
+| POST | `transfers/{id}/cancel` | A | Only while `PendingDeparture` (TRF-06). The driver is notified |
+| GET | `transfers/tasks` | S | `{ "awaitingDeparture": [Transfer], "inTransit": [Transfer] }`: my open transfers |
+| GET | `transfers/by-vehicle?qr={token}` | S | My open transfer of a scanned vehicle (e.g. at arrival). 404 if there is none, or it belongs to another driver |
+| POST | `transfers/{id}/depart` | S | The driver confirms departure (TRF-02). Vehicle becomes Active but still counts at the origin lot (TRF-03). 404 for anyone else |
+| POST | `transfers/{id}/arrive` | S | The driver confirms arrival (TRF-04) → vehicle Available at the destination; `warnings` (LOT_FULL) as for trip end. 404 for anyone else |
 
 ```jsonc
 // Transfer
@@ -329,7 +375,8 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
   "vehicle": { "id": 12, "registrationNumber": "D 01423", "category": "Truck", "type": "Garbage truck" },
   "fromLot": { "id": 3, "code": "AQD", "name": "…" }, "toLot": { "id": 4, "code": "JAY", "name": "…" },
   "note": "Rebalance", "createdBy": { /* person */ }, "createdAtUtc": "…",
-  "driver": { "id": 7, "loginId": "DM2600042", "fullName": "…", "photoUrl": null }, "departedAtUtc": "…",
+  "driver": { "id": 7, "loginId": "DM2600042", "fullName": "…", "photoUrl": null }, // chosen driver; null only on old cancelled transfers
+  "departedAtUtc": "…",
   "arrivedBy": null, "arrivedAtUtc": null, "cancelledBy": null, "cancelledAtUtc": null,
   "drivingSeconds": 1260, "isOverdue": false, "warnings": [] }
 ```
@@ -341,17 +388,19 @@ Errors:
 - `LOT_INACTIVE`: inactive destination at creation.
 - `TRANSFER_INVALID_STATE`: wrong step, e.g. departing twice or cancelling after departure.
 - `STAFF_HAS_ACTIVE_TRIP`: the staff member is on a trip or already driving a transfer (D-026).
-- 400 `VALIDATION_FAILED`: destination equals origin.
+- 400 `VALIDATION_FAILED`: destination equals origin; `driverId` missing, not a staff member, deactivated, or (change) already the driver.
 
 A vehicle with an open transfer can't start a trip (`VEHICLE_IN_TRANSFER`), and admins can't move it by hand.
 
-### 4.11 Notifications (M5 ✅, D-039)
+### 4.11 Notifications and push (M5 ✅, D-061)
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | GET | `notifications?unreadOnly=&page=&pageSize=` | A,S | `{ "items": [...], "page", "pageSize", "totalCount", "unreadCount" }`, newest first |
 | POST | `notifications/{id}/read` | A,S | Mark one read → 204 (404 if not yours) |
 | POST | `notifications/read-all` | A,S | Mark all read → 204 |
+| PUT | `devices/push-token` | A,S | `{ "token": "<FCM registration token>" }` → 204. Links this phone to the signed-in person (after sign-in and when Firebase issues a new token). A token registered by someone else moves to the caller |
+| DELETE | `devices/push-token` | A,S | Same body → 204. Unlinks this phone (before sign-out); unknown tokens are ignored. Open to outdated apps too (D-058) |
 
 ```jsonc
 // Notification
@@ -364,18 +413,26 @@ A vehicle with an open transfer can't start a trip (`VEHICLE_IN_TRANSFER`), and 
 |---|---|---|
 | `TripReminder` / `TripOverdue` | Driver / all active admins | First reminder after the delay setting, then every 30 min (TRP-06) |
 | `TransferReminder` / `TransferOverdue` | Driver / all active admins | Same rule while in transit (TRF-07) |
-| `TransferAwaitingDeparture` | All active staff | Transfer created |
-| `TransferAwaitingArrival` | All active staff except the driver | Departure confirmed |
-| `TripCancelled` | All active admins | Trip cancelled; the admin decides the vehicle's status (D-043) |
+| `TransferAwaitingDeparture` | The chosen driver | Transfer created, or given to them (D-062) |
+| `TransferReassigned` | The previous driver | Admin changed the driver (no target) |
+| `TransferCancelled` | The driver | Admin cancelled the transfer |
+| `TransferAwaitingArrival` | — | No longer sent (D-062: the driver confirms arrival); kept for old notifications |
+| `TripEndedByAdmin` | The driver | An admin ended their trip (reason and where the vehicle is in the body) |
+| `TripRequestOpened` | All active admins | A driver sent an emergency request (target: the trip) |
+| `TripRequestDone` | The driver who asked | An admin cancelled the trip or gave it to another driver |
+| `TripRequestDismissed` | The driver who asked | An admin declined the request (note in the body) |
+| `TripAssigned` | The new driver | An admin gave them a running trip (D-064) |
+| `TripCancelled` | All active admins | Sent by the retired staff cancel (old notifications only) |
 | `VehicleReleased` | All active admins | Vehicle swapped out of a trip (D-043) |
 
-Push to phones is off until a Firebase project exists (D-039). A background job checks reminders every minute; each reminder is sent once.
+**Push (D-061):** every notification is also sent to each registered phone of its recipient through Firebase Cloud Messaging, after the request that created it has finished (queued, so Firebase never slows or fails a request). The push has the notification's `title` and `body`, Android channel `dm_alerts` (high importance), and data `notificationId`, `userId`, `type`, `targetType`, `targetId`, so a tap opens the same screen as the in-app list (the app ignores a tap meant for another `userId`). Only active accounts get pushes. Tokens Firebase reports as no longer valid are deleted; deactivating an account, resetting its password or changing your own password deletes all of its tokens (the app registers its own phone again after a password change). Without a usable `Firebase:ServiceAccountKeyPath` on the server (not set, missing, unreadable or damaged) push is off, the API logs why, and only the in-app list works. A background job checks reminders every minute; each reminder is sent once.
 
 ### 4.12 Dashboard and reports (M5 ✅, admin)
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `dashboard` | A-01, RPT-01 (below) |
+| GET | `parking` | Live parking (D-065, below): every active lot (and an inactive one still holding vehicles) with its occupancy and the vehicles counted there; vehicles on a trip; vehicles not at a lot. One call, made every 30 s by the admin app while the view is on screen |
 | GET | `reports/vehicle-hours?from=&to=&lotId=&categoryId=&typeId=&vehicleId=` | R-1: per vehicle, trip and transfer seconds, total, and per GST day. `lotId` = trips started from / transfers leaving that lot |
 | GET | `reports/staff-hours?from=&to=&staffId=` | R-2: per staff member (= driver hours): trips, transfers, trip and transfer seconds, total, per GST day |
 | GET | `reports/lot-utilization?from=&to=&lotId=` | R-3: current occupancy per lot and type, plus trips started, trips returned, transfers out and in during the period (default: today) |
@@ -394,8 +451,20 @@ Push to phones is off until a Firebase project exists (D-039). A background job 
   "needsAttention": {
     "overdueTrips": 3, "overdueTripList": [ /* TripSummary, up to 20 */ ], "overdueTransfers": 0,
     "vehiclesNotAtLot": 1, "vehiclesNotAtLotList": [ /* VehicleRef, up to 20 */ ],
-    "lotsOverCapacity": [ { "lot": { "id", "code", "name" }, "capacity": 60, "occupied": 61 } ],
-    "transfersWaiting": 2, "transfersWaitingList": [ /* Transfer, up to 20 */ ] } }
+    "lotsOverCapacity": [   // a row for a lot over its total, and one for each vehicle type over its own capacity
+      { "lot": { "id", "code", "name" }, "capacity": 60, "occupied": 61, "category": null, "type": null },
+      { "lot": { … }, "capacity": 4, "occupied": 5, "category": "Truck", "type": "Garbage truck" } ],
+    "transfersWaiting": 2, "transfersWaitingList": [ /* Transfer, up to 20 */ ],
+    "openRequests": 1, "openRequestList": [ /* TripRequest waiting, oldest first, up to 20 (D-064) */ ] } }
+
+// GET parking (D-065). Vehicles by registration. A vehicle leaving by transfer still counts at its lot until it
+// arrives (TRF-03), with its transfer as "activity"; "kind": Trip | TransferWaiting | TransferOnTheWay.
+{ "lots": [ { "lot": { "id", "code", "name" }, "isActive": true, "total": { /* as Lot */ }, "byType": [ /* as Lot */ ],
+              "vehicles": [ { "id": 3, "registrationNumber": "D 01423", "category": "Truck", "type": "Garbage truck",
+                              "status": "Active", "activity": { "kind": "TransferOnTheWay", "id": 8, "driver": "Rahul Nair",
+                              "place": "Al Qusais Depot", "sinceUtc": "2026-12-05T06:00:00Z", "isOverdue": false } } ] } ],
+  "onTrip":   [ { /* vehicle */, "activity": { "kind": "Trip", "id": 41, "driver": "…", "place": "Deira · Fish Market", … } } ],
+  "notAtLot": [ { /* vehicle */, "status": "UnderMaintenance", "activity": null } ] }
 
 // GET reports/staff-hours
 { "totalSeconds": 7200, "staff": 1,
@@ -431,6 +500,12 @@ Push to phones is off until a Firebase project exists (D-039). A background job 
 |---|---|---|
 | 0.1 | 2026-11-26 | First contract draft (M0) |
 | 0.2 | 2026-11-26 | Approved; cancel / swap-out vehicle rule (D-043) |
+| 1.7 | 2026-12-05 | D-066 profiles: `GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`; `PUT admins/{id}/photo`; Admin gains `photoUrl`. The app version a person last used is refreshed at least every 5 minutes, so it also gives "last seen" |
+| 1.6 | 2026-12-05 | D-065: `GET parking`; dashboard `lotsOverCapacity` rows gain `category` and `type` (a row per vehicle type over its capacity) |
+| 1.5 | 2026-12-05 | D-064 emergency requests: `POST trips/{id}/requests`; `trip-requests` list, `cancel-trip`, `change-driver`, `dismiss`; Trip `requests`; TripSummary `hasOpenRequest`; dashboard `openRequests`; notifications `TripRequestOpened`, `TripRequestDone`, `TripRequestDismissed`, `TripAssigned`; staff `trips/{id}/cancel` and `/handover` retired (`EMERGENCY_REQUEST_REQUIRED`); `staff/handover-candidates` retired (`EMERGENCY_REQUEST_REQUIRED`); `HANDOVER_TARGET_INVALID` removed; `REQUEST_KIND_MISMATCH` added; drivers see only their own requests on a trip. Admin end re-checks the trip's driver and vehicle under lock (`CONCURRENCY_CONFLICT`) |
+| 1.4 | 2026-12-05 | D-063 admin ends a trip: `POST trips/{id}/admin-end`; Trip `endedBy`, `endNote`; TripSummary `endedByAdmin`; `TripEndedByAdmin` notification |
+| 1.3 | 2026-12-05 | D-062 transfers to a chosen driver: `driverId` on create, `PUT transfers/{id}/driver`, staff see only their own transfers, `DRIVER_BUSY` warning, `TransferReassigned` / `TransferCancelled`, staff `isBusy` |
+| 1.2 | 2026-12-05 | D-061 push: `PUT` / `DELETE devices/push-token`; notifications pushed through Firebase |
 | 1.1 | 2026-11-28 | D-058 minimum app versions: `426 UPDATE_REQUIRED`, settings `minStaffAppVersion` / `minAdminAppVersion`, `GET settings/app-versions`. D-056: lot `latitude` / `longitude` removed |
 | 1.0 | 2026-11-27 | M4 transfers, M5 notifications/reminders/dashboard/reports/audit log, vehicle history; `VEHICLE_IN_TRANSFER`, `TRANSFER_INVALID_STATE`; all sections implemented |
 | 0.6 | 2026-11-27 | D-047: staff have no assigned lots. Removed `lotIds`/`lots` from staff, `assignedLots` from `auth/me`, `lotId` filter from the staff list, `originLotId` from start, codes `LOT_NOT_ASSIGNED` and `NOT_ORIGIN_LOT_STAFF` |

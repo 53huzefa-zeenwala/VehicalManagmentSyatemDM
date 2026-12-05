@@ -211,4 +211,57 @@ void main() {
     expect(v.staff.map((u) => (u.version, u.people)), [('1.0.3', 5), ('1.0.2', 2)]);
     expect((v.staffNotSeen, v.admin.single.version, v.adminNotSeen), (1, '1.0.2', 0));
   });
+
+  test('parking parses lots with their vehicles, activities, and vehicles out or not at a lot', () {
+    final p = Parking.fromJson({
+      'lots': [
+        {
+          'lot': _lotRef,
+          'isActive': true,
+          'total': {'capacity': 10, 'occupied': 2, 'available': 8, 'isFull': false, 'isOverCapacity': false},
+          'byType': [
+            {'vehicleTypeId': 2, 'type': 'Test Sedan', 'category': 'Test Car', 'capacity': null, 'baselineOccupied': 0, 'occupied': 2, 'available': null},
+          ],
+          'vehicles': [
+            {..._vehicleRef, 'status': 'Available', 'activity': null},
+            {
+              'id': 4,
+              'registrationNumber': 'TEST-1002',
+              'category': 'Test Car',
+              'type': 'Test Sedan',
+              'status': 'Active',
+              'activity': {'kind': 'TransferOnTheWay', 'id': 8, 'driver': 'Test Driver One', 'place': 'Test Lot B', 'sinceUtc': '2026-12-05T06:00:00Z', 'isOverdue': true},
+            },
+          ],
+        },
+      ],
+      'onTrip': [
+        {
+          ..._vehicleRef,
+          'id': 5,
+          'status': 'Active',
+          'activity': {'kind': 'Trip', 'id': 41, 'driver': 'Test Driver Two', 'place': 'Test Area · Test Mall', 'sinceUtc': '2026-12-05T07:00:00Z', 'isOverdue': false},
+        },
+      ],
+      'notAtLot': [
+        {..._vehicleRef, 'id': 6, 'status': 'UnderMaintenance', 'activity': null},
+      ],
+    });
+
+    final lot = p.lots.single;
+    expect((lot.lot.code, lot.total.available, lot.byType.single.capacity), ('TEST-A', 8, null));
+    final moving = lot.vehicles[1].activity!;
+    expect((moving.kind, moving.place, moving.isOverdue, moving.sinceUtc.isUtc), (ParkingActivityKind.transferOnTheWay, 'Test Lot B', true, true));
+    expect(p.inTransfer, 1);
+    expect((p.onTrip.single.activity!.isTrip, p.onTrip.single.activity!.id), (true, 41));
+    expect(p.notAtLot.single.status, VehicleStatus.underMaintenance);
+  });
+
+  test('an over-capacity row names its vehicle type, or none for the whole lot', () {
+    final whole = LotAttention.fromJson({'lot': _lotRef, 'capacity': 10, 'occupied': 11, 'category': null, 'type': null});
+    final type = LotAttention.fromJson({'lot': _lotRef, 'capacity': 2, 'occupied': 3, 'category': 'Test Car', 'type': 'Test Sedan'});
+
+    expect((whole.type, whole.occupied), (null, 11));
+    expect((type.category, type.type, type.capacity), ('Test Car', 'Test Sedan', 2));
+  });
 }

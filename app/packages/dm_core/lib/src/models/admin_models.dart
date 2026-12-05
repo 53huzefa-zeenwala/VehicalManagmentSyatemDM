@@ -166,6 +166,7 @@ class StaffMember {
     required this.licenceNumber,
     required this.isActive,
     required this.rowVersion,
+    this.isBusy = false,
     this.email,
     this.photoUrl,
     this.createdAtUtc,
@@ -180,6 +181,7 @@ class StaffMember {
     licenceNumber: str(json, 'licenceNumber'),
     photoUrl: strOrNull(json, 'photoUrl'),
     isActive: boolean(json, 'isActive'),
+    isBusy: boolean(json, 'isBusy'),
     createdAtUtc: utcOrNull(json, 'createdAtUtc'),
     rowVersion: str(json, 'rowVersion'),
   );
@@ -192,6 +194,9 @@ class StaffMember {
   final String licenceNumber;
   final String? photoUrl;
   final bool isActive;
+
+  /// On a trip or driving a transfer right now (D-026).
+  final bool isBusy;
   final DateTime? createdAtUtc;
   final String rowVersion;
 }
@@ -206,6 +211,7 @@ class AdminAccount {
     required this.isActive,
     required this.rowVersion,
     this.email,
+    this.photoUrl,
     this.createdAtUtc,
   });
 
@@ -215,6 +221,7 @@ class AdminAccount {
     fullName: str(json, 'fullName'),
     mobile: str(json, 'mobile'),
     email: strOrNull(json, 'email'),
+    photoUrl: strOrNull(json, 'photoUrl'),
     isActive: boolean(json, 'isActive'),
     createdAtUtc: utcOrNull(json, 'createdAtUtc'),
     rowVersion: str(json, 'rowVersion'),
@@ -225,6 +232,7 @@ class AdminAccount {
   final String fullName;
   final String mobile;
   final String? email;
+  final String? photoUrl;
   final bool isActive;
   final DateTime? createdAtUtc;
   final String rowVersion;
@@ -361,18 +369,134 @@ class HourCount {
   final int trips;
 }
 
+/// A lot over capacity: the whole lot, or one vehicle type in it ([type] set). A lot can have both.
 class LotAttention {
-  const LotAttention({required this.lot, required this.capacity, required this.occupied});
+  const LotAttention({required this.lot, required this.capacity, required this.occupied, this.category, this.type});
 
   factory LotAttention.fromJson(Json json) => LotAttention(
     lot: LotRef.fromJson(asJson(json['lot'])),
     capacity: integer(json, 'capacity'),
     occupied: integer(json, 'occupied'),
+    category: strOrNull(json, 'category'),
+    type: strOrNull(json, 'type'),
   );
 
   final LotRef lot;
   final int capacity;
   final int occupied;
+  final String? category;
+
+  /// Null for the lot as a whole.
+  final String? type;
+}
+
+// ----- Parking (D-065) -----
+
+enum ParkingActivityKind { trip, transferWaiting, transferOnTheWay }
+
+/// What a vehicle is doing now: out on a trip, or in a transfer (waiting to depart or on the way).
+class ParkingActivity {
+  const ParkingActivity({
+    required this.kind,
+    required this.id,
+    required this.place,
+    required this.sinceUtc,
+    this.driver,
+    this.isOverdue = false,
+  });
+
+  factory ParkingActivity.fromJson(Json json) => ParkingActivity(
+    kind: enumOf(ParkingActivityKind.values, json['kind'], ParkingActivityKind.trip),
+    id: integer(json, 'id'),
+    driver: strOrNull(json, 'driver'),
+    place: str(json, 'place'),
+    sinceUtc: utc(json, 'sinceUtc'),
+    isOverdue: json['isOverdue'] as bool? ?? false,
+  );
+
+  final ParkingActivityKind kind;
+
+  /// The trip or transfer.
+  final int id;
+  final String? driver;
+
+  /// A trip's destination, or the lot a transfer goes to.
+  final String place;
+  final DateTime sinceUtc;
+  final bool isOverdue;
+
+  bool get isTrip => kind == ParkingActivityKind.trip;
+}
+
+class ParkingVehicle {
+  const ParkingVehicle({
+    required this.id,
+    required this.registrationNumber,
+    required this.category,
+    required this.type,
+    required this.status,
+    this.activity,
+  });
+
+  factory ParkingVehicle.fromJson(Json json) => ParkingVehicle(
+    id: integer(json, 'id'),
+    registrationNumber: str(json, 'registrationNumber'),
+    category: str(json, 'category'),
+    type: str(json, 'type'),
+    status: enumOf(VehicleStatus.values, json['status'], VehicleStatus.inactive),
+    activity: json['activity'] == null ? null : ParkingActivity.fromJson(asJson(json['activity'])),
+  );
+
+  final int id;
+  final String registrationNumber;
+  final String category;
+  final String type;
+  final VehicleStatus status;
+  final ParkingActivity? activity;
+}
+
+/// A lot with its occupancy and the vehicles counted there (a vehicle leaving by transfer counts until it arrives).
+class ParkingLotView {
+  const ParkingLotView({
+    required this.lot,
+    required this.isActive,
+    required this.total,
+    required this.byType,
+    required this.vehicles,
+  });
+
+  factory ParkingLotView.fromJson(Json json) => ParkingLotView(
+    lot: LotRef.fromJson(asJson(json['lot'])),
+    isActive: json['isActive'] as bool? ?? true,
+    total: LotTotals.fromJson(asJson(json['total'])),
+    byType: asList(json['byType'], LotTypeOccupancy.fromJson),
+    vehicles: asList(json['vehicles'], ParkingVehicle.fromJson),
+  );
+
+  final LotRef lot;
+  final bool isActive;
+  final LotTotals total;
+  final List<LotTypeOccupancy> byType;
+  final List<ParkingVehicle> vehicles;
+}
+
+/// Live parking (D-065): every active lot with its vehicles, vehicles out on a trip, and vehicles not at a lot.
+class Parking {
+  const Parking({required this.lots, required this.onTrip, required this.notAtLot});
+
+  factory Parking.fromJson(Json json) => Parking(
+    lots: asList(json['lots'], ParkingLotView.fromJson),
+    onTrip: asList(json['onTrip'], ParkingVehicle.fromJson),
+    notAtLot: asList(json['notAtLot'], ParkingVehicle.fromJson),
+  );
+
+  final List<ParkingLotView> lots;
+  final List<ParkingVehicle> onTrip;
+  final List<ParkingVehicle> notAtLot;
+
+  /// Vehicles in a transfer (waiting to depart or on the way); they still count at their lot.
+  int get inTransfer =>
+      lots.fold(0, (sum, lot) => sum + lot.vehicles.where((v) => v.activity != null && !v.activity!.isTrip).length);
 }
 
 class NeedsAttention {
@@ -385,6 +509,8 @@ class NeedsAttention {
     required this.lotsOverCapacity,
     required this.transfersWaiting,
     required this.transfersWaitingList,
+    this.openRequests = 0,
+    this.openRequestList = const [],
   });
 
   factory NeedsAttention.fromJson(Json json) => NeedsAttention(
@@ -396,6 +522,8 @@ class NeedsAttention {
     lotsOverCapacity: asList(json['lotsOverCapacity'], LotAttention.fromJson),
     transfersWaiting: integer(json, 'transfersWaiting'),
     transfersWaitingList: asList(json['transfersWaitingList'], Transfer.fromJson),
+    openRequests: integer(json, 'openRequests'),
+    openRequestList: asList(json['openRequestList'], TripRequestInfo.fromJson),
   );
 
   final int overdueTrips;
@@ -407,8 +535,17 @@ class NeedsAttention {
   final int transfersWaiting;
   final List<Transfer> transfersWaitingList;
 
+  /// Drivers' emergency requests waiting for an admin, oldest first (D-064).
+  final int openRequests;
+  final List<TripRequestInfo> openRequestList;
+
   bool get isEmpty =>
-      overdueTrips == 0 && overdueTransfers == 0 && vehiclesNotAtLot == 0 && lotsOverCapacity.isEmpty && transfersWaiting == 0;
+      openRequests == 0 &&
+      overdueTrips == 0 &&
+      overdueTransfers == 0 &&
+      vehiclesNotAtLot == 0 &&
+      lotsOverCapacity.isEmpty &&
+      transfersWaiting == 0;
 }
 
 /// `GET dashboard` (A-01, RPT-01): today's figures (GST day) and what needs attention.

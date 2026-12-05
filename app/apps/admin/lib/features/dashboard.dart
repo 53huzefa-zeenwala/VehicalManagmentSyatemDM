@@ -6,10 +6,11 @@ import 'package:go_router/go_router.dart';
 import '../shell.dart';
 import '../state.dart';
 import '../widgets/admin_widgets.dart';
+import '../widgets/live_refresh.dart';
 import 'live.dart';
 
-/// A-01: today's figures (GST day), trips per hour, then what needs attention. Refreshes on open and on pull
-/// (no auto-updates, D-035).
+/// A-01: today's figures (GST day), trips per hour, then what needs attention. Reloads every 30 s while on screen,
+/// on return to the tab and on pull (D-065).
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -26,60 +27,66 @@ class DashboardScreen extends ConsumerWidget {
     final me = ref.watch(meProvider);
     return Scaffold(
       appBar: const TabAppBar(title: 'Dashboard'),
-      body: RefreshIndicator(
-        onRefresh: () => _refresh(ref),
-        child: AsyncBody(
-          value: dashboard,
-          onRetry: () => ref.invalidate(dashboardProvider),
-          data: (d) => ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
-            children: [
-              Text('Hello, ${me.firstName}', style: context.text.headlineSmall),
-              Text('Today · ${Gst.date(DateTime.now().toUtc())}', style: context.text.bodyMedium),
-              const SizedBox(height: DmSize.gap),
-              _LiveHero(dashboard: d),
-              const SizedBox(height: DmSize.gap),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.45,
-                children: [
-                  KpiTile(label: 'Trips today', value: '${d.tripsToday}', icon: Icons.route_rounded),
-                  KpiTile(
-                    label: 'Time out today',
-                    value: formatDuration(Duration(seconds: d.secondsOutToday)),
-                    icon: Icons.timer_rounded,
-                    tone: Tone.info,
-                  ),
-                  KpiTile(
-                    label: 'Free spaces',
-                    value: '${d.freeSpaces}',
-                    icon: Icons.local_parking_rounded,
-                    tone: Tone.neutral,
-                    onTap: () => context.push('/lots'),
-                  ),
-                  KpiTile(
-                    label: 'Transfers on the way',
-                    value: '${d.transfersInTransit}',
-                    icon: Icons.local_shipping_rounded,
-                    tone: Tone.live,
-                    onTap: () => showLiveTab(context, LiveView.transfers),
-                  ),
-                ],
-              ),
-              const SectionLabel('Trips started per hour (today)'),
-              AppCard(
-                child: BarChart(
-                  values: [for (final h in d.tripsPerHourToday) h.trips],
-                  labels: [for (final h in d.tripsPerHourToday) h.hour.toString().padLeft(2, '0')],
+      body: LiveRefresh(
+        provider: dashboardProvider,
+        builder: (context, status) => RefreshIndicator(
+          onRefresh: () => _refresh(ref),
+          child: AsyncBody(
+            value: dashboard,
+            keepDataOnError: true,
+            onRetry: () => ref.invalidate(dashboardProvider),
+            data: (d) => ListView(
+              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+              children: [
+                Text('Hello, ${me.firstName}', style: context.text.headlineSmall),
+                Text('Today · ${Gst.date(DateTime.now().toUtc())}', style: context.text.bodyMedium),
+                const SizedBox(height: 2),
+                UpdatedLabel(status),
+                const SizedBox(height: DmSize.gap),
+                _LiveHero(dashboard: d),
+                const SizedBox(height: DmSize.gap),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.45,
+                  children: [
+                    KpiTile(label: 'Trips today', value: '${d.tripsToday}', icon: Icons.route_rounded),
+                    KpiTile(
+                      label: 'Time out today',
+                      value: formatDuration(Duration(seconds: d.secondsOutToday)),
+                      icon: Icons.timer_rounded,
+                      tone: Tone.info,
+                    ),
+                    KpiTile(
+                      label: 'Free spaces',
+                      value: '${d.freeSpaces}',
+                      icon: Icons.local_parking_rounded,
+                      tone: Tone.neutral,
+                      onTap: () => context.push('/lots'),
+                    ),
+                    KpiTile(
+                      label: 'Transfers on the way',
+                      value: '${d.transfersInTransit}',
+                      icon: Icons.local_shipping_rounded,
+                      tone: Tone.live,
+                      onTap: () => showLiveTab(context, LiveView.transfers),
+                    ),
+                  ],
                 ),
-              ),
-              const SectionLabel('Needs attention'),
-              _NeedsAttention(attention: d.needsAttention),
-            ],
+                const SectionLabel('Trips started per hour (today)'),
+                AppCard(
+                  child: BarChart(
+                    values: [for (final h in d.tripsPerHourToday) h.trips],
+                    labels: [for (final h in d.tripsPerHourToday) h.hour.toString().padLeft(2, '0')],
+                  ),
+                ),
+                const SectionLabel('Needs attention'),
+                _NeedsAttention(attention: d.needsAttention),
+              ],
+            ),
           ),
         ),
       ),
@@ -132,6 +139,7 @@ class _NeedsAttention extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = attention;
+    final lotsOver = a.lotsOverCapacity.map((row) => row.lot.id).toSet().length;
     if (a.isEmpty) {
       return const AppCard(
         child: EmptyView(icon: Icons.task_alt_rounded, title: 'All clear', message: 'Nothing needs your attention right now.'),
@@ -139,6 +147,22 @@ class _NeedsAttention extends StatelessWidget {
     }
     return Column(
       children: [
+        if (a.openRequests > 0)
+          _AttentionGroup(
+            icon: Icons.sos_rounded,
+            tone: Tone.bad,
+            title: '${a.openRequests} emergency ${a.openRequests == 1 ? 'request' : 'requests'}',
+            children: [
+              for (final request in a.openRequestList)
+                ListRow(
+                  flat: true,
+                  leading: PlateBadge(request.vehicle.registrationNumber),
+                  title: '${request.kindLabel} · ${request.requestedBy.fullName}',
+                  subtitle: '${Gst.time(request.createdAtUtc)} · ${request.reason}',
+                  onTap: () => context.push('/trips/${request.tripId}'),
+                ),
+            ],
+          ),
         if (a.overdueTrips > 0)
           _AttentionGroup(
             icon: Icons.warning_rounded,
@@ -185,14 +209,16 @@ class _NeedsAttention extends StatelessWidget {
           _AttentionGroup(
             icon: Icons.local_parking_rounded,
             tone: Tone.warn,
-            title: '${a.lotsOverCapacity.length} ${a.lotsOverCapacity.length == 1 ? 'lot' : 'lots'} over capacity',
+            title: '$lotsOver ${lotsOver == 1 ? 'lot' : 'lots'} over capacity',
             children: [
-              for (final lot in a.lotsOverCapacity)
+              for (final row in a.lotsOverCapacity)
                 ListRow(
                   flat: true,
-                  title: lot.lot.name,
-                  subtitle: '${lot.occupied} parked, room for ${lot.capacity}',
-                  onTap: () => context.push('/lots/${lot.lot.id}'),
+                  title: row.type == null ? row.lot.name : '${row.lot.name} · ${row.type}',
+                  subtitle: row.type == null
+                      ? '${row.occupied} parked, room for ${row.capacity}'
+                      : '${row.category} · ${row.type}: ${row.occupied} parked, room for ${row.capacity}',
+                  onTap: () => context.push('/lots/${row.lot.id}'),
                 ),
             ],
           ),

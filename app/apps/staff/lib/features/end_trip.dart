@@ -38,10 +38,7 @@ class _EndTripScreenState extends ConsumerState<EndTripScreen> {
         );
         return;
       }
-      setState(() {
-        _scan = result;
-        _lotId ??= trip.originLot.id;
-      });
+      setState(() => _scan = result); // the driver picks the lot; none is pre-selected
     } on ApiException catch (error) {
       if (mounted) {
         showError(context, error);
@@ -99,7 +96,7 @@ class _EndTripScreenState extends ConsumerState<EndTripScreen> {
         context.pushReplacement('/trip/summary/${ended.id}', extra: ended.warnings);
       }
     } on ApiException catch (error) {
-      if (mounted) {
+      if (mounted && !await leaveIfTripGone(context, ref, error) && mounted) {
         showError(context, error);
       }
     }
@@ -158,7 +155,7 @@ class _EndTripScreenState extends ConsumerState<EndTripScreen> {
         onPressed: _lotId == null
             ? null
             : () async {
-                final lot = lots.valueOrNull?.firstWhere((l) => l.id == _lotId);
+                final lot = lots.valueOrNull?.where((l) => l.id == _lotId).firstOrNull;
                 if (lot != null) {
                   await _confirm(trip, lot);
                 }
@@ -178,6 +175,8 @@ class _EndTripScreenState extends ConsumerState<EndTripScreen> {
         ),
         const SizedBox(height: 16),
         Text('Where is it parked now?', style: context.text.titleLarge),
+        const SizedBox(height: 4),
+        Text('Pick the lot you parked it at.', style: context.text.bodyMedium),
         const SizedBox(height: 12),
         AsyncBody(
           value: lots,

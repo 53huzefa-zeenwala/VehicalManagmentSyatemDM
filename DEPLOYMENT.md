@@ -30,6 +30,7 @@ Output: `backend/src/VehicleManagementDM.Api/bin/Release/net8.0/publish/` (frame
 | `D:\VehicleManagementDM\data\files` | `Storage__RootPath` | Photos and signatures (D-034) — **back up** |
 | `D:\VehicleManagementDM\data\logs` | `ErrorLogging__FallbackDirectory` | Error logs when the database is down |
 | `D:\VehicleManagementDM\data\keys` | `DataProtection__KeysPath` | Cookie encryption keys — without them every restart signs everyone out |
+| `D:\VehicleManagementDM\data\secrets\firebase-service-account.json` | `Firebase__ServiceAccountKeyPath` | Firebase key for push notifications (D-061). **Secret:** only the app-pool identity may read it; never in git or the site folder |
 
 Give the IIS application-pool identity (or the service account) **modify** rights on the three `data` folders.
 
@@ -67,7 +68,8 @@ GO
   },
   "Storage": { "RootPath": "D:\\VehicleManagementDM\\data\\files" },
   "ErrorLogging": { "FallbackDirectory": "D:\\VehicleManagementDM\\data\\logs" },
-  "DataProtection": { "KeysPath": "D:\\VehicleManagementDM\\data\\keys" }
+  "DataProtection": { "KeysPath": "D:\\VehicleManagementDM\\data\\keys" },
+  "Firebase": { "ServiceAccountKeyPath": "D:\\VehicleManagementDM\\data\\secrets\\firebase-service-account.json" }
 }
 ```
 
@@ -137,6 +139,15 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release v1.1 (2026-12-05: D-061 to D-066), DM Staff 1.1.0 (+2005) and DM Admin 1.1.0 (+4):** the API adds migrations `DeviceTokens`, `TransferDrivers`, `TripAdminEnd` and `TripRequests` (applied on start, in that order; profiles, D-066, need none). Order:
+1. Back up the database first (§5). `TransferDrivers` **cancels transfers still waiting for departure** (they had no driver; admins create them again with a driver) and gives transfers already on the road the staff member who departed as their driver.
+2. Put the Firebase service-account key on the server and set `Firebase:ServiceAccountKeyPath` (§3.1, §3.3, §6). Without it the API still runs, but there is no push.
+3. Deploy the API (§4 steps 1–4) and check `/health`.
+4. Hand out both APKs. Until people install them:
+   - Older DM Staff apps can't cancel or hand over a trip: they get "use an emergency request" (`EMERGENCY_REQUEST_REQUIRED`) with no way to send one, and they get no push.
+   - Older DM Admin apps (1.0.2) can't create transfers (a driver is now required) or answer emergency requests, and show the per-type over-capacity rows as whole lots.
+5. When everyone has 1.1.0, set both minimums to **1.1.0** in DM Admin → Manage → Settings → App versions.
+
 **Release of 2026-11-28 (D-058), minimum app versions:** the API adds migrations `AppMinimumVersions` and `UserAppVersions` (applied on start). Order:
 1. Deploy the API. Nothing is blocked until a minimum is set.
 2. Hand out the new APKs (DM Staff 1.0.3, DM Admin 1.0.2). Older APKs report themselves as 1.0.0.
@@ -172,7 +183,7 @@ Test a restore of both together at least once before go-live (REQUIREMENTS.md §
 | Health | `GET /health` (no sign-in) |
 | Errors | `ErrorLogs` table (30 days), or `data\logs\errors-YYYY-MM-DD.jsonl` when the database was down. Every error the app shows carries a `traceId` that finds its row |
 | Reminders | Background job every minute, inside the API process. With IIS, keep the app pool *AlwaysRunning* and disable idle time-out |
-| Push notifications | Off until a Firebase project exists (D-039); users see notifications in the app's list |
+| Push notifications | On when `Firebase:ServiceAccountKeyPath` points to the key (D-061). Get the key: Firebase console → project `dm-vehicle-management` → Project settings → Service accounts → Generate new private key. Without it the API logs a warning at start and users see notifications in the app's list only. If the key leaks: delete it in Google Cloud console → IAM → Service accounts, then generate a new one |
 | Database size | Express limit 10 GB per database; error logs are pruned after 30 days; photos are on disk, not in the database |
 
 ## 7. Pre-go-live checklist

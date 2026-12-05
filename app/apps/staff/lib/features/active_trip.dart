@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 
-/// S-09: running trip — timer ring, vehicle and route, segment timeline, End / Swap / Cancel.
+/// S-09: running trip — timer ring, vehicle and route, segment timeline, the latest emergency request, End / Swap /
+/// Emergency request (D-064).
 class ActiveTripScreen extends ConsumerWidget {
   const ActiveTripScreen({super.key});
 
@@ -101,6 +102,10 @@ class _ActiveTripBody extends StatelessWidget {
             ],
           ),
         ),
+        if (trip.requests.isNotEmpty) ...[
+          const SectionLabel('Emergency request'),
+          TripRequestCard(request: trip.requests.first),
+        ],
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: () => context.push('/trip/end'),
@@ -114,16 +119,16 @@ class _ActiveTripBody extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: () => context.push('/trip/swap'),
                 icon: const Icon(Icons.sync_alt_rounded),
-                label: const Text('Swap'),
+                label: const Text('Swap vehicle'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: c.dText),
-                onPressed: () => context.push('/trip/cancel'),
-                icon: const Icon(Icons.close_rounded),
-                label: const Text('Cancel trip'),
+                onPressed: trip.openRequest == null ? () => context.push('/trip/request') : null,
+                icon: const Icon(Icons.sos_rounded),
+                label: Text(trip.openRequest == null ? 'Emergency' : 'Request sent'),
               ),
             ),
           ],

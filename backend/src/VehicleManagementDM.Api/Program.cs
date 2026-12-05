@@ -73,6 +73,7 @@ services.Configure<ApiBehaviorOptions>(options =>
 // Features
 services.AddScoped<AuthService>();
 services.AddScoped<AccountService>();
+services.AddScoped<ProfileService>();
 services.AddScoped<LotService>();
 services.AddScoped<VehicleService>();
 services.AddScoped<VehicleHistoryService>();
@@ -81,7 +82,8 @@ services.AddScoped<TripQueries>();
 services.AddScoped<TransferService>();
 services.AddScoped<NotificationService>();
 services.AddScoped<ReportService>();
-services.AddSingleton<IPushSender, NoOpPushSender>(); // push off until a Firebase project exists (D-039)
+services.AddScoped<DeviceTokenService>();
+services.AddPush(configuration); // Firebase push (D-061); off without Firebase:ServiceAccountKeyPath
 services.AddHostedService<ReminderJob>();
 
 var swaggerEnabled = configuration.GetValue<bool>("Swagger:Enabled");

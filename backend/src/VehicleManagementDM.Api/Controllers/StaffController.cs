@@ -12,7 +12,7 @@ namespace VehicleManagementDM.Api.Controllers;
 [ApiController]
 [Route("api/v1/staff")]
 [Authorize(Roles = Roles.Admin)]
-public sealed class StaffController(AccountService accounts) : ControllerBase
+public sealed class StaffController(AccountService accounts, ProfileService profiles) : ControllerBase
 {
     [HttpGet]
     public Task<PagedResult<StaffResponse>> List([FromQuery] StaffQuery query, CancellationToken cancellationToken) =>
@@ -21,6 +21,11 @@ public sealed class StaffController(AccountService accounts) : ControllerBase
     [HttpGet("{id:int}")]
     public Task<StaffResponse> Get(int id, CancellationToken cancellationToken) =>
         accounts.GetStaffAsync(id, cancellationToken);
+
+    /// <summary>The staff member's profile: last seen, app version, lock-out, activity, latest trips and transfers.</summary>
+    [HttpGet("{id:int}/profile")]
+    public Task<ProfileResponse> Profile(int id, CancellationToken cancellationToken) =>
+        profiles.GetAsync(id, UserRole.Staff, User.GetUserId(), cancellationToken);
 
     /// <summary>Creates a staff account; the response carries the generated Staff ID (AUTH-03).</summary>
     [HttpPost]

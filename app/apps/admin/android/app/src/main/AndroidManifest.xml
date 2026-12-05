@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Push notifications on Android 13+ (D-061) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- No CAMERA permission: admins don't scan (D-021). Photos use the system camera app through image_picker,
          which fails if CAMERA is declared but not granted. -->
     <!-- Saving QR label images to the gallery on Android 10 and older (gal, D-057). -->
@@ -31,6 +33,16 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Push notifications (D-061): channel, status-bar icon and colour used when the app isn't open. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="dm_alerts" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

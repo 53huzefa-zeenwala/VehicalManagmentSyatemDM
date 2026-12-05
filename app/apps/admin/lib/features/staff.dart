@@ -75,7 +75,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
   );
 }
 
-/// A-16 detail: photo, details, licence, trips and hours for a date range; edit, reset password, (de)activate.
+/// A-16 detail: photo, details, licence; status, last seen, app version, sign-in state, activity this month and all
+/// time, latest transfers (roadmap part 6); trips and hours for a date range; edit, reset password, (de)activate.
 class StaffDetailScreen extends ConsumerStatefulWidget {
   const StaffDetailScreen({super.key, required this.id});
 
@@ -90,7 +91,14 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
 
   int get id => widget.id;
 
-  void _reload() => ref.invalidate(staffMemberProvider(id));
+  /// Safe after an await: does nothing once the screen is gone.
+  void _reload() {
+    if (!mounted) {
+      return;
+    }
+    ref.invalidate(staffMemberProvider(id));
+    ref.invalidate(staffProfileProvider(id));
+  }
 
   Future<void> _toggleActive(StaffMember s) async {
     final sure = await confirmAction(
@@ -121,6 +129,7 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final staff = ref.watch(staffMemberProvider(id));
+    final profile = ref.watch(staffProfileProvider(id));
     return Scaffold(
       appBar: AppBar(
         title: const Text('Staff'),
@@ -139,7 +148,7 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           _reload();
-          await ref.read(staffMemberProvider(id).future);
+          await Future.wait([ref.read(staffMemberProvider(id).future), ref.read(staffProfileProvider(id).future).then((_) {}, onError: (_) {})]);
         },
         child: AsyncBody(
           value: staff,
@@ -190,7 +199,6 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
                     KeyValueRow('Mobile', s.mobile),
                     if (s.email != null) KeyValueRow('Email', s.email!),
                     KeyValueRow('Driving licence', s.licenceNumber),
-                    if (s.createdAtUtc != null) KeyValueRow('Added', Gst.dateTime(s.createdAtUtc!)),
                   ],
                 ),
               ),
@@ -223,6 +231,17 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
                   ),
                 ],
               ),
+              switch (profile) {
+                AsyncValue(:final value?) => ProfileSections(
+                  profile: value,
+                  recentTrips: false, // listed by date range below
+                  showActive: false, // the header shows it
+                  onOpenTrip: (tripId) => context.push('/trips/$tripId'),
+                  onOpenTransfer: (transferId) => context.push('/transfers/$transferId'),
+                ),
+                AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(staffProfileProvider(id))),
+                _ => const SkeletonList(count: 2, height: 70),
+              },
               SectionLabel('Trips and hours', trailing: DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r))),
               _StaffTrips(staffId: id, range: _range),
             ],

@@ -157,6 +157,42 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.ToTable("AuditLogs", (string)null);
                 });
 
+            modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.DeviceToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DeviceTokens_Token");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DeviceTokens", (string)null);
+                });
+
             modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.ErrorLog", b =>
                 {
                     b.Property<long>("Id")
@@ -540,6 +576,9 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.Property<int?>("DepartedByUserId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("int");
+
                     b.Property<int>("FromLotId")
                         .HasColumnType("int");
 
@@ -585,6 +624,9 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.HasIndex("DepartedByUserId")
                         .HasFilter("[Status] = 'InTransit'");
 
+                    b.HasIndex("DriverId")
+                        .HasFilter("[Status] IN ('PendingDeparture', 'InTransit')");
+
                     b.HasIndex("FromLotId");
 
                     b.HasIndex("ToLotId");
@@ -599,6 +641,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.ToTable("Transfers", null, t =>
                         {
                             t.HasCheckConstraint("CK_Transfers_DifferentLots", "[FromLotId] <> [ToLotId]");
+
+                            t.HasCheckConstraint("CK_Transfers_Driver", "[DriverId] IS NOT NULL OR [Status] = 'Cancelled'");
                         });
                 });
 
@@ -628,9 +672,16 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.Property<int>("DestinationLocationId")
                         .HasColumnType("int");
 
+                    b.Property<string>("EndNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTime?>("EndedAtUtc")
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("EndedByUserId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("NextReminderAtUtc")
                         .HasPrecision(3)
@@ -675,6 +726,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
                     b.HasIndex("DestinationLocationId");
 
+                    b.HasIndex("EndedByUserId");
+
                     b.HasIndex("OriginLotId");
 
                     b.HasIndex("ReturnLotId");
@@ -686,6 +739,78 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.ToTable("Trips", null, t =>
                         {
                             t.HasCheckConstraint("CK_Trips_EndedAfterStart", "[EndedAtUtc] IS NULL OR [EndedAtUtc] >= [StartedAtUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.TripRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime?>("HandledAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("HandledByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("OutcomeNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("RequestedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandledByUserId");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.HasIndex(new[] { "TripId" }, "IX_TripRequests_TripId");
+
+                    b.HasIndex(new[] { "TripId" }, "UX_TripRequests_OpenPerTrip")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'Open'");
+
+                    b.ToTable("TripRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TripRequests_Handled", "(([Status] = 'Open' AND [HandledAtUtc] IS NULL) OR ([Status] <> 'Open' AND [HandledAtUtc] IS NOT NULL)) AND ([Status] NOT IN ('Done', 'Dismissed') OR [HandledByUserId] IS NOT NULL)");
                         });
                 });
 
@@ -1038,6 +1163,17 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.DeviceToken", b =>
+                {
+                    b.HasOne("VehicleManagementDM.Api.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.Location", b =>
                 {
                     b.HasOne("VehicleManagementDM.Api.Domain.Entities.Area", "Area")
@@ -1117,6 +1253,11 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .HasForeignKey("DepartedByUserId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("VehicleManagementDM.Api.Domain.Entities.User", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("VehicleManagementDM.Api.Domain.Entities.ParkingLot", "FromLot")
                         .WithMany()
                         .HasForeignKey("FromLotId")
@@ -1142,6 +1283,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("DepartedBy");
+
+                    b.Navigation("Driver");
 
                     b.Navigation("FromLot");
 
@@ -1170,6 +1313,11 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
+                    b.HasOne("VehicleManagementDM.Api.Domain.Entities.User", "EndedBy")
+                        .WithMany()
+                        .HasForeignKey("EndedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("VehicleManagementDM.Api.Domain.Entities.ParkingLot", "OriginLot")
                         .WithMany()
                         .HasForeignKey("OriginLotId")
@@ -1187,9 +1335,37 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
                     b.Navigation("DestinationLocation");
 
+                    b.Navigation("EndedBy");
+
                     b.Navigation("OriginLot");
 
                     b.Navigation("ReturnLot");
+                });
+
+            modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.TripRequest", b =>
+                {
+                    b.HasOne("VehicleManagementDM.Api.Domain.Entities.User", "HandledBy")
+                        .WithMany()
+                        .HasForeignKey("HandledByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("VehicleManagementDM.Api.Domain.Entities.User", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("VehicleManagementDM.Api.Domain.Entities.Trip", "Trip")
+                        .WithMany("Requests")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("HandledBy");
+
+                    b.Navigation("RequestedBy");
+
+                    b.Navigation("Trip");
                 });
 
             modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.TripSegment", b =>
@@ -1278,6 +1454,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
             modelBuilder.Entity("VehicleManagementDM.Api.Domain.Entities.Trip", b =>
                 {
+                    b.Navigation("Requests");
+
                     b.Navigation("Segments");
                 });
 

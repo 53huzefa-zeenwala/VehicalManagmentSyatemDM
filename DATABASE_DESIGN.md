@@ -39,12 +39,15 @@ erDiagram
     Locations ||--o{ Trips : "destination"
     Vehicles ||--o{ Transfers : ""
     ParkingLots ||--o{ Transfers : "from / to"
-    Users ||--o{ Transfers : "created / departed / arrived"
+    Users ||--o{ Transfers : "created / driver / departed / arrived"
+    Trips ||--o{ TripRequests : "emergency requests"
+    Users ||--o{ TripRequests : "requested / handled"
     Trips ||--o{ ReminderLogs : ""
     Transfers ||--o{ ReminderLogs : ""
     Users ||--o{ Notifications : ""
     Users ||--o{ AuditLogs : ""
     Users ||--o| UserAppVersions : ""
+    Users ||--o{ DeviceTokens : ""
 ```
 
 ## 3. Tables
@@ -159,6 +162,8 @@ A staff member needs at least one lot (checked by the API).
 | ReturnLotId | int | ✓ | End: the return lot. Cancel: the lot where the vehicle was left, or null = Not at a lot |
 | CancelCategory | varchar(30) | ✓ | `Driver`, `Vehicle`, `Technical`, `Other` (TRP-08) |
 | CancelNote | nvarchar(500) | ✓ | |
+| EndedByUserId | int | ✓ | FK Users. The admin who ended or cancelled the trip (D-063, D-064); null when the driver did |
+| EndNote | nvarchar(500) | ✓ | The admin's reason for ending it, sent to the driver (D-063) |
 | NextReminderAtUtc | datetime2(3) | ✓ | Start + reminder delay; then +30 min per reminder; null once closed |
 | ReminderCount | int | | |
 | RowVersion | rowversion | | |
@@ -175,7 +180,7 @@ Indexes:
 | Id | int identity | | |
 | TripId | int | | FK |
 | Seq | int | | 1, 2, 3…; **unique** (TripId, Seq) |
-| Kind | varchar(30) | | `Start`, `VehicleSwap`, `HandOver` |
+| Kind | varchar(30) | | `Start`, `VehicleSwap`, `HandOver` (since D-064: an admin gave the trip to another driver; the reason is the driver's request reason) |
 | StaffId | int | | FK Users, the driver for this segment |
 | VehicleId | int | | FK Vehicles |
 | StartedAtUtc | datetime2(3) | | |
@@ -185,6 +190,28 @@ Indexes:
 | OutgoingVehicleLotId | int | ✓ | Vehicle swap: where the previous vehicle was left; null = Not at a lot |
 
 Exactly one open segment (`EndedAtUtc IS NULL`) per active trip; enforced by the API inside the trip transaction. Staff and vehicle hours = sum of their segment durations (BR-06).
+
+### 3.9a TripRequests (D-064)
+
+A driver's emergency request on a running trip. Migration `TripRequests`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| Id | int identity | | |
+| TripId | int | | FK Trips |
+| Kind | varchar(30) | | `CancelRide`, `ChangeDriver` |
+| Reason | nvarchar(500) | | The driver's reason (3–500 chars after trimming) |
+| Status | varchar(30) | | `Open`, `Done` (an admin acted), `Dismissed` (declined), `Closed` (the trip ended first) |
+| RequestedByUserId | int | | FK Users, the driver who asked |
+| CreatedAtUtc | datetime2(3) | | |
+| HandledByUserId | int | ✓ | FK Users: the admin who acted, declined or ended the trip; null while open or when the driver ended the trip |
+| HandledAtUtc | datetime2(3) | ✓ | When it stopped being open |
+| OutcomeNote | nvarchar(500) | ✓ | Admin's note: cancel note, change-driver note (optional) or why declined |
+| RowVersion | rowversion | | |
+
+- **Unique** `TripId` filtered `[Status] = 'Open'` (`UX_TripRequests_OpenPerTrip`): one open request per trip. Index on `TripId` (all of a trip's requests) and `(Status, CreatedAtUtc)` (the admin list).
+- Check `CK_TripRequests_Handled`: `HandledAtUtc` is null exactly while `Open`; `Done` and `Dismissed` always name the admin (`HandledByUserId`). `Closed` by the driver ending the trip has no admin.
+- FKs `NoAction`. Admin changes are audited (`RequestDone`, `RequestDismissed`, `RequestClosed`).
 
 ### 3.10 Transfers (TRF)
 
@@ -196,8 +223,9 @@ Exactly one open segment (`EndedAtUtc IS NULL`) per active trip; enforced by the
 | FromLotId, ToLotId | int | | FK; must differ |
 | Note | nvarchar(500) | ✓ | |
 | CreatedByUserId, CreatedAtUtc | | | Admin |
-| DepartedByUserId, DepartedAtUtc | | ✓ | Any staff member; **this person drives** (D-020, D-047) |
-| ArrivedByUserId, ArrivedAtUtc | | ✓ | Any staff |
+| DriverId | int | ✓ | FK Users. The staff member the admin chose (D-062); can change until departure. Null only on transfers cancelled before drivers existed (check `CK_Transfers_Driver`: not null unless `Cancelled`) |
+| DepartedByUserId, DepartedAtUtc | | ✓ | The driver, when they confirm departure |
+| ArrivedByUserId, ArrivedAtUtc | | ✓ | The driver, when they confirm arrival |
 | CancelledByUserId, CancelledAtUtc | | ✓ | Admin, only before departure (TRF-06) |
 | NextReminderAtUtc, ReminderCount | | | Same rule as trips while InTransit (TRF-07) |
 | RowVersion | rowversion | | |
@@ -205,6 +233,9 @@ Exactly one open segment (`EndedAtUtc IS NULL`) per active trip; enforced by the
 Indexes:
 - **Unique filtered** `(VehicleId) WHERE Status IN ('PendingDeparture','InTransit')`: one open transfer per vehicle.
 - `(DepartedByUserId) WHERE Status = 'InTransit'`: used for the D-026 check.
+- `(DriverId) WHERE Status IN ('PendingDeparture','InTransit')`: a driver's open transfers.
+
+Migration `TransferDrivers` (2026-12-05): departed transfers get `DriverId = DepartedByUserId`; transfers still waiting for departure had no driver and are cancelled (by the admin who created them), so admins create them again with a driver.
 
 Transfer hours (TRF-05) = `ArrivedAtUtc − DepartedAtUtc`, for the driver (DepartedBy) and the vehicle.
 
@@ -233,6 +264,19 @@ Transfer hours (TRF-05) = `ArrivedAtUtc − DepartedAtUtc`, for the driver (Depa
 
 Index `(UserId, ReadAtUtc, CreatedAtUtc)`.
 
+### 3.12a DeviceTokens (D-061)
+
+Phones that receive a person's push notifications. Migration `DeviceTokens`.
+
+| Column | Type | Notes |
+|---|---|---|
+| Id | int identity | |
+| UserId | int, FK → Users (cascade) | Owner; a person can have several phones |
+| Token | varchar(512) | FCM registration token, **unique** (`UX_DeviceTokens_Token`): one phone belongs to whoever signed in on it last |
+| CreatedAtUtc, LastSeenAtUtc | datetime2(3) | First registration; latest registration (each sign-in and app start) |
+
+Deleted at sign-out and when Firebase says the token is no longer valid. Index on `UserId`.
+
 ### 3.13 AuditLogs (AUD-01)
 
 | Column | Type | Notes |
@@ -240,7 +284,7 @@ Index `(UserId, ReadAtUtc, CreatedAtUtc)`.
 | Id | bigint identity | |
 | AtUtc | datetime2(3) | |
 | UserId | int | Admin who acted |
-| Action | varchar(40) | `Create`, `Update`, `Delete` (join rows, e.g. a removed per-type lot capacity), `Deactivate`, `Reactivate`, `StatusChange`, `LocationResolve`, `PasswordReset` (another account), `PasswordChange` (own); transfers add their own actions in M4 |
+| Action | varchar(40) | `Create`, `Update`, `Delete` (join rows, e.g. a removed per-type lot capacity), `Deactivate`, `Reactivate`, `StatusChange`, `LocationResolve`, `PasswordReset` (another account), `PasswordChange` (own); trips: `TripEnd` (D-063), `TripCancel`, `DriverChange` (D-064); emergency requests: `RequestDone`, `RequestDismissed`, `RequestClosed` |
 | EntityType | varchar(40) | e.g. `Vehicle` |
 | EntityId | int | |
 | BeforeJson, AfterJson | nvarchar(max), null | Changed fields only. Passwords and security stamps are never written |
@@ -262,13 +306,13 @@ One row (`Id = 1`, check constraint).
 
 ### 3.14a UserAppVersions (D-058)
 
-The app version each person last used, so admins pick minimums from versions in use. Separate from `Users` so recording it never changes the account's `RowVersion`. Written when the version changes (sign-in and signed-in requests).
+The app version each person last used, so admins pick minimums from versions in use, and when they last used it ("last seen" on profiles, D-066). Separate from `Users` so recording it never changes the account's `RowVersion`. Written at sign-in and on signed-in requests when the version changes or the last write by that server process is 5 minutes old or more.
 
 | Column | Type | Notes |
 |---|---|---|
 | UserId | int PK, FK → Users (cascade) | One row per person |
 | Version | varchar(20) | `major.minor.patch` |
-| SeenAtUtc | datetime2(3) | When it was last recorded |
+| SeenAtUtc | datetime2(3) | When it was last recorded: last seen, at most 5 minutes old |
 
 ### 3.15 ErrorLogs (D-032, ARCHITECTURE §6)
 

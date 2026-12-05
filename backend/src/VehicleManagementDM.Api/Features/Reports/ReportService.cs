@@ -28,6 +28,21 @@ public sealed class ReportService(
 
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
+    /// <summary>A row for the lot when it is over its total, and one for each vehicle type over its own capacity.</summary>
+    private static IEnumerable<LotAttention> OverCapacity(LotResponse lot)
+    {
+        var lotRef = new LotRef(lot.Id, lot.Code, lot.Name);
+        if (lot.Total.IsOverCapacity)
+        {
+            yield return new LotAttention(lotRef, lot.Total.Capacity, lot.Total.Occupied, null, null);
+        }
+
+        foreach (var type in lot.ByType.Where(t => t.Available < 0))
+        {
+            yield return new LotAttention(lotRef, type.Capacity!.Value, type.Occupied, type.Category, type.Type);
+        }
+    }
+
     public async Task<DashboardResponse> DashboardAsync(CancellationToken cancellationToken)
     {
         var now = Now;
@@ -59,10 +74,7 @@ public sealed class ReportService(
 
         var activeLots = await lots.ListAsync(includeInactive: false, cancellationToken);
         var freeSpaces = activeLots.Sum(l => Math.Max(l.Total.Available, 0));
-        var overCapacity = activeLots
-            .Where(l => l.Total.IsOverCapacity || l.ByType.Any(t => t.Available < 0))
-            .Select(l => new LotAttention(new LotRef(l.Id, l.Code, l.Name), l.Total.Capacity, l.Total.Occupied))
-            .ToList();
+        var overCapacity = activeLots.SelectMany(OverCapacity).ToList();
 
         var live = await tripQueries.LiveAsync(new LiveTripsQuery(), cancellationToken);
         var overdue = live.Where(t => t.IsOverdue).ToList();
@@ -78,6 +90,7 @@ public sealed class ReportService(
             .ToListAsync(cancellationToken);
 
         var waiting = await transfers.ListAsync(new TransferQuery { Status = TransferStatus.PendingDeparture, PageSize = AttentionListSize }, cancellationToken);
+        var requests = await tripQueries.OpenRequestsAsync(AttentionListSize, cancellationToken);
 
         return new DashboardResponse(
             onTrip,
@@ -94,7 +107,88 @@ public sealed class ReportService(
                 notAtLotList,
                 overCapacity,
                 waiting.TotalCount,
-                waiting.Items));
+                waiting.Items,
+                requests.Count,
+                requests.Items));
+    }
+
+    /// <summary>
+    /// Live parking (D-065): lots with their occupancy and vehicles, plus vehicles on a trip and not at a lot, in one
+    /// call so the admin's 30-second refresh stays cheap. Vehicles are listed by registration.
+    /// </summary>
+    public async Task<ParkingResponse> ParkingAsync(CancellationToken cancellationToken)
+    {
+        var now = Now;
+        var allLots = await lots.ListAsync(includeInactive: true, cancellationToken);
+        var vehicles = await db.Vehicles.AsNoTracking()
+            .OrderBy(v => v.RegistrationKey)
+            .Select(v => new { v.Id, v.RegistrationNumber, Category = v.VehicleType.Category.Name, Type = v.VehicleType.Name, v.Status, v.CurrentLotId })
+            .ToListAsync(cancellationToken);
+
+        var activities = new Dictionary<int, ParkingActivity>();
+        var trips = await db.Trips.AsNoTracking()
+            .Where(t => t.Status == TripStatus.Active)
+            .Select(t => new
+            {
+                t.Id,
+                t.CurrentVehicleId,
+                Driver = t.CurrentStaff.FullName,
+                Area = t.DestinationLocation.Area.Name,
+                Location = t.DestinationLocation.Name,
+                t.StartedAtUtc,
+                t.ReminderCount,
+                t.NextReminderAtUtc,
+            })
+            .ToListAsync(cancellationToken);
+        foreach (var trip in trips)
+        {
+            activities[trip.CurrentVehicleId] = new ParkingActivity(
+                ParkingActivityKind.Trip,
+                trip.Id,
+                trip.Driver,
+                $"{trip.Area} · {trip.Location}",
+                trip.StartedAtUtc,
+                trip.ReminderCount > 0 || trip.NextReminderAtUtc <= now);
+        }
+
+        var openTransfers = await db.Transfers.AsNoTracking()
+            .Where(t => t.Status == TransferStatus.PendingDeparture || t.Status == TransferStatus.InTransit)
+            .Select(t => new
+            {
+                t.Id,
+                t.VehicleId,
+                t.Status,
+                Driver = t.Driver == null ? null : t.Driver.FullName,
+                ToLot = t.ToLot.Name,
+                t.CreatedAtUtc,
+                t.DepartedAtUtc,
+                t.ReminderCount,
+                t.NextReminderAtUtc,
+            })
+            .ToListAsync(cancellationToken);
+        foreach (var transfer in openTransfers)
+        {
+            var onTheWay = transfer.Status == TransferStatus.InTransit;
+            activities[transfer.VehicleId] = new ParkingActivity(
+                onTheWay ? ParkingActivityKind.TransferOnTheWay : ParkingActivityKind.TransferWaiting,
+                transfer.Id,
+                transfer.Driver,
+                transfer.ToLot,
+                onTheWay ? transfer.DepartedAtUtc ?? transfer.CreatedAtUtc : transfer.CreatedAtUtc,
+                onTheWay && (transfer.ReminderCount > 0 || transfer.NextReminderAtUtc <= now));
+        }
+
+        var views = vehicles
+            .Select(v => (v.CurrentLotId, v.Status, Vehicle: new ParkingVehicle(v.Id, v.RegistrationNumber, v.Category, v.Type, v.Status, activities.GetValueOrDefault(v.Id))))
+            .ToList();
+        var byLot = views.Where(v => v.CurrentLotId != null).ToLookup(v => v.CurrentLotId!.Value, v => v.Vehicle);
+        return new ParkingResponse(
+            allLots
+                .Where(l => l.IsActive || byLot[l.Id].Any())
+                .Select(l => new ParkingLotView(new LotRef(l.Id, l.Code, l.Name), l.IsActive, l.Total, l.ByType, byLot[l.Id].ToList()))
+                .ToList(),
+            views.Where(v => v.CurrentLotId == null && v.Status == VehicleStatus.Active).Select(v => v.Vehicle).ToList(),
+            views.Where(v => v.CurrentLotId == null && v.Status != VehicleStatus.Active).Select(v => v.Vehicle).ToList());
     }
 
     /// <summary>R-1: running hours per vehicle (trip segments plus transfers), split by GST day.</summary>

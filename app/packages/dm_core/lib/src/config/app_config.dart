@@ -6,6 +6,12 @@ abstract final class AppConfig {
   /// Server origin, e.g. `https://<server>:8445` (no `/api/v1`).
   static const String apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
+  /// Sentry project key for crash reports (D-060); empty = reporting off.
+  static const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
+
+  /// Sentry environment name, so test builds can be told apart from the phones in use.
+  static const String sentryEnvironment = String.fromEnvironment('SENTRY_ENVIRONMENT', defaultValue: 'production');
+
   static String _appVersion = '0.0.0';
 
   /// The installed version ("1.0.3", the `version:` in the app's pubspec), sent as `X-App-Version`. The server

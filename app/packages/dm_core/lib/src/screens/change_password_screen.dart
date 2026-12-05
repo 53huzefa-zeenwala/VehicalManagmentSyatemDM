@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../net/api_exception.dart';
+import '../push/push.dart';
 import '../repos/repos.dart';
 import '../widgets/flow.dart';
 import '../widgets/widgets.dart';
@@ -36,6 +39,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     }
     try {
       await ref.read(reposProvider).changePassword(_current.text, _new.text);
+      // The server unlinked every phone from push along with the other sessions; link this one again (D-061).
+      unawaited(ref.read(pushRegistrationProvider).register());
       if (mounted) {
         showMessage(context, 'Password changed. Other devices are signed out.');
         Navigator.of(context).pop();
@@ -62,7 +67,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             TextFormField(
               controller: _current,
               obscureText: true,
-              decoration: InputDecoration(labelText: 'Current password', errorText: _error?.fieldError('currentPassword')),
+              decoration: InputDecoration(
+                labelText: 'Current password',
+                errorText: _error?.fieldError('currentPassword'),
+              ),
               validator: (value) => (value ?? '').isEmpty ? 'Enter your current password.' : null,
             ),
             const SizedBox(height: 14),

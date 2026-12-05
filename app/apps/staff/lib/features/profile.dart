@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-
-/// S-24: details, driving licence, this month's totals, theme, change password, log out.
-/// No assigned lots: staff aren't tied to lots (D-047).
+/// S-24: details, driving licence, status, app version, activity this month and all time, latest trips and
+/// transfers (roadmap part 6), theme, change password, log out. No assigned lots: staff aren't tied to lots (D-047).
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -13,10 +12,13 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final profile = ref.watch(myProfileProvider);
     final c = context.dm;
-    final month = me.thisMonth;
     return RefreshIndicator(
-      onRefresh: () => ref.read(sessionProvider.notifier).refreshMe(),
+      onRefresh: () async {
+        ref.invalidate(myProfileProvider);
+        await Future.wait([ref.read(sessionProvider.notifier).refreshMe(), ref.read(myProfileProvider.future).then((_) {}, onError: (_) {})]);
+      },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(DmSize.gutter, 12, DmSize.gutter, 24),
         children: [
@@ -49,17 +51,16 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
-          if (month != null) ...[
-            const SectionLabel('This month'),
-            AppCard(
-              child: Column(
-                children: [
-                  KeyValueRow('Trips', '${month.trips}'),
-                  KeyValueRow('Time out', formatDuration(Duration(seconds: month.totalSeconds))),
-                ],
-              ),
+          switch (profile) {
+            AsyncValue(:final value?) => ProfileSections(
+              profile: value,
+              own: true,
+              onOpenTrip: (id) => context.push('/trips/$id'),
+              onOpenTransfer: (id) => context.push('/transfers/$id'),
             ),
-          ],
+            AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(myProfileProvider)),
+            _ => const SkeletonList(count: 3, height: 70),
+          },
           const SectionLabel('Theme'),
           SegmentedButton<ThemeMode>(
             showSelectedIcon: false,

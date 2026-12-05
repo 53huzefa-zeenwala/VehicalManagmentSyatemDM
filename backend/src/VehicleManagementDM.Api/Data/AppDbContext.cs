@@ -37,11 +37,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<TripSegment> TripSegments => Set<TripSegment>();
 
+    public DbSet<TripRequest> TripRequests => Set<TripRequest>();
+
     public DbSet<Transfer> Transfers => Set<Transfer>();
 
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
 
     public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

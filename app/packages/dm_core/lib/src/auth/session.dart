@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/error_reporting.dart';
 import '../models/models.dart';
 import '../net/api_exception.dart';
+import '../push/push.dart';
 import '../repos/repos.dart';
 
 /// Where the user is: still checking the stored session, signed out (optionally with why), or signed in.
@@ -49,6 +53,13 @@ class SessionController extends Notifier<SessionState> {
         ..onSessionEnded = null
         ..onUpdateRequired = null;
     });
+    listenSelf((previous, next) {
+      ErrorReporting.setUser(next is SignedIn ? next.me : null);
+      if (next is SignedIn && previous is! SignedIn) {
+        // Push to this phone from now on (D-061); never holds up sign-in.
+        unawaited(ref.read(pushRegistrationProvider).register());
+      }
+    });
     Future.microtask(restore);
     return const SessionChecking();
   }
@@ -81,12 +92,7 @@ class SessionController extends Notifier<SessionState> {
     final me = await _repos.login(loginId, password);
     state = await _accept(me);
     if (state is SignedOut) {
-      throw ApiException(
-        status: 403,
-        code: 'WRONG_APP',
-        title: 'Wrong app',
-        detail: (state as SignedOut).message!,
-      );
+      throw ApiException(status: 403, code: 'WRONG_APP', title: 'Wrong app', detail: (state as SignedOut).message!);
     }
   }
 
@@ -99,6 +105,8 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> logout() async {
+    // Stop pushes to this phone first, while the session can still tell the server (D-061).
+    await ref.read(pushRegistrationProvider).unregister();
     try {
       await _repos.logout();
     } on ApiException {
@@ -128,6 +136,7 @@ class SessionController extends Notifier<SessionState> {
     if (state is! SignedIn) {
       return;
     }
+    unawaited(ref.read(pushRegistrationProvider).unregister(server: false));
     await ref.read(apiClientProvider).clearSession();
     state = SignedOut(message: message);
   }

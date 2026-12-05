@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
+import '../config/error_reporting.dart';
 import 'api_exception.dart';
 
 /// Accepts the server's self-signed certificate (D-036) for the configured API host only. Applied to the
@@ -20,7 +21,8 @@ class ApiHostCertificateOverrides extends HttpOverrides {
 }
 
 /// The one HTTP client for the API: `/api/v1` base path, the session cookie kept across app restarts,
-/// `X-App-Version` on every call, and every failure turned into an [ApiException].
+/// `X-App-Version` on every call, and every failure turned into an [ApiException]. Calls and failures are
+/// recorded for crash reports (D-060).
 class ApiClient {
   ApiClient._(this._dio, this._cookies, this.origin);
 
@@ -44,6 +46,7 @@ class ApiClient {
     );
     dio.interceptors.add(CookieManager(cookies));
     final client = ApiClient._(dio, cookies, origin);
+    dio.interceptors.add(ErrorReporting.apiInterceptor());
     dio.interceptors.add(
       InterceptorsWrapper(
         onError: (error, handler) {
@@ -81,11 +84,17 @@ class ApiClient {
       _send(() => _dio.post<Object?>(path, data: body), parse);
 
   /// For calls that answer 204 No Content.
-  Future<void> postNoContent(String path, {Object? body}) =>
-      _send(() => _dio.post<Object?>(path, data: body), (_) {});
+  Future<void> postNoContent(String path, {Object? body}) => _send(() => _dio.post<Object?>(path, data: body), (_) {});
 
   Future<T> put<T>(String path, {Object? body, required T Function(Object? json) parse}) =>
       _send(() => _dio.put<Object?>(path, data: body), parse);
+
+  /// For PUT calls that answer 204 No Content.
+  Future<void> putNoContent(String path, {Object? body}) => _send(() => _dio.put<Object?>(path, data: body), (_) {});
+
+  /// For DELETE calls (with an optional JSON body) that answer 204 No Content.
+  Future<void> deleteNoContent(String path, {Object? body}) =>
+      _send(() => _dio.delete<Object?>(path, data: body), (_) {});
 
   /// Multipart upload of one file (field `file`), e.g. a vehicle or staff photo.
   Future<T> upload<T>(
@@ -100,7 +109,11 @@ class ApiClient {
       'file': MultipartFile.fromBytes(bytes, filename: fileName, contentType: DioMediaType(type, subtype)),
     });
     return _send(
-      () => _dio.put<Object?>(path, data: form, options: Options(contentType: Headers.multipartFormDataContentType)),
+      () => _dio.put<Object?>(
+        path,
+        data: form,
+        options: Options(contentType: Headers.multipartFormDataContentType),
+      ),
       parse,
     );
   }
@@ -118,11 +131,24 @@ class ApiClient {
   }
 
   Future<T> _send<T>(Future<Response<Object?>> Function() request, T Function(Object? json) parse) async {
+    final Response<Object?> response;
     try {
-      final response = await request();
-      return parse(response.statusCode == 204 ? null : response.data);
+      response = await request();
     } on DioException catch (error) {
       throw ApiException.fromDio(error);
+    }
+    try {
+      return parse(response.statusCode == 204 ? null : response.data);
+    } on Object catch (error, stackTrace) {
+      // The answer doesn't have the shape the app expects (app and API out of step): report it and show the
+      // normal error message instead of a broken screen.
+      ErrorReporting.reportUnreadableResponse(error, stackTrace, response);
+      throw ApiException(
+        status: response.statusCode,
+        code: 'UNEXPECTED_RESPONSE',
+        title: 'Unexpected response',
+        detail: "The app couldn't read the server's answer. Try again, or update the app.",
+      );
     }
   }
 

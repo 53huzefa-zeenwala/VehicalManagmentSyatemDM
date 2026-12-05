@@ -72,7 +72,8 @@ class PagedListViewState<T> extends State<PagedListView<T>> {
         _hasMore = result.hasMore;
         _error = null;
       });
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      ErrorReporting.reportCaught(error, stackTrace, action: 'load next page');
       if (mounted) {
         setState(() => _error = error);
       }
@@ -296,6 +297,38 @@ class BarChart extends StatelessWidget {
 }
 
 /// GST date range (both days inclusive), picked with the platform date range picker.
+/// Occupancy of every vehicle type at a lot: "Type 3/4" where the lot sets a capacity for it, "Type 3" where it
+/// doesn't ("Category · Type" when two categories share a type name). Full types are amber, types over capacity red.
+class TypeOccupancyBadges extends StatelessWidget {
+  const TypeOccupancyBadges(this.byType, {super.key});
+
+  final List<LotTypeOccupancy> byType;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = <String, int>{};
+    for (final t in byType) {
+      names[t.type] = (names[t.type] ?? 0) + 1;
+    }
+    String label(LotTypeOccupancy t) => names[t.type]! > 1 ? '${t.category} · ${t.type}' : t.type;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final t in byType)
+          StatusBadge(
+            t.capacity == null ? '${label(t)} ${t.occupied}' : '${label(t)} ${t.occupied}/${t.capacity}',
+            tone: switch (t.available) {
+              final a? when a < 0 => Tone.bad,
+              0 => Tone.warn,
+              _ => Tone.neutral,
+            },
+          ),
+      ],
+    );
+  }
+}
+
 class DateRange {
   const DateRange(this.from, this.to);
 
@@ -596,7 +629,18 @@ Widget activeBadge(bool isActive) => isActive
     : const StatusBadge('Inactive', tone: Tone.neutral, icon: Icons.block_rounded);
 
 /// Asks for one line of text (names of categories, types, areas, locations). Returns null when cancelled.
-Future<String?> askText(BuildContext context, {required String title, required String label, String initial = '', String action = 'Save'}) {
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  String initial = '',
+  String action = 'Save',
+  String? message,
+  String emptyMessage = 'Enter a name.',
+  int minLength = 1,
+  int? maxLength,
+  bool multiline = false,
+}) {
   final controller = TextEditingController(text: initial);
   final form = GlobalKey<FormState>();
   return showDialog<String>(
@@ -605,12 +649,22 @@ Future<String?> askText(BuildContext context, {required String title, required S
       title: Text(title),
       content: Form(
         key: form,
-        child: TextFormField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(labelText: label),
-          validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (message != null) ...[Text(message), const SizedBox(height: 12)],
+            TextFormField(
+              controller: controller,
+              autofocus: true,
+              maxLength: maxLength,
+              minLines: multiline ? 2 : 1,
+              maxLines: multiline ? 4 : 1,
+              textCapitalization: multiline ? TextCapitalization.sentences : TextCapitalization.words,
+              decoration: InputDecoration(labelText: label),
+              validator: (value) => (value ?? '').trim().length < minLength ? emptyMessage : null,
+            ),
+          ],
         ),
       ),
       actions: [

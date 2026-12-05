@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Database;
 using VehicleManagementDM.Api.Common.Errors;
@@ -17,8 +18,9 @@ using VehicleManagementDM.Api.Features.Trips.Dtos;
 namespace VehicleManagementDM.Api.Features.Transfers;
 
 /// <summary>
-/// Transfers between lots (TRF-01..07). Admins create and cancel; any staff member confirms departure
-/// (and drives) or arrival (D-020, D-047). The vehicle counts at the origin lot until it arrives (TRF-03).
+/// Transfers between lots (TRF-01..07). Admins create them for a driver they choose, can change the driver until
+/// departure, and cancel; only that driver sees the transfer and confirms departure and arrival (D-062).
+/// The vehicle counts at the origin lot until it arrives (TRF-03).
 /// </summary>
 public sealed class TransferService(
     AppDbContext db,
@@ -36,6 +38,8 @@ public sealed class TransferService(
         {
             throw new ConflictException(ErrorCodes.LotInactive, "Lot inactive", $"{toLot.Name} is inactive and can't receive transfers (LOT-07).");
         }
+
+        var driver = await FindDriverAsync(request.DriverId, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(cancellationToken, AppLocks.Vehicle(request.VehicleId));
@@ -70,6 +74,7 @@ public sealed class TransferService(
             VehicleId = vehicle.Id,
             FromLotId = fromLotId,
             ToLotId = toLot.Id,
+            DriverId = driver.Id,
             Note = Text.CleanOptional(request.Note),
             CreatedByUserId = adminId,
             CreatedAtUtc = Now,
@@ -77,17 +82,49 @@ public sealed class TransferService(
         db.Transfers.Add(transfer);
         await db.SaveChangesAsync(cancellationToken);
 
-        var notices = notifications.Add(
-            await notifications.ActiveStaffIdsAsync(cancellationToken),
-            NotificationType.TransferAwaitingDeparture,
-            $"Transfer waiting: {vehicle.RegistrationNumber}",
-            $"Move {vehicle.RegistrationNumber} from {vehicle.CurrentLot!.Name} to {toLot.Name}. Whoever confirms departure drives it.",
-            "Transfer",
-            transfer.Id);
+        var notices = AssignedNotice(driver.Id, vehicle.RegistrationNumber, vehicle.CurrentLot!.Name, toLot.Name, transfer.Id);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         await notifications.PushAsync(notices, cancellationToken);
-        return await GetAsync(transfer.Id, null, cancellationToken);
+        return await GetAsync(transfer.Id, await DriverWarningsAsync(driver, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// Gives a transfer that hasn't departed to another driver (D-062). Both are told: the new driver gets the task,
+    /// the previous one learns they no longer need to drive it.
+    /// </summary>
+    public async Task<TransferResponse> ChangeDriverAsync(int id, ChangeTransferDriverRequest request, CancellationToken cancellationToken)
+    {
+        var driver = await FindDriverAsync(request.DriverId, cancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockAsync(cancellationToken, AppLocks.Transfer(id));
+        var transfer = await FindAsync(id, cancellationToken);
+        RequireStatus(transfer, TransferStatus.PendingDeparture, "The driver can only be changed before departure.");
+        if (transfer.DriverId == driver.Id)
+        {
+            throw BadRequestException.ForField("driverId", $"{driver.FullName} is already the driver.");
+        }
+
+        var previousDriverId = transfer.DriverId;
+        transfer.DriverId = driver.Id;
+        var registration = transfer.Vehicle.RegistrationNumber;
+        var notices = AssignedNotice(driver.Id, registration, transfer.FromLot.Name, transfer.ToLot.Name, transfer.Id);
+        if (previousDriverId is { } previous)
+        {
+            notices.AddRange(notifications.Add(
+                [previous],
+                NotificationType.TransferReassigned,
+                $"Transfer reassigned: {registration}",
+                $"An admin gave the move of {registration} from {transfer.FromLot.Name} to {transfer.ToLot.Name} to another driver. You don't need to drive it.",
+                null,
+                null));
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await notifications.PushAsync(notices, cancellationToken);
+        return await GetAsync(id, await DriverWarningsAsync(driver, cancellationToken), cancellationToken);
     }
 
     /// <summary>Admins can cancel only before departure (TRF-06).</summary>
@@ -101,14 +138,24 @@ public sealed class TransferService(
         transfer.Status = TransferStatus.Cancelled;
         transfer.CancelledByUserId = adminId;
         transfer.CancelledAtUtc = Now;
+        var notices = transfer.DriverId is { } driverId
+            ? notifications.Add(
+                [driverId],
+                NotificationType.TransferCancelled,
+                $"Transfer cancelled: {transfer.Vehicle.RegistrationNumber}",
+                $"An admin cancelled the move of {transfer.Vehicle.RegistrationNumber} from {transfer.FromLot.Name} to {transfer.ToLot.Name}. Leave it where it is.",
+                "Transfer",
+                transfer.Id)
+            : [];
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await notifications.PushAsync(notices, cancellationToken);
         return await GetAsync(id, null, cancellationToken);
     }
 
     /// <summary>
-    /// A staff member confirms departure and becomes the driver (TRF-02, D-020). They must not be on a trip
-    /// or driving another transfer (D-026). The vehicle becomes Active but still counts at the origin (TRF-03).
+    /// The chosen driver confirms departure (TRF-02, D-062). They must not be on a trip or driving another transfer
+    /// (D-026). The vehicle becomes Active but still counts at the origin (TRF-03).
     /// </summary>
     public async Task<TransferResponse> DepartAsync(int id, int staffId, CancellationToken cancellationToken)
     {
@@ -119,6 +166,7 @@ public sealed class TransferService(
         await db.LockAsync(cancellationToken, AppLocks.Transfer(id), AppLocks.Staff(staffId), AppLocks.Vehicle(vehicleId));
 
         var transfer = await FindAsync(id, cancellationToken);
+        RequireDriver(transfer, staffId);
         RequireStatus(transfer, TransferStatus.PendingDeparture, "This transfer has already departed, arrived or been cancelled.");
         if (await db.IsStaffBusyAsync(staffId, cancellationToken))
         {
@@ -143,21 +191,12 @@ public sealed class TransferService(
         transfer.DepartedAtUtc = now;
         transfer.NextReminderAtUtc = now.AddMinutes(delay);
         vehicle.Status = VehicleStatus.Active; // CurrentLotId stays the origin until arrival (TRF-03)
-
-        var notices = notifications.Add(
-            (await notifications.ActiveStaffIdsAsync(cancellationToken)).Where(userId => userId != staffId),
-            NotificationType.TransferAwaitingArrival,
-            $"Transfer on the way: {vehicle.RegistrationNumber}",
-            $"{vehicle.RegistrationNumber} left {transfer.FromLot.Name} for {transfer.ToLot.Name}. Confirm arrival when it gets there.",
-            "Transfer",
-            transfer.Id);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        await notifications.PushAsync(notices, cancellationToken);
         return await GetAsync(id, null, cancellationToken);
     }
 
-    /// <summary>Any staff member confirms arrival (TRF-04). A full lot gives a warning, never a block (BR-09).</summary>
+    /// <summary>The driver confirms arrival (TRF-04, D-062). A full lot gives a warning, never a block (BR-09).</summary>
     public async Task<TransferResponse> ArriveAsync(int id, int staffId, CancellationToken cancellationToken)
     {
         var vehicleId = await db.Transfers.Where(t => t.Id == id).Select(t => (int?)t.VehicleId).SingleOrDefaultAsync(cancellationToken)
@@ -167,6 +206,7 @@ public sealed class TransferService(
         await db.LockAsync(cancellationToken, AppLocks.Transfer(id), AppLocks.Vehicle(vehicleId));
 
         var transfer = await FindAsync(id, cancellationToken);
+        RequireDriver(transfer, staffId);
         RequireStatus(transfer, TransferStatus.InTransit, "Only a transfer on the road can be confirmed as arrived.");
 
         transfer.Status = TransferStatus.Completed;
@@ -182,9 +222,15 @@ public sealed class TransferService(
         return await GetAsync(id, warnings, cancellationToken);
     }
 
-    public async Task<TransferResponse> GetAsync(int id, IReadOnlyList<Notice>? warnings, CancellationToken cancellationToken)
+    public async Task<TransferResponse> GetAsync(int id, IReadOnlyList<Notice>? warnings, CancellationToken cancellationToken) =>
+        await GetAsync(id, warnings, driverId: null, cancellationToken);
+
+    /// <summary>With <paramref name="driverId"/> (staff), only a transfer of theirs is found (D-062).</summary>
+    public async Task<TransferResponse> GetAsync(int id, IReadOnlyList<Notice>? warnings, int? driverId, CancellationToken cancellationToken)
     {
-        var transfer = await WithDetails(db.Transfers.AsNoTracking()).SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
+        var transfer = await WithDetails(db.Transfers.AsNoTracking())
+            .Where(t => driverId == null || t.DriverId == driverId)
+            .SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
             ?? throw new NotFoundException("Transfer not found.");
         return ToResponse(transfer, Now, warnings);
     }
@@ -207,6 +253,11 @@ public sealed class TransferService(
             transfers = transfers.Where(t => t.VehicleId == vehicleId);
         }
 
+        if (query.DriverId is { } driverId)
+        {
+            transfers = transfers.Where(t => t.DriverId == driverId);
+        }
+
         if (query.From is { } from)
         {
             var fromUtc = Hours.GstDayStartUtc(from);
@@ -226,11 +277,22 @@ public sealed class TransferService(
         return new PagedResult<TransferResponse>(page.Select(t => ToResponse(t, now, null)).ToList(), query.Page, query.PageSize, total);
     }
 
-    /// <summary>Open transfers any staff member can act on (S-22, D-047).</summary>
-    public async Task<TransferTasksResponse> TasksAsync(CancellationToken cancellationToken)
+    /// <summary>The latest <paramref name="count"/> transfers matching <paramref name="filter"/>, newest first (profiles).</summary>
+    public async Task<IReadOnlyList<TransferResponse>> LatestAsync(Expression<Func<Transfer, bool>> filter, int count, CancellationToken cancellationToken)
+    {
+        var latest = await WithDetails(db.Transfers.AsNoTracking().Where(filter))
+            .OrderByDescending(t => t.CreatedAtUtc).ThenByDescending(t => t.Id)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+        var now = Now;
+        return latest.Select(t => ToResponse(t, now, null)).ToList();
+    }
+
+    /// <summary>The driver's open transfers (S-22, D-062).</summary>
+    public async Task<TransferTasksResponse> TasksAsync(int driverId, CancellationToken cancellationToken)
     {
         var open = await WithDetails(db.Transfers.AsNoTracking())
-            .Where(t => t.Status == TransferStatus.PendingDeparture || t.Status == TransferStatus.InTransit)
+            .Where(t => t.DriverId == driverId && (t.Status == TransferStatus.PendingDeparture || t.Status == TransferStatus.InTransit))
             .OrderBy(t => t.CreatedAtUtc)
             .ToListAsync(cancellationToken);
         var now = Now;
@@ -239,18 +301,27 @@ public sealed class TransferService(
             open.Where(t => t.Status == TransferStatus.InTransit).Select(t => ToResponse(t, now, null)).ToList());
     }
 
-    /// <summary>The open transfer of a scanned vehicle, e.g. to confirm arrival at the destination.</summary>
-    public async Task<TransferResponse> ByVehicleQrAsync(string qrToken, CancellationToken cancellationToken)
+    /// <summary>The driver's open transfer of a scanned vehicle, e.g. to confirm arrival at the destination.</summary>
+    public async Task<TransferResponse> ByVehicleQrAsync(string qrToken, int driverId, CancellationToken cancellationToken)
     {
         var token = qrToken.Trim();
         var vehicleId = await db.Vehicles.Where(v => v.QrToken == token).Select(v => (int?)v.Id).SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("This QR code doesn't belong to any vehicle.", ErrorCodes.VehicleNotFound);
-        var transferId = await db.Transfers
+        var open = await db.Transfers
             .Where(t => t.VehicleId == vehicleId && (t.Status == TransferStatus.PendingDeparture || t.Status == TransferStatus.InTransit))
-            .Select(t => (int?)t.Id)
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("This vehicle has no open transfer.");
-        return await GetAsync(transferId, null, cancellationToken);
+            .Select(t => new { t.Id, t.DriverId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (open is null)
+        {
+            throw new NotFoundException("This vehicle has no open transfer.");
+        }
+
+        if (open.DriverId != driverId)
+        {
+            throw new NotFoundException("This vehicle's transfer is assigned to another driver.");
+        }
+
+        return await GetAsync(open.Id, null, cancellationToken);
     }
 
     private async Task<Transfer> FindAsync(int id, CancellationToken cancellationToken) =>
@@ -260,6 +331,40 @@ public sealed class TransferService(
             .Include(t => t.ToLot)
             .SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
         ?? throw new NotFoundException("Transfer not found.");
+
+    /// <summary>An active staff member, or a validation error on <c>driverId</c>.</summary>
+    private async Task<User> FindDriverAsync(int driverId, CancellationToken cancellationToken)
+    {
+        var driver = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == driverId && u.Role == UserRole.Staff, cancellationToken)
+            ?? throw BadRequestException.ForField("driverId", "This staff member doesn't exist.");
+        return driver.IsActive
+            ? driver
+            : throw BadRequestException.ForField("driverId", $"{driver.FullName} is deactivated and can't drive transfers.");
+    }
+
+    /// <summary>The driver may be on a trip now: allowed, they depart once it's over (D-026 is checked at departure).</summary>
+    private async Task<IReadOnlyList<Notice>> DriverWarningsAsync(User driver, CancellationToken cancellationToken) =>
+        await db.IsStaffBusyAsync(driver.Id, cancellationToken)
+            ? [new Notice(ErrorCodes.DriverBusy, $"{driver.FullName} is on a trip or driving another transfer right now. They can depart once it's finished.")]
+            : [];
+
+    private List<Notification> AssignedNotice(int driverId, string registration, string fromLot, string toLot, int transferId) =>
+        notifications.Add(
+            [driverId],
+            NotificationType.TransferAwaitingDeparture,
+            $"Transfer for you: {registration}",
+            $"Move {registration} from {fromLot} to {toLot}. Confirm departure when you take it, and arrival when it's parked.",
+            "Transfer",
+            transferId);
+
+    /// <summary>Other staff don't see someone else's transfer (D-062).</summary>
+    private static void RequireDriver(Transfer transfer, int staffId)
+    {
+        if (transfer.DriverId != staffId)
+        {
+            throw new NotFoundException("Transfer not found.");
+        }
+    }
 
     private static void RequireStatus(Transfer transfer, TransferStatus expected, string message)
     {
@@ -289,6 +394,7 @@ public sealed class TransferService(
             .Include(t => t.FromLot)
             .Include(t => t.ToLot)
             .Include(t => t.CreatedBy)
+            .Include(t => t.Driver)
             .Include(t => t.DepartedBy)
             .Include(t => t.ArrivedBy)
             .Include(t => t.CancelledBy);
@@ -302,7 +408,7 @@ public sealed class TransferService(
         t.Note,
         Person(t.CreatedBy),
         t.CreatedAtUtc,
-        t.DepartedBy is null ? null : Person(t.DepartedBy),
+        t.Driver is null ? null : Person(t.Driver),
         t.DepartedAtUtc,
         t.ArrivedBy is null ? null : Person(t.ArrivedBy),
         t.ArrivedAtUtc,

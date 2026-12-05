@@ -1,3 +1,4 @@
 {
-  "API_BASE_URL": "https://<server>:8445"
+  "API_BASE_URL": "https://<server>:8445",
+  "SENTRY_DSN": ""
 }

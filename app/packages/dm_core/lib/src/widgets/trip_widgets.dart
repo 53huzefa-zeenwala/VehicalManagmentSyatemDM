@@ -32,7 +32,10 @@ class TripFactsCard extends StatelessWidget {
           KeyValueRow('Brand · model', '${vehicle.brand} ${vehicle.model}'),
           KeyValueRow('From', trip.originLot.name),
           KeyValueRow('Destination', trip.destination.label),
-          if (trip.returnLot != null) KeyValueRow('Returned to', trip.returnLot!.name),
+          if (trip.returnLot != null)
+            KeyValueRow(trip.status == TripStatus.ended ? 'Returned to' : 'Vehicle left at', trip.returnLot!.name)
+          else if (!trip.isActive)
+            const KeyValueRow('Vehicle left', 'Not at a lot'),
           KeyValueRow('Start', Gst.dateTime(trip.startedAtUtc)),
           if (trip.endedAtUtc != null) KeyValueRow('End', Gst.dateTime(trip.endedAtUtc!)),
           if (trip.totalSeconds != null) KeyValueRow('Total', formatDuration(Duration(seconds: trip.totalSeconds!))),
@@ -40,8 +43,12 @@ class TripFactsCard extends StatelessWidget {
             Ticker(builder: (_, now) => KeyValueRow('Running for', formatClock(now.difference(trip.startedAtUtc)))),
           KeyValueRow('Driver (staff)', trip.currentStaff.fullName),
           if (trip.cancel != null) ...[
+            if (trip.endedBy != null) KeyValueRow('Cancelled by', '${trip.endedBy!.fullName} (admin)'),
             KeyValueRow('Cancel reason', apiName(trip.cancel!.category)),
             KeyValueRow('Note', trip.cancel!.note),
+          ] else if (trip.endedBy != null) ...[
+            KeyValueRow('Ended by', '${trip.endedBy!.fullName} (admin)'),
+            if (trip.endNote != null) KeyValueRow('Reason', trip.endNote!),
           ],
           if (trip.signatureUrl != null) ...[
             const SizedBox(height: 8),
@@ -58,6 +65,53 @@ class TripFactsCard extends StatelessWidget {
               child: AuthImage(trip.signatureUrl!, fit: BoxFit.contain),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One emergency request (D-064): what was asked and why, by whom, and the admin's answer once there is one.
+class TripRequestCard extends StatelessWidget {
+  const TripRequestCard({super.key, required this.request, this.actions});
+
+  final TripRequestInfo request;
+
+  /// The admin's buttons on an open request.
+  final Widget? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, tone) = switch (request.status) {
+      TripRequestStatus.open => ('Waiting for an admin', Tone.warn),
+      TripRequestStatus.done => ('Done', Tone.ok),
+      TripRequestStatus.dismissed => ('Declined', Tone.bad),
+      TripRequestStatus.closed => ('Closed: trip ended', Tone.neutral),
+    };
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconTile(
+                request.kind == TripRequestKind.cancelRide ? Icons.cancel_rounded : Icons.swap_horiz_rounded,
+                tone: request.isOpen ? Tone.bad : Tone.neutral,
+                size: 38,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(request.kindLabel, style: context.text.titleSmall)),
+              StatusBadge(label, tone: tone),
+            ],
+          ),
+          const SizedBox(height: 10),
+          KeyValueRow('Asked by', request.requestedBy.fullName),
+          KeyValueRow('Sent', Gst.dateTime(request.createdAtUtc)),
+          KeyValueRow('Reason', request.reason),
+          if (request.handledBy != null) KeyValueRow('Answered by', '${request.handledBy!.fullName} (admin)'),
+          if (request.handledAtUtc != null && !request.isOpen) KeyValueRow('At', Gst.dateTime(request.handledAtUtc!)),
+          if (request.outcomeNote != null) KeyValueRow('Admin note', request.outcomeNote!),
+          if (actions != null) ...[const SizedBox(height: 12), actions!],
         ],
       ),
     );
@@ -154,7 +208,7 @@ class TimelineList extends StatelessWidget {
   }
 }
 
-/// Transfer facts and timeline (S-22, A-07): created → departed (driver) → arrived.
+/// Transfer facts and timeline (S-22, A-07): the chosen driver (D-062), created → departed → arrived.
 class TransferFactsCard extends StatelessWidget {
   const TransferFactsCard({super.key, required this.transfer});
 
@@ -178,6 +232,7 @@ class TransferFactsCard extends StatelessWidget {
           Text('${t.fromLot.name}  →  ${t.toLot.name}', style: context.text.titleMedium),
           const SizedBox(height: 8),
           KeyValueRow('Type', '${t.vehicle.category} · ${t.vehicle.type}'),
+          if (t.driver != null) KeyValueRow('Driver', '${t.driver!.fullName} · ${t.driver!.loginId}'),
           if (t.note != null && t.note!.isNotEmpty) KeyValueRow('Note', t.note!),
           if (t.status == TransferStatus.inTransit && t.departedAtUtc != null)
             Ticker(builder: (_, now) => KeyValueRow('Driving', formatClock(now.difference(t.departedAtUtc!)))),
@@ -190,13 +245,13 @@ class TransferFactsCard extends StatelessWidget {
               if (t.departedAtUtc != null)
                 TimelineItem(
                   title: 'Departed',
-                  lines: ['${Gst.dateTime(t.departedAtUtc!)} · driver ${t.driver?.fullName ?? '—'}'],
+                  lines: ['${Gst.dateTime(t.departedAtUtc!)} · ${t.driver?.fullName ?? '—'}'],
                   live: t.status == TransferStatus.inTransit,
                 ),
               if (t.arrivedAtUtc != null)
                 TimelineItem(
                   title: 'Arrived',
-                  lines: ['${Gst.dateTime(t.arrivedAtUtc!)} · confirmed by ${t.arrivedBy?.fullName ?? '—'}'],
+                  lines: ['${Gst.dateTime(t.arrivedAtUtc!)} · ${t.arrivedBy?.fullName ?? '—'}'],
                 ),
               if (t.status == TransferStatus.cancelled) const TimelineItem(title: 'Cancelled'),
             ],

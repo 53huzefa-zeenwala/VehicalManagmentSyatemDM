@@ -123,6 +123,8 @@ public sealed class AuthService(
 
         user.Password = request.NewPassword;
         user.SecurityStamp = User.NewSecurityStamp();
+        // Other phones are signed out, so they stop getting push too (D-061); this phone registers again.
+        db.DeviceTokens.RemoveRange(await db.DeviceTokens.Where(t => t.UserId == user.Id).ToListAsync(cancellationToken));
         await db.SaveChangesAsync(cancellationToken);
 
         var current = await HttpContext.AuthenticateAsync(AuthConstants.Scheme);

@@ -7,7 +7,8 @@ import '../state.dart';
 import '../widgets/admin_widgets.dart';
 import 'staff.dart';
 
-/// A-17: admin accounts. Add, edit, reset password, activate or deactivate (never yourself, AUTH-06).
+/// A-17: admin accounts. Tap one for its detail; add, edit, reset password, activate or deactivate (never yourself,
+/// AUTH-06).
 class AdminsScreen extends ConsumerWidget {
   const AdminsScreen({super.key});
 
@@ -62,10 +63,14 @@ class AdminsScreen extends ConsumerWidget {
               final a = items[i];
               final isMe = a.id == me.id;
               return AppCard(
+                onTap: () async {
+                  await context.push('/admins/${a.id}');
+                  ref.invalidate(adminsProvider);
+                },
                 padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
                 child: Row(
                   children: [
-                    Avatar(name: a.fullName, size: 42),
+                    Avatar(name: a.fullName, photoUrl: a.photoUrl, size: 42),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -106,6 +111,186 @@ class AdminsScreen extends ConsumerWidget {
                 ),
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A-17 detail (roadmap part 6): photo, details, status, last seen, app version, sign-in state, activity this month
+/// and all time, the trips they closed and transfers they created; edit, reset password, (de)activate (not yourself).
+class AdminDetailScreen extends ConsumerStatefulWidget {
+  const AdminDetailScreen({super.key, required this.id});
+
+  final int id;
+
+  @override
+  ConsumerState<AdminDetailScreen> createState() => _AdminDetailScreenState();
+}
+
+class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
+  int get id => widget.id;
+
+  /// Safe after an await: does nothing once the screen is gone.
+  void _reload() {
+    if (!mounted) {
+      return;
+    }
+    ref.invalidate(adminAccountProvider(id));
+    ref.invalidate(adminProfileProvider(id));
+    ref.invalidate(adminsProvider);
+  }
+
+  Future<void> _toggleActive(AdminAccount a) async {
+    final sure = await confirmAction(
+      context,
+      title: a.isActive ? 'Deactivate ${a.fullName}?' : 'Activate ${a.fullName}?',
+      message: a.isActive ? 'They are signed out at once and can’t sign in.' : 'They can sign in to DM Admin again.',
+      confirmLabel: a.isActive ? 'Deactivate' : 'Activate',
+      danger: a.isActive,
+    );
+    if (!sure) {
+      return;
+    }
+    try {
+      await ref.read(adminReposProvider).setAdminActive(id, isActive: !a.isActive, rowVersion: a.rowVersion);
+      if (!mounted) {
+        return;
+      }
+      _reload();
+      showMessage(context, a.isActive ? 'Deactivated.' : 'Activated.');
+    } on ApiException catch (error) {
+      if (mounted) {
+        showSaveError(context, error, onReload: _reload);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final admin = ref.watch(adminAccountProvider(id));
+    final profile = ref.watch(adminProfileProvider(id));
+    final me = ref.watch(meProvider);
+    final isMe = me.id == id;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Admin'),
+        actions: [
+          if (admin.hasValue)
+            IconButton(
+              tooltip: 'Edit',
+              icon: const Icon(Icons.edit_rounded),
+              onPressed: () async {
+                await context.push('/admins/$id/edit');
+                _reload();
+              },
+            ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          _reload();
+          await Future.wait([ref.read(adminAccountProvider(id).future), ref.read(adminProfileProvider(id).future).then((_) {}, onError: (_) {})]);
+        },
+        child: AsyncBody(
+          value: admin,
+          onRetry: _reload,
+          data: (a) => ListView(
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+            children: [
+              Row(
+                children: [
+                  PhotoEditor(
+                    photoUrl: a.photoUrl,
+                    size: 96,
+                    placeholder: Avatar(name: a.fullName, size: 60),
+                    upload: (bytes) async {
+                      final session = ref.read(sessionProvider.notifier);
+                      await ref.read(adminReposProvider).uploadAdminPhoto(id, bytes);
+                      if (isMe) {
+                        await session.refreshMe();
+                      }
+                      _reload();
+                    },
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(isMe ? '${a.fullName} (you)' : a.fullName, style: context.text.titleLarge),
+                        const SizedBox(height: 2),
+                        InkWell(
+                          onTap: () => copyText(context, a.loginId, what: 'Admin ID copied'),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(a.loginId, style: dmStyle(15, FontWeight.w700, color: context.dm.primary, tabular: true)),
+                              const SizedBox(width: 4),
+                              Icon(Icons.copy_rounded, size: 16, color: context.dm.primary),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        activeBadge(a.isActive),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              AppCard(
+                child: Column(
+                  children: [
+                    KeyValueRow('Mobile', a.mobile),
+                    if (a.email != null) KeyValueRow('Email', a.email!),
+                  ],
+                ),
+              ),
+              if (!isMe) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => showResetPassword(
+                          context,
+                          name: a.fullName,
+                          reset: (password) async {
+                            await ref.read(adminReposProvider).resetAdminPassword(id, password);
+                            // The reset updates the account (new rowVersion): reload before any further edit.
+                            _reload();
+                          },
+                        ),
+                        icon: const Icon(Icons.key_rounded),
+                        label: const Text('Reset password'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: a.isActive ? OutlinedButton.styleFrom(foregroundColor: context.dm.dText) : null,
+                        onPressed: () => _toggleActive(a),
+                        icon: Icon(a.isActive ? Icons.block_rounded : Icons.check_circle_rounded),
+                        label: Text(a.isActive ? 'Deactivate' : 'Activate'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              switch (profile) {
+                AsyncValue(:final value?) => ProfileSections(
+                  profile: value,
+                  own: isMe,
+                  showActive: false, // the header shows it
+                  onOpenTrip: (tripId) => context.push('/trips/$tripId'),
+                  onOpenTransfer: (transferId) => context.push('/transfers/$transferId'),
+                ),
+                AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(adminProfileProvider(id))),
+                _ => const SkeletonList(count: 2, height: 70),
+              },
+            ],
           ),
         ),
       ),

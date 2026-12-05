@@ -366,17 +366,28 @@ class SkeletonList extends StatelessWidget {
 
 /// Shows loading / error (with Retry) / data for an [AsyncValue].
 class AsyncBody<T> extends StatelessWidget {
-  const AsyncBody({super.key, required this.value, required this.data, this.onRetry, this.loading});
+  const AsyncBody({
+    super.key,
+    required this.value,
+    required this.data,
+    this.onRetry,
+    this.loading,
+    this.keepDataOnError = false,
+  });
 
   final AsyncValue<T> value;
   final Widget Function(T data) data;
   final VoidCallback? onRetry;
   final Widget? loading;
 
+  /// A failed reload keeps the last data on screen (screens that reload themselves say so elsewhere, D-065).
+  final bool keepDataOnError;
+
   @override
   Widget build(BuildContext context) => value.when(
     skipLoadingOnRefresh: true,
     skipLoadingOnReload: true,
+    skipError: keepDataOnError,
     data: data,
     loading: () => loading ?? const SkeletonList(),
     error: (error, _) => ErrorView(error: error, onRetry: onRetry),

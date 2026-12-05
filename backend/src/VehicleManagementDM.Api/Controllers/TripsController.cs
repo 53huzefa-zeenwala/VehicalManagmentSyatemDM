@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VehicleManagementDM.Api.Common.Auth;
+using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Paging;
 using VehicleManagementDM.Api.Features.Trips;
 using VehicleManagementDM.Api.Features.Trips.Dtos;
@@ -8,7 +9,8 @@ using VehicleManagementDM.Api.Features.Trips.Dtos;
 namespace VehicleManagementDM.Api.Controllers;
 
 /// <summary>
-/// Trips (TRP). Staff start, swap, hand over, cancel and end their own trips; admins only monitor (D-021).
+/// Trips (TRP). Staff start, swap and end their own trips and send emergency requests; admins end forgotten trips
+/// (D-063) and answer requests (D-064, <see cref="TripRequestsController"/>).
 /// </summary>
 [ApiController]
 [Route("api/v1/trips")]
@@ -56,15 +58,29 @@ public sealed class TripsController(TripService trips, TripQueries queries) : Co
     public Task<TripDetailResponse> SwapVehicle(int id, SwapVehicleRequest request, CancellationToken cancellationToken) =>
         trips.SwapVehicleAsync(User.GetUserId(), id, request, cancellationToken);
 
+    /// <summary>
+    /// Retired (D-064): drivers send an emergency request instead. Kept so older apps get a clear answer, not "not found".
+    /// </summary>
     [HttpPost("{id:int}/handover")]
-    [Authorize(Roles = Roles.Staff)]
-    public Task<TripDetailResponse> HandOver(int id, HandOverRequest request, CancellationToken cancellationToken) =>
-        trips.HandOverAsync(User.GetUserId(), id, request, cancellationToken);
-
     [HttpPost("{id:int}/cancel")]
     [Authorize(Roles = Roles.Staff)]
-    public Task<TripDetailResponse> Cancel(int id, CancelTripRequest request, CancellationToken cancellationToken) =>
-        trips.CancelAsync(User.GetUserId(), id, request, cancellationToken);
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public IActionResult Retired(int id) => throw new ConflictException(
+        ErrorCodes.EmergencyRequestRequired,
+        "Ask an admin",
+        "Drivers can no longer cancel or hand over a trip themselves. Update the app and send an emergency request.");
+
+    /// <summary>Retired with hand-over (D-064): older apps load this before handing over, so they get the clear answer too.</summary>
+    [HttpGet("~/api/v1/staff/handover-candidates")]
+    [Authorize(Roles = Roles.Staff)]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public IActionResult RetiredHandoverCandidates() => Retired(0);
+
+    /// <summary>The driver's emergency request: cancel the ride or change the driver (D-064).</summary>
+    [HttpPost("{id:int}/requests")]
+    [Authorize(Roles = Roles.Staff)]
+    public async Task<ActionResult<TripDetailResponse>> SendRequest(int id, SendTripRequest request, CancellationToken cancellationToken) =>
+        StatusCode(StatusCodes.Status201Created, await trips.SendRequestAsync(User.GetUserId(), id, request, cancellationToken));
 
     /// <summary>Ends the trip; the response is the trip summary, with lot-capacity warnings if any (TRP-09, TRP-10).</summary>
     [HttpPost("{id:int}/end")]
@@ -72,11 +88,11 @@ public sealed class TripsController(TripService trips, TripQueries queries) : Co
     public Task<TripDetailResponse> End(int id, EndTripRequest request, CancellationToken cancellationToken) =>
         trips.EndAsync(User.GetUserId(), id, request, cancellationToken);
 
-    /// <summary>Staff who can take over a trip: active, not the caller, no active trip (TRP-07).</summary>
-    [HttpGet("/api/v1/staff/handover-candidates")]
-    [Authorize(Roles = Roles.Staff)]
-    public Task<IReadOnlyList<StaffRef>> HandoverCandidates([FromQuery] string? search, CancellationToken cancellationToken) =>
-        queries.HandoverCandidatesAsync(User.GetUserId(), search, cancellationToken);
+    /// <summary>An admin ends a trip the driver forgot (D-063).</summary>
+    [HttpPost("{id:int}/admin-end")]
+    [Authorize(Roles = Roles.Admin)]
+    public Task<TripDetailResponse> AdminEnd(int id, AdminEndTripRequest request, CancellationToken cancellationToken) =>
+        trips.AdminEndAsync(User.GetUserId(), id, request, cancellationToken);
 
     /// <summary>A staff member's trips and hours in a period (STF-03).</summary>
     [HttpGet("/api/v1/staff/{staffId:int}/trips")]

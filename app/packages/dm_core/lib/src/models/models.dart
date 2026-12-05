@@ -16,6 +16,12 @@ enum TransferStatus { pendingDeparture, inTransit, completed, cancelled }
 
 enum LotType { open, underground, other }
 
+/// What a driver asks the admins to do with a running trip (D-064).
+enum TripRequestKind { cancelRide, changeDriver }
+
+/// Open → done (an admin acted), dismissed (an admin declined) or closed (the trip ended first).
+enum TripRequestStatus { open, done, dismissed, closed }
+
 enum NotificationType {
   tripReminder,
   tripOverdue,
@@ -25,6 +31,13 @@ enum NotificationType {
   transferAwaitingArrival,
   tripCancelled,
   vehicleReleased,
+  transferCancelled,
+  transferReassigned,
+  tripEndedByAdmin,
+  tripRequestOpened,
+  tripRequestDone,
+  tripRequestDismissed,
+  tripAssigned,
   unknown,
 }
 
@@ -91,6 +104,107 @@ class Me {
   final MonthStats? thisMonth;
 
   String get firstName => fullName.split(' ').first;
+}
+
+/// Activity in a period (`GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`).
+/// Staff: trips taken part in, transfers driven, time driving, emergency requests sent.
+/// Admins: trips they ended or cancelled, transfers they created, requests they answered; [seconds] is 0.
+class ProfileStats {
+  const ProfileStats({required this.trips, required this.transfers, required this.seconds, required this.requests});
+
+  factory ProfileStats.fromJson(Json json) => ProfileStats(
+    trips: integer(json, 'trips'),
+    transfers: integer(json, 'transfers'),
+    seconds: integer(json, 'seconds'),
+    requests: integer(json, 'requests'),
+  );
+
+  final int trips;
+  final int transfers;
+  final int seconds;
+  final int requests;
+}
+
+/// Failed sign-ins since the last good one, and when a current lock-out ends. Only on someone else's profile.
+class AccountLockout {
+  const AccountLockout({required this.failedSignIns, this.lockedUntilUtc});
+
+  factory AccountLockout.fromJson(Json json) =>
+      AccountLockout(failedSignIns: integer(json, 'failedSignIns'), lockedUntilUtc: utcOrNull(json, 'lockedUntilUtc'));
+
+  final int failedSignIns;
+  final DateTime? lockedUntilUtc;
+}
+
+/// A person's profile: account, last use of their app, activity this month and all time, latest trips and transfers.
+class Profile {
+  const Profile({
+    required this.id,
+    required this.loginId,
+    required this.role,
+    required this.fullName,
+    required this.mobile,
+    required this.isActive,
+    required this.memberSinceUtc,
+    required this.thisMonth,
+    required this.allTime,
+    this.isBusy = false,
+    this.email,
+    this.licenceNumber,
+    this.photoUrl,
+    this.lastSeenAtUtc,
+    this.appVersion,
+    this.lockout,
+    this.recentTrips = const [],
+    this.recentTransfers = const [],
+  });
+
+  factory Profile.fromJson(Json json) => Profile(
+    id: integer(json, 'id'),
+    loginId: str(json, 'loginId'),
+    // Only staff have a licence number, so an unreadable role still gets the right labels.
+    role: enumOf(UserRole.values, json['role'], json['licenceNumber'] == null ? UserRole.admin : UserRole.staff),
+    fullName: str(json, 'fullName'),
+    mobile: str(json, 'mobile'),
+    email: strOrNull(json, 'email'),
+    licenceNumber: strOrNull(json, 'licenceNumber'),
+    photoUrl: strOrNull(json, 'photoUrl'),
+    isActive: boolean(json, 'isActive'),
+    isBusy: boolean(json, 'isBusy'),
+    memberSinceUtc: utc(json, 'memberSinceUtc'),
+    lastSeenAtUtc: utcOrNull(json, 'lastSeenAtUtc'),
+    appVersion: strOrNull(json, 'appVersion'),
+    lockout: json['lockout'] == null ? null : AccountLockout.fromJson(asJson(json['lockout'])),
+    thisMonth: ProfileStats.fromJson(asJson(json['thisMonth'])),
+    allTime: ProfileStats.fromJson(asJson(json['allTime'])),
+    recentTrips: asList(json['recentTrips'], TripSummary.fromJson),
+    recentTransfers: asList(json['recentTransfers'], Transfer.fromJson),
+  );
+
+  final int id;
+  final String loginId;
+  final UserRole role;
+  final String fullName;
+  final String mobile;
+  final String? email;
+  final String? licenceNumber;
+  final String? photoUrl;
+  final bool isActive;
+
+  /// On a trip or driving a transfer right now (staff, D-026).
+  final bool isBusy;
+  final DateTime memberSinceUtc;
+
+  /// The last request from their app (at most 5 minutes stale) and its version.
+  final DateTime? lastSeenAtUtc;
+  final String? appVersion;
+  final AccountLockout? lockout;
+  final ProfileStats thisMonth;
+  final ProfileStats allTime;
+  final List<TripSummary> recentTrips;
+  final List<Transfer> recentTransfers;
+
+  bool get isStaff => role == UserRole.staff;
 }
 
 class LotRef {
@@ -267,8 +381,11 @@ class TripDetail {
     this.signatureUrl,
     this.returnLot,
     this.cancel,
+    this.endedBy,
+    this.endNote,
     this.warnings = const [],
     this.reminders = const [],
+    this.requests = const [],
   });
 
   factory TripDetail.fromJson(Json json) => TripDetail(
@@ -287,8 +404,11 @@ class TripDetail {
     segments: asList(json['segments'], TripSegment.fromJson),
     returnLot: LotRef.maybe(json['returnLot']),
     cancel: json['cancel'] == null ? null : TripCancel.fromJson(asJson(json['cancel'])),
+    endedBy: StaffRef.maybe(json['endedBy']),
+    endNote: strOrNull(json, 'endNote'),
     warnings: asList(json['warnings'], Notice.fromJson),
     reminders: asList(json['reminders'], ReminderEntry.fromJson),
+    requests: asList(json['requests'], TripRequestInfo.fromJson),
   );
 
   final int id;
@@ -306,12 +426,78 @@ class TripDetail {
   final List<TripSegment> segments;
   final LotRef? returnLot;
   final TripCancel? cancel;
+
+  /// The admin who ended or cancelled the trip (D-063, D-064); null when the driver did.
+  final StaffRef? endedBy;
+
+  /// The admin's reason for ending it (D-063).
+  final String? endNote;
   final List<Notice> warnings;
 
   /// Reminders sent so far (TRP-06); filled for admins (A-04).
   final List<ReminderEntry> reminders;
 
+  /// The driver's emergency requests, newest first (D-064).
+  final List<TripRequestInfo> requests;
+
   bool get isActive => status == TripStatus.active;
+
+  /// The request waiting for an admin, if any (one per trip).
+  TripRequestInfo? get openRequest => requests.where((r) => r.isOpen).firstOrNull;
+}
+
+/// A driver's emergency request on a trip (D-064). [vehicle] and [driver] are the trip's current ones.
+class TripRequestInfo {
+  const TripRequestInfo({
+    required this.id,
+    required this.tripId,
+    required this.kind,
+    required this.reason,
+    required this.status,
+    required this.requestedBy,
+    required this.createdAtUtc,
+    required this.vehicle,
+    required this.driver,
+    this.handledBy,
+    this.handledAtUtc,
+    this.outcomeNote,
+  });
+
+  factory TripRequestInfo.fromJson(Json json) => TripRequestInfo(
+    id: integer(json, 'id'),
+    tripId: integer(json, 'tripId'),
+    kind: enumOf(TripRequestKind.values, json['kind'], TripRequestKind.cancelRide),
+    reason: str(json, 'reason'),
+    status: enumOf(TripRequestStatus.values, json['status'], TripRequestStatus.closed),
+    requestedBy: StaffRef.fromJson(asJson(json['requestedBy'])),
+    createdAtUtc: utc(json, 'createdAtUtc'),
+    handledBy: StaffRef.maybe(json['handledBy']),
+    handledAtUtc: utcOrNull(json, 'handledAtUtc'),
+    outcomeNote: strOrNull(json, 'outcomeNote'),
+    vehicle: VehicleRef.fromJson(asJson(json['vehicle'])),
+    driver: StaffRef.fromJson(asJson(json['driver'])),
+  );
+
+  final int id;
+  final int tripId;
+  final TripRequestKind kind;
+  final String reason;
+  final TripRequestStatus status;
+  final StaffRef requestedBy;
+  final DateTime createdAtUtc;
+  final StaffRef? handledBy;
+  final DateTime? handledAtUtc;
+  final String? outcomeNote;
+  final VehicleRef vehicle;
+  final StaffRef driver;
+
+  bool get isOpen => status == TripRequestStatus.open;
+
+  /// "Cancel ride" / "Change driver".
+  String get kindLabel => switch (kind) {
+    TripRequestKind.cancelRide => 'Cancel ride',
+    TripRequestKind.changeDriver => 'Change driver',
+  };
 }
 
 class ReminderEntry {
@@ -334,6 +520,8 @@ class TripSummary {
     required this.currentStaff,
     required this.currentVehicle,
     required this.segmentCount,
+    this.endedByAdmin = false,
+    this.hasOpenRequest = false,
     this.endedAtUtc,
     this.totalSeconds,
     this.isOverdue = false,
@@ -353,6 +541,8 @@ class TripSummary {
     currentStaff: StaffRef.fromJson(asJson(json['currentStaff'])),
     currentVehicle: VehicleRef.fromJson(asJson(json['currentVehicle'])),
     segmentCount: integer(json, 'segmentCount'),
+    endedByAdmin: boolean(json, 'endedByAdmin'),
+    hasOpenRequest: boolean(json, 'hasOpenRequest'),
   );
 
   final int id;
@@ -367,6 +557,12 @@ class TripSummary {
   final StaffRef currentStaff;
   final VehicleRef currentVehicle;
   final int segmentCount;
+
+  /// Ended or cancelled by an admin, not the driver (D-063, D-064).
+  final bool endedByAdmin;
+
+  /// The driver's emergency request is waiting for an admin (D-064).
+  final bool hasOpenRequest;
 }
 
 class PagedResult<T> {
