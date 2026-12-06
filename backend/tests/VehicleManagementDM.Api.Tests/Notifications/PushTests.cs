@@ -136,4 +136,18 @@ public sealed class PushTests(ApiFactory factory)
             folder.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void A_push_carries_the_notification_time_channel_and_target()
+    {
+        var created = new DateTime(2026, 12, 5, 15, 30, 0, DateTimeKind.Utc);
+        var message = FirebasePushTransport.ToFirebase(
+            "token-1", new PushMessage(7, 42, "TransferCancelled", "Title", "Body", "Transfer", 9, created));
+
+        // Without it the SDK sends year 0001 and Android shows and sorts the notice by that.
+        Assert.Equal(created, message.Android.Notification.EventTimestamp);
+        Assert.Equal(FirebasePushTransport.AndroidChannelId, message.Android.Notification.ChannelId);
+        Assert.Equal("n42", message.Android.Notification.Tag);
+        Assert.Equal(("7", "Transfer", "9"), (message.Data["userId"], message.Data["targetType"], message.Data["targetId"]));
+    }
 }

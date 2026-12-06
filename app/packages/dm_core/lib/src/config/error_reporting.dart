@@ -79,9 +79,15 @@ abstract final class ErrorReporting {
   }
 
   /// Reports an error a screen caught and showed as a message (printing, sharing, saving, loading a page).
-  /// [ApiException]s are skipped: the API client reports them already.
+  /// [ApiException]s are skipped: the API client reports them already. A build without Sentry writes the error to the
+  /// device log instead (`adb logcat -s flutter`), so it can still be diagnosed on a phone, e.g. push not registering.
   static void reportCaught(Object error, StackTrace stackTrace, {required String action}) {
-    if (!enabled || error is ApiException) {
+    if (error is ApiException) {
+      return;
+    }
+    if (!enabled) {
+      // ignore: avoid_print
+      print('CAUGHT ERROR ($action): $error');
       return;
     }
     unawaited(

@@ -2,6 +2,17 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-12-05 — Push fixes, v1.1.1
+
+- Push: Android showed every push as dated year 0001 ("2032y" ago) because the Firebase Admin SDK sends `event_time` = `DateTime.MinValue` unless it is set. Pushes now carry the notification's own time.
+- Apps: with no Sentry key in the build, errors the app catches and reports (e.g. push registration failing) are written to the device log (`adb logcat -s flutter`). DM Staff 1.1.1 (+2006), DM Admin 1.1.1 (+5).
+- Found on the phone test: push never registered on a phone whose Tailscale VPN DNS couldn't resolve Google hosts (`Firebase Installations Service is unavailable`). A phone setting, not an app bug; noted in DEPLOYMENT.md §6.
+- Tests: 150 backend (+1 push message), 76 Flutter.
+
+## 2026-12-05 — Push setup script
+
+- `tools/setup-push.ps1`: turns on push on the server in one run (DEPLOYMENT.md §4b). Checks the key is a service-account key for `dm-vehicle-management`, installs it in a secrets folder readable only by Administrators, SYSTEM and the site's app pool, sets `Firebase:ServiceAccountKeyPath` (keeps a backup of the settings file in the secrets folder), restarts the app pool, waits for `/health` and reports push errors from the event log. Never prints the key or the database password.
+
 ## 2026-12-05 — Full profiles (D-066, v1.1 part 6)
 
 - API: `GET auth/me/profile` (anyone, own), `GET staff/{id}/profile` and `GET admins/{id}/profile` (admins; 404 for the wrong role): account, status (staff: driving now), member since, last seen and app version, sign-in state (failed tries, locked until; not on one's own), activity this month and all time, latest 5 trips and transfers. Staff count trips, transfers driven, driving time and emergency requests sent; admins count trips they ended or cancelled, transfers they created and requests they answered. `PUT admins/{id}/photo`; Admin returns `photoUrl`. The app-version record is rewritten at least every 5 minutes while the app is used, which gives "last seen" without a new column.

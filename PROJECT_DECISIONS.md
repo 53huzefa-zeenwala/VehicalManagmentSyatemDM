@@ -1130,3 +1130,14 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Alternatives considered:** a separate "last seen" column on `Users` (would change the account's row version on every request); admin activity from the audit log (wider, but slower and harder to explain).
 - **Status:** Approved (admin activity counts to confirm with the owner)
 - **Impact:** `GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`, `PUT admins/{id}/photo`; Admin gains `photoUrl`. No migration. Screens S-24, C-05, A-16, A-17.
+
+## D-067 — Transfers stay as built (D-062 confirmed)
+
+- **Date:** 2026-12-05
+- **Category:** Business logic
+- **Decision:** Keep vehicle transfers exactly as D-062: the admin creates the transfer (vehicle, destination lot) and picks the driver; only that driver sees it and confirms departure and arrival. No change to trips ending at any lot (TRP-09) or to Change driver requests (D-064).
+- **Reasoning:** While testing, the owner asked to remove transfers ("lots transfer work by end trip … nothing required from admin side"), chose "Remove from apps + API", and it was built. The owner then re-read the client's original message, written against the old app: "I need an option to select a specific driver when transferring a vehicle … the request should be visible only to the selected driver and only that driver should be able to view and confirm the transfer request." That is D-062. The owner asked to keep whichever reading was right; the removal was undone before release (nothing deployed or committed).
+- **Alternatives considered:** remove transfers (built, then reverted); staff request a transfer and an admin picks the driver.
+- **Status:** Approved
+- **Impact:** none on code or docs (D-062 stands). Recorded so the removal that was briefly approved isn't lost.
+

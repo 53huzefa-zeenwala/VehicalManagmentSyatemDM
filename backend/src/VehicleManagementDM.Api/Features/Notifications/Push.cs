@@ -19,7 +19,8 @@ public sealed class FirebaseOptions
 }
 
 /// <summary>One push for one person, copied from a saved <see cref="Entities.Notification"/>.</summary>
-public sealed record PushMessage(int UserId, long NotificationId, string Type, string Title, string Body, string? TargetType, int? TargetId);
+public sealed record PushMessage(
+    int UserId, long NotificationId, string Type, string Title, string Body, string? TargetType, int? TargetId, DateTime CreatedAtUtc);
 
 /// <summary>The outcome of sending to one token.</summary>
 public enum PushResult
@@ -58,7 +59,7 @@ public sealed class QueuedPushSender(ILogger<QueuedPushSender> logger) : IPushSe
     {
         foreach (var n in notifications)
         {
-            var message = new PushMessage(n.UserId, n.Id, n.Type.ToString(), n.Title, n.Body, n.TargetType, n.TargetId);
+            var message = new PushMessage(n.UserId, n.Id, n.Type.ToString(), n.Title, n.Body, n.TargetType, n.TargetId, n.CreatedAtUtc);
             if (!_queue.Writer.TryWrite(message))
             {
                 logger.LogWarning("Push queue is full; notification {NotificationId} stays in the in-app list only", n.Id);
@@ -186,7 +187,8 @@ public sealed class FirebasePushTransport : IPushTransport
                 : PushResult.Failed).ToList();
     }
 
-    private static Message ToFirebase(string token, PushMessage message)
+    /// <summary>The FCM message for one phone. Public for tests.</summary>
+    public static Message ToFirebase(string token, PushMessage message)
     {
         var data = new Dictionary<string, string>
         {
@@ -215,7 +217,14 @@ public sealed class FirebasePushTransport : IPushTransport
                 Priority = Priority.High,
                 // Reminders repeat every 30 min; an older one is no use after a day offline.
                 TimeToLive = TimeSpan.FromDays(1),
-                Notification = new AndroidNotification { ChannelId = AndroidChannelId, Tag = $"n{message.NotificationId}" },
+                Notification = new AndroidNotification
+                {
+                    ChannelId = AndroidChannelId,
+                    Tag = $"n{message.NotificationId}",
+                    // Required: the SDK otherwise sends DateTime.MinValue, and Android shows and sorts the notice as
+                    // year 0001. The notification's own time also keeps a late delivery in its real place.
+                    EventTimestamp = DateTime.SpecifyKind(message.CreatedAtUtc, DateTimeKind.Utc),
+                },
             },
         };
     }

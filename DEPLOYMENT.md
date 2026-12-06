@@ -139,9 +139,11 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release v1.1.1 (2026-12-05), DM Staff 1.1.1 (+2006) and DM Admin 1.1.1 (+5):** no migration. The API fixes push times (Android showed pushes as years old); the apps write caught errors to the device log. Deploy the API (§4 steps 1–4), hand out both APKs, then set both minimums to 1.1.1 when everyone has them.
+
 **Release v1.1 (2026-12-05: D-061 to D-066), DM Staff 1.1.0 (+2005) and DM Admin 1.1.0 (+4):** the API adds migrations `DeviceTokens`, `TransferDrivers`, `TripAdminEnd` and `TripRequests` (applied on start, in that order; profiles, D-066, need none). Order:
 1. Back up the database first (§5). `TransferDrivers` **cancels transfers still waiting for departure** (they had no driver; admins create them again with a driver) and gives transfers already on the road the staff member who departed as their driver.
-2. Put the Firebase service-account key on the server and set `Firebase:ServiceAccountKeyPath` (§3.1, §3.3, §6). Without it the API still runs, but there is no push.
+2. Put the Firebase service-account key on the server and set `Firebase:ServiceAccountKeyPath`: run `tools/setup-push.ps1` (§4b), or by hand per §3.1, §3.3, §6. Without it the API still runs, but there is no push.
 3. Deploy the API (§4 steps 1–4) and check `/health`.
 4. Hand out both APKs. Until people install them:
    - Older DM Staff apps can't cancel or hand over a trip: they get "use an emergency request" (`EMERGENCY_REQUEST_REQUIRED`) with no way to send one, and they get no push.
@@ -167,6 +169,20 @@ pwsh -File tools/seed-test-data.ps1 -BaseUrl https://<server>:8445 -LoginId <adm
 
 It asks for the admin password (never stored), checks the sign-in, and creates through the API: categories *Test Car* / *Test Bike* with 4 types, lots `TEST-A` and `TEST-B` with capacities, areas *Test Downtown* / *Test Marina* with 4 locations, vehicles `TEST-1001`…`TEST-1005` (one Under maintenance) and staff *Test Driver One/Two*. It skips anything that already exists, so it is safe to run again. The new staff IDs and their shared password are printed once at the end.
 
+## 4b. Turn on push (once; again only to replace the key)
+
+1. Firebase console → project `dm-vehicle-management` → ⚙ Project settings → **Service accounts** → **Generate new private key**. A JSON file downloads. It is a secret: never in git, email or chat.
+2. Copy that file and `tools/setup-push.ps1` to the server.
+3. On the server, open **Windows PowerShell as administrator** and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-push.ps1 -KeyFile <path of the downloaded .json> -DeleteKeyFile
+```
+
+The script checks the key belongs to `dm-vehicle-management`, puts it in `D:\VehicleManagementDM\data\secrets\` (only Administrators, SYSTEM and the site's app pool can read that folder), sets `Firebase:ServiceAccountKeyPath` in `appsettings.Production.json` (backup of that file kept in the secrets folder), restarts the app pool, waits for `/health` and reads the API's start-up messages in the Application event log. It ends with **push is on** or says what is wrong. Other folders: `-SitePath`, `-DataRoot`; other port: `-Port`. Safe to run again.
+
+4. On each phone, open the app once (signed in, notifications allowed). Test: an admin creates a transfer for a driver → the driver's phone shows "Transfer for you" while DM Staff is closed or in the background (an open app shows a banner inside it instead).
+
 ## 5. Backups (both are needed)
 
 | What | How | When |
@@ -183,7 +199,8 @@ Test a restore of both together at least once before go-live (REQUIREMENTS.md §
 | Health | `GET /health` (no sign-in) |
 | Errors | `ErrorLogs` table (30 days), or `data\logs\errors-YYYY-MM-DD.jsonl` when the database was down. Every error the app shows carries a `traceId` that finds its row |
 | Reminders | Background job every minute, inside the API process. With IIS, keep the app pool *AlwaysRunning* and disable idle time-out |
-| Push notifications | On when `Firebase:ServiceAccountKeyPath` points to the key (D-061). Get the key: Firebase console → project `dm-vehicle-management` → Project settings → Service accounts → Generate new private key. Without it the API logs a warning at start and users see notifications in the app's list only. If the key leaks: delete it in Google Cloud console → IAM → Service accounts, then generate a new one |
+| Push notifications | On when `Firebase:ServiceAccountKeyPath` points to the key (D-061). Get the key: Firebase console → project `dm-vehicle-management` → Project settings → Service accounts → Generate new private key. Without it the API logs a warning at start (Windows Application event log, source `.NET Runtime`) and users see notifications in the app's list only. Set up with `tools/setup-push.ps1` (§4b). If the key leaks: delete it in Google Cloud console → IAM → Service accounts, then generate a new one |
+| Push not arriving on one phone | The server has no token for that person when the phone never got one from Firebase: `SELECT u.LoginId, d.LastSeenAtUtc FROM DeviceTokens d JOIN Users u ON u.Id = d.UserId`. On the phone: notifications allowed for the app, Google Play services up to date, and the network can reach Google (a VPN or ad-blocking DNS that blocks `firebaseinstallations.googleapis.com` stops it; the device log shows `Firebase Installations Service is unavailable`). Then reopen the app |
 | Database size | Express limit 10 GB per database; error logs are pruned after 30 days; photos are on disk, not in the database |
 
 ## 7. Pre-go-live checklist
