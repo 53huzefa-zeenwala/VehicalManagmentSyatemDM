@@ -157,7 +157,14 @@ public sealed record DashboardResponse(
     long SecondsOutToday,
     int FreeSpaces,
     IReadOnlyList<HourCount> TripsPerHourToday,
-    NeedsAttention NeedsAttention);
+    NeedsAttention NeedsAttention,
+    IReadOnlyList<LotFill> LotFill);
+
+/// <summary>
+/// How full one active lot is now, for the dashboard's lot fill bars (D-070). <c>Occupied</c> can be above
+/// <c>Capacity</c> (over capacity); <c>Capacity</c> can be 0 for a lot with no spaces set.
+/// </summary>
+public sealed record LotFill(int LotId, string Name, int Occupied, int Capacity);
 
 public sealed record AuditUser(int Id, string LoginId, string FullName);
 

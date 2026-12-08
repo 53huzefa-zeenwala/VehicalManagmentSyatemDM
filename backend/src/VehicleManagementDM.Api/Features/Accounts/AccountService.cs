@@ -167,9 +167,31 @@ public sealed class AccountService(
         return await GetAdminAsync(id, cancellationToken);
     }
 
-    private async Task SetPhotoAsync(int id, UserRole role, Stream content, CancellationToken cancellationToken)
+    /// <summary>The caller's own photo, from their profile in either app (D-068).</summary>
+    public async Task SetOwnPhotoAsync(int userId, Stream content, CancellationToken cancellationToken) =>
+        await SetPhotoAsync(await FindOwnAsync(userId, cancellationToken), content, cancellationToken);
+
+    /// <summary>Removes a staff member's photo; they show initials again (D-068).</summary>
+    public async Task<StaffResponse> RemoveStaffPhotoAsync(int id, CancellationToken cancellationToken)
     {
-        var user = await FindAsync(id, role, cancellationToken);
+        await RemovePhotoAsync(await FindAsync(id, UserRole.Staff, cancellationToken), cancellationToken);
+        return await GetStaffAsync(id, cancellationToken);
+    }
+
+    public async Task<AdminResponse> RemoveAdminPhotoAsync(int id, CancellationToken cancellationToken)
+    {
+        await RemovePhotoAsync(await FindAsync(id, UserRole.Admin, cancellationToken), cancellationToken);
+        return await GetAdminAsync(id, cancellationToken);
+    }
+
+    public async Task RemoveOwnPhotoAsync(int userId, CancellationToken cancellationToken) =>
+        await RemovePhotoAsync(await FindOwnAsync(userId, cancellationToken), cancellationToken);
+
+    private async Task SetPhotoAsync(int id, UserRole role, Stream content, CancellationToken cancellationToken) =>
+        await SetPhotoAsync(await FindAsync(id, role, cancellationToken), content, cancellationToken);
+
+    private async Task SetPhotoAsync(User user, Stream content, CancellationToken cancellationToken)
+    {
         var previous = user.PhotoFileName;
         await fileStore.SaveAsync(FileKind.StaffPhoto, content, async name =>
         {
@@ -182,6 +204,24 @@ public sealed class AccountService(
             fileStore.Delete(FileKind.StaffPhoto, previous);
         }
     }
+
+    /// <summary>The file goes only after the database no longer points at it, like a replaced photo.</summary>
+    private async Task RemovePhotoAsync(User user, CancellationToken cancellationToken)
+    {
+        var previous = user.PhotoFileName;
+        if (previous is null)
+        {
+            return;
+        }
+
+        user.PhotoFileName = null;
+        await db.SaveChangesAsync(cancellationToken);
+        fileStore.Delete(FileKind.StaffPhoto, previous);
+    }
+
+    private async Task<User> FindOwnAsync(int userId, CancellationToken cancellationToken) =>
+        await db.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
+        ?? throw new NotFoundException("Account not found.");
 
     private async Task<User> FindAsync(int id, UserRole role, CancellationToken cancellationToken) =>
         await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.Role == role, cancellationToken)

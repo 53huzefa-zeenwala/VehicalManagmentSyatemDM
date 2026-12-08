@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using VehicleManagementDM.Api.Common.Errors;
+using VehicleManagementDM.Api.Common.Time;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Auth.Dtos;
 using VehicleManagementDM.Api.Features.Lots.Dtos;
@@ -68,7 +69,7 @@ public sealed class TripStartTests(ApiFactory factory)
         Assert.Equal(world.StaffUser.Id, trip.CurrentStaff.Id);
         Assert.Equal(SegmentKind.Start, Assert.Single(trip.Segments).Kind);
         Assert.False(trip.IsOverdue);
-        Assert.NotNull(trip.NextReminderAtUtc);
+        Assert.Equal(Gst.EndOfDayUtc(trip.StartedAtUtc), trip.NextReminderAtUtc); // overdue only the next day (D-069)
 
         var vehicle = await world.AdminVehicleAsync(world.Vehicle.Id);
         Assert.Equal(VehicleStatus.Active, vehicle.Status);

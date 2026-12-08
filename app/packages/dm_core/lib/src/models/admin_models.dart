@@ -257,7 +257,6 @@ class StaffTrips {
 class AppSettings {
   const AppSettings({
     required this.staffIdPrefix,
-    required this.reminderDelayMinutes,
     required this.reminderRepeatMinutes,
     required this.rowVersion,
     this.minStaffAppVersion,
@@ -266,7 +265,6 @@ class AppSettings {
 
   factory AppSettings.fromJson(Json json) => AppSettings(
     staffIdPrefix: str(json, 'staffIdPrefix'),
-    reminderDelayMinutes: integer(json, 'reminderDelayMinutes'),
     reminderRepeatMinutes: integer(json, 'reminderRepeatMinutes'),
     minStaffAppVersion: strOrNull(json, 'minStaffAppVersion'),
     minAdminAppVersion: strOrNull(json, 'minAdminAppVersion'),
@@ -274,7 +272,8 @@ class AppSettings {
   );
 
   final String staffIdPrefix;
-  final int reminderDelayMinutes;
+
+  /// Minutes between reminders once a trip or transfer is overdue (from the end of the day it started, D-069).
   final int reminderRepeatMinutes;
 
   /// Oldest DM Staff / DM Admin version allowed (D-058); null = no minimum.
@@ -558,6 +557,7 @@ class Dashboard {
     required this.freeSpaces,
     required this.tripsPerHourToday,
     required this.needsAttention,
+    this.lotFill = const [],
   });
 
   factory Dashboard.fromJson(Json json) => Dashboard(
@@ -568,6 +568,7 @@ class Dashboard {
     freeSpaces: integer(json, 'freeSpaces'),
     tripsPerHourToday: asList(json['tripsPerHourToday'], HourCount.fromJson),
     needsAttention: NeedsAttention.fromJson(asJson(json['needsAttention'])),
+    lotFill: asList(json['lotFill'], LotFill.fromJson),
   );
 
   final int onTripNow;
@@ -577,6 +578,31 @@ class Dashboard {
   final int freeSpaces;
   final List<HourCount> tripsPerHourToday;
   final NeedsAttention needsAttention;
+
+  /// Active lots, fullest first (D-070). Empty from an API before 1.1.2.
+  final List<LotFill> lotFill;
+}
+
+/// How full one lot is now (D-070). [occupied] can be above [capacity]; [capacity] is 0 when no spaces are set.
+class LotFill {
+  const LotFill({required this.lotId, required this.name, required this.occupied, required this.capacity});
+
+  factory LotFill.fromJson(Json json) => LotFill(
+    lotId: integer(json, 'lotId'),
+    name: str(json, 'name'),
+    occupied: integer(json, 'occupied'),
+    capacity: integer(json, 'capacity'),
+  );
+
+  final int lotId;
+  final String name;
+  final int occupied;
+  final int capacity;
+
+  /// Occupied ÷ capacity (above 1 when over capacity); null when the lot has no spaces set.
+  double? get ratio => capacity <= 0 ? null : occupied / capacity;
+
+  bool get isOverCapacity => capacity > 0 && occupied > capacity;
 }
 
 /// Seconds on one GST day (`date` is `yyyy-MM-dd`).

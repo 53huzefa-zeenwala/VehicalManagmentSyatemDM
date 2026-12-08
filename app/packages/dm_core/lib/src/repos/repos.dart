@@ -28,6 +28,17 @@ class Repos {
   /// The signed-in person's profile: activity this month and all time, latest trips and transfers.
   Future<Profile> myProfile() => _api.get('auth/me/profile', parse: (json) => Profile.fromJson(asJson(json)));
 
+  /// The signed-in person's own photo, from their profile in either app (D-068).
+  Future<Me> uploadMyPhoto(List<int> jpegBytes) => _api.upload(
+    'auth/me/photo',
+    bytes: jpegBytes,
+    fileName: 'me.jpg',
+    mimeType: 'image/jpeg',
+    parse: (json) => Me.fromJson(asJson(json)),
+  );
+
+  Future<Me> removeMyPhoto() => _api.delete('auth/me/photo', parse: (json) => Me.fromJson(asJson(json)));
+
   Future<void> logout() => _api.postNoContent('auth/logout');
 
   Future<void> changePassword(String currentPassword, String newPassword) => _api.postNoContent(

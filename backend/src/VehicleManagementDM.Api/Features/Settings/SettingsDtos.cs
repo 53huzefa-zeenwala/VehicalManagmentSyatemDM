@@ -9,10 +9,6 @@ public sealed class UpdateSettingsRequest
     [RegularExpression("^[A-Za-z]{1,5}$", ErrorMessage = "The prefix must be 1 to 5 letters.")]
     public string StaffIdPrefix { get; init; } = string.Empty;
 
-    /// <summary>Minutes from trip start to the first reminder (TRP-06): 1 minute to 24 hours.</summary>
-    [Range(1, 1440, ErrorMessage = "The reminder delay must be between 1 and 1,440 minutes (24 hours).")]
-    public int ReminderDelayMinutes { get; init; }
-
     /// <summary>Oldest DM Staff app allowed, "major.minor.patch"; empty or null = no minimum (D-058).</summary>
     [RegularExpression(@"^\s*(\d{1,4}\.\d{1,4}\.\d{1,6})?\s*$", ErrorMessage = "Use a version like 1.0.2, or leave it empty.")]
     public string? MinStaffAppVersion { get; init; }
@@ -38,6 +34,10 @@ public sealed record AppVersionsResponse(
     IReadOnlyList<VersionUsage> Admin,
     int AdminNotSeen);
 
+/// <param name="ReminderDelayMinutes">
+/// No longer used: reminders start at the end of the day (D-069). Still returned for DM Admin before 1.1.2, which
+/// reads it; drop with the column once every admin app is 1.1.2 or newer.
+/// </param>
 public sealed record SettingsResponse(
     string StaffIdPrefix,
     int ReminderDelayMinutes,

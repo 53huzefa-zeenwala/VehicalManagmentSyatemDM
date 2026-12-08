@@ -109,7 +109,13 @@ public sealed class ReportService(
                 waiting.TotalCount,
                 waiting.Items,
                 requests.Count,
-                requests.Items));
+                requests.Items),
+            // Fullest first (lots with no spaces set last), so the lots that need attention lead (D-070).
+            activeLots
+                .Select(l => new LotFill(l.Id, l.Name, l.Total.Occupied, l.Total.Capacity))
+                .OrderByDescending(l => l.Capacity > 0 ? (double)l.Occupied / l.Capacity : -1)
+                .ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList());
     }
 
     /// <summary>

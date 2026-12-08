@@ -389,6 +389,20 @@ class _LiveParkingState extends ConsumerState<_LiveParking> {
                 const EmptyView(icon: Icons.local_parking_rounded, title: 'No lots', message: 'Add parking lots first.')
               else ...[
                 const SectionLabel('Lots'),
+                AppCard(
+                  child: LotFillSummary(
+                    lots: [
+                      for (final lot in p.lots.where((l) => l.isActive))
+                        LotFill(
+                          lotId: lot.lot.id,
+                          name: lot.lot.name,
+                          occupied: lot.total.occupied,
+                          capacity: lot.total.capacity,
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
                 for (final lot in p.lots) ...[
                   _ParkingLotCard(
                     lot: lot,
@@ -445,11 +459,15 @@ class _ParkingLotCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '${total.occupied} / ${total.capacity}',
+                total.capacity > 0
+                    ? '${total.occupied} / ${total.capacity} · ${fillPercent(total.occupied / total.capacity)}'
+                    : '${total.occupied} / ${total.capacity}',
                 style: dmStyle(
                   16,
                   FontWeight.w800,
-                  color: total.isOverCapacity ? context.dm.danger : context.dm.text,
+                  color: total.capacity > 0
+                      ? fillColor(context.dm, total.occupied / total.capacity, isFull: total.isFull)
+                      : context.dm.text,
                   tabular: true,
                 ),
               ),

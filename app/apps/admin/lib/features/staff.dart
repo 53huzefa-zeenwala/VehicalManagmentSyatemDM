@@ -166,6 +166,10 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
                       await ref.read(adminReposProvider).uploadStaffPhoto(id, bytes);
                       _reload();
                     },
+                    remove: () async {
+                      await ref.read(adminReposProvider).removeStaffPhoto(id);
+                      _reload();
+                    },
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -377,7 +381,8 @@ Future<void> showCredentials(BuildContext context, {required String title, requi
       ),
     );
 
-/// A-16 form: name, mobile, email, licence; on create also the first password. The Staff ID is generated.
+/// A-16 form: photo (D-068), name, mobile, email, licence; on create also the first password. The Staff ID is
+/// generated.
 class StaffFormScreen extends ConsumerStatefulWidget {
   const StaffFormScreen({super.key, this.id});
 
@@ -395,6 +400,7 @@ class _StaffFormScreenState extends ConsumerState<StaffFormScreen> {
   final _licence = TextEditingController();
   final _password = TextEditingController();
   StaffMember? _existing;
+  PhotoChoice? _photo;
   ApiException? _error;
   bool _loaded = false;
 
@@ -455,8 +461,9 @@ class _StaffFormScreenState extends ConsumerState<StaffFormScreen> {
           licenceNumber: _licence.text,
           rowVersion: _existing!.rowVersion,
         );
+        final photoProblem = await _savePhoto(widget.id!, hadPhoto: _existing!.photoUrl != null);
         if (mounted) {
-          showMessage(context, 'Saved.');
+          showMessage(context, photoProblem ?? 'Saved.');
           context.pop(true);
         }
         return;
@@ -468,11 +475,15 @@ class _StaffFormScreenState extends ConsumerState<StaffFormScreen> {
         licenceNumber: _licence.text,
         password: _password.text,
       );
+      final photoProblem = await _savePhoto(created.id, hadPhoto: false);
       if (!mounted) {
         return;
       }
       await showCredentials(context, title: 'Staff added', loginId: created.loginId, password: _password.text);
       if (mounted) {
+        if (photoProblem != null) {
+          showMessage(context, photoProblem);
+        }
         context.pushReplacement('/staff/${created.id}');
       }
     } on ApiException catch (error) {
@@ -481,6 +492,16 @@ class _StaffFormScreenState extends ConsumerState<StaffFormScreen> {
         showSaveError(context, error, onReload: _load);
       }
     }
+  }
+
+  Future<String?> _savePhoto(int id, {required bool hadPhoto}) {
+    final repos = ref.read(adminReposProvider);
+    return savePhotoChoice(
+      _photo,
+      hadPhoto: hadPhoto,
+      upload: (bytes) => repos.uploadStaffPhoto(id, bytes),
+      remove: () => repos.removeStaffPhoto(id),
+    );
   }
 
   @override
@@ -500,6 +521,7 @@ class _StaffFormScreenState extends ConsumerState<StaffFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              FormPhoto(photoUrl: _existing?.photoUrl, choice: _photo, onChanged: (choice) => setState(() => _photo = choice)),
               FormSection(
                 title: 'Details',
                 children: accountFields(

@@ -10,8 +10,9 @@ using VehicleManagementDM.Api.Features.Notifications;
 namespace VehicleManagementDM.Api.BackgroundJobs;
 
 /// <summary>
-/// Trip and transfer reminders (TRP-06, TRF-07): the first after the admin-set delay, then every 30 minutes,
-/// to the driver and to every active admin, as in-app notifications plus a reminder log (D-039).
+/// Trip and transfer reminders (TRP-06, TRF-07): the first at the end of the GST day the trip started or the transfer
+/// left (00:00 GST, D-069), then every 30 minutes, to the driver and to every active admin, as in-app notifications,
+/// pushes and a reminder log (D-039, D-061).
 /// Runs every minute. A conditional update makes each reminder go out once, even if two runs overlap.
 /// </summary>
 public sealed class ReminderJob(

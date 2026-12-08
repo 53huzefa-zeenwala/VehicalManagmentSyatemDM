@@ -139,6 +139,8 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release v1.1.2 (2026-12-08), DM Staff 1.1.2 (+2007) and DM Admin 1.1.2 (+6):** migration `RemindersAtEndOfDay` runs on start (data only: reschedules open trips and transfers to overdue-from-midnight, D-069). New photo endpoints (D-068). Deploy the API first; DM Admin 1.1.2 needs it (Settings and photos). Then hand out both APKs and set both minimums to 1.1.2.
+
 **Release v1.1.1 (2026-12-05), DM Staff 1.1.1 (+2006) and DM Admin 1.1.1 (+5):** no migration. The API fixes push times (Android showed pushes as years old); the apps write caught errors to the device log. Deploy the API (§4 steps 1–4), hand out both APKs, then set both minimums to 1.1.1 when everyone has them.
 
 **Release v1.1 (2026-12-05: D-061 to D-066), DM Staff 1.1.0 (+2005) and DM Admin 1.1.0 (+4):** the API adds migrations `DeviceTokens`, `TransferDrivers`, `TripAdminEnd` and `TripRequests` (applied on start, in that order; profiles, D-066, need none). Order:

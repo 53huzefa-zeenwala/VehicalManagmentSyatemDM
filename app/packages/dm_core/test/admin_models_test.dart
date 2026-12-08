@@ -189,7 +189,6 @@ void main() {
   test('settings keep the minimum app versions; versions in use parse per app', () {
     final s = AppSettings.fromJson({
       'staffIdPrefix': 'DM',
-      'reminderDelayMinutes': 120,
       'reminderRepeatMinutes': 30,
       'minStaffAppVersion': '1.0.2',
       'minAdminAppVersion': null,

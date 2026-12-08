@@ -3,10 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// S-24: details, driving licence, status, app version, activity this month and all time, latest trips and
+/// S-24: photo (set or removed by the driver, D-068), details, driving licence, status, app version, activity this month and all time, latest trips and
 /// transfers (roadmap part 6), theme, change password, log out. No assigned lots: staff aren't tied to lots (D-047).
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  /// Own photo through `auth/me/photo` (D-068); the session's copy of the account then shows it everywhere.
+  Future<void> _savePhoto(WidgetRef ref, Future<Me> Function(Repos repos) save) async {
+    // Read before the await: this screen may be gone when the upload finishes.
+    final repos = ref.read(reposProvider);
+    final session = ref.read(sessionProvider.notifier);
+    await save(repos);
+    await session.refreshMe();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -22,24 +31,12 @@ class ProfileScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(DmSize.gutter, 12, DmSize.gutter, 24),
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(gradient: c.hero, borderRadius: BorderRadius.circular(DmSize.rHero)),
-            child: Row(
-              children: [
-                Avatar(name: me.fullName, photoUrl: me.photoUrl, size: 60),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(me.fullName, style: dmStyle(20, FontWeight.w800, color: Colors.white)),
-                      Text('Staff · driver · ${me.loginId}', style: dmStyle(13, FontWeight.w600, color: Colors.white70)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          ProfileHeader(
+            name: me.fullName,
+            subtitle: 'Staff · driver · ${me.loginId}',
+            photoUrl: me.photoUrl,
+            upload: (bytes) => _savePhoto(ref, (repos) => repos.uploadMyPhoto(bytes)),
+            remove: () => _savePhoto(ref, (repos) => repos.removeMyPhoto()),
           ),
           const SizedBox(height: DmSize.gap),
           AppCard(

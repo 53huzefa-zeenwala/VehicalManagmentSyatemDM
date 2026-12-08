@@ -8,6 +8,7 @@ using VehicleManagementDM.Api.Common.Auth;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Accounts;
+using VehicleManagementDM.Api.Features.Auth.Dtos;
 using VehicleManagementDM.Api.Features.Transfers;
 using VehicleManagementDM.Api.Features.Trips.Dtos;
 using VehicleManagementDM.Api.Tests.Files;
@@ -157,6 +158,54 @@ public sealed class ProfileTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, (await other.GetAsync(updated.PhotoUrl)).StatusCode);
         var staff = await factory.StaffClientAsync();
         await ApiAssert.ErrorAsync(await staff.PutAsync($"/api/v1/admins/{adminUser.Id}/photo", Photo()), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+    }
+
+    [Fact]
+    public async Task Anyone_can_set_and_remove_their_own_photo_and_the_replaced_file_goes()
+    {
+        var admin = await factory.AdminClientAsync();
+        var (staffUser, staff) = await TripWorld.NewStaffAsync(factory, admin);
+
+        await ApiAssert.ErrorAsync(
+            await staff.PutAsync("/api/v1/auth/me/photo", new MultipartFormDataContent()), HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
+        var first = await ApiAssert.OkAsync<MeResponse>(await staff.PutAsync("/api/v1/auth/me/photo", Photo()));
+        Assert.NotNull(first.PhotoUrl);
+        Assert.Equal(first.PhotoUrl, (await ApiAssert.OkAsync<StaffResponse>(await admin.GetAsync($"/api/v1/staff/{staffUser.Id}"))).PhotoUrl);
+
+        // A new photo replaces the old file.
+        var second = await ApiAssert.OkAsync<MeResponse>(await staff.PutAsync("/api/v1/auth/me/photo", Photo()));
+        Assert.NotEqual(first.PhotoUrl, second.PhotoUrl);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(first.PhotoUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(second.PhotoUrl)).StatusCode);
+
+        // Removing clears it and deletes the file; removing again is harmless.
+        Assert.Null((await ApiAssert.OkAsync<MeResponse>(await staff.DeleteAsync("/api/v1/auth/me/photo"))).PhotoUrl);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(second.PhotoUrl)).StatusCode);
+        Assert.Null((await ApiAssert.OkAsync<MeResponse>(await staff.DeleteAsync("/api/v1/auth/me/photo"))).PhotoUrl);
+
+        // Admins use the same endpoint from their own profile.
+        var (_, other) = await NewAdminAsync();
+        Assert.NotNull((await ApiAssert.OkAsync<MeResponse>(await other.PutAsync("/api/v1/auth/me/photo", Photo()))).PhotoUrl);
+    }
+
+    [Fact]
+    public async Task Admins_can_remove_staff_and_admin_photos_and_staff_cannot()
+    {
+        var admin = await factory.AdminClientAsync();
+        var (staffUser, staff) = await TripWorld.NewStaffAsync(factory, admin);
+        var (adminUser, _) = await NewAdminAsync();
+        var staffPhoto = (await ApiAssert.OkAsync<StaffResponse>(await admin.PutAsync($"/api/v1/staff/{staffUser.Id}/photo", Photo()))).PhotoUrl;
+        Assert.NotNull((await ApiAssert.OkAsync<AdminResponse>(await admin.PutAsync($"/api/v1/admins/{adminUser.Id}/photo", Photo()))).PhotoUrl);
+
+        await ApiAssert.ErrorAsync(await staff.DeleteAsync($"/api/v1/staff/{staffUser.Id}/photo"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+        await ApiAssert.ErrorAsync(await staff.DeleteAsync($"/api/v1/admins/{adminUser.Id}/photo"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+
+        Assert.Null((await ApiAssert.OkAsync<StaffResponse>(await admin.DeleteAsync($"/api/v1/staff/{staffUser.Id}/photo"))).PhotoUrl);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(staffPhoto)).StatusCode);
+        Assert.Null((await ApiAssert.OkAsync<AdminResponse>(await admin.DeleteAsync($"/api/v1/admins/{adminUser.Id}/photo"))).PhotoUrl);
+
+        // The role in the path must match the account.
+        await ApiAssert.ErrorAsync(await admin.DeleteAsync($"/api/v1/staff/{adminUser.Id}/photo"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
     }
 
     private async Task<(AdminResponse User, HttpClient Client)> NewAdminAsync()

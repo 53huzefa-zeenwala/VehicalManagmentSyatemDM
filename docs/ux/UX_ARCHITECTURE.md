@@ -114,7 +114,7 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | C-02 ✓ | Login | AUTH-01..08 | ID + password, show/hide, Remember me, Forgot password |
 | C-03 | Forgot password (sheet) | AUTH-05 | Explains that the admin (or support) resets passwords; no self-service |
 | C-04 | Permission primer (sheet) | NTF | Shown just before the camera (staff scanning) or notifications are first needed. Location is no longer needed (D-023) |
-| C-05 | Admin profile & preferences | SET-02 | Photo (tap to change) · details · status, member since, app version · activity this month and all time (trips closed, transfers created, requests answered) · trips closed and transfers created, latest 5 · theme (System, Light, Dark) · change password · log out *(D-066)* |
+| C-05 | Admin profile & preferences | SET-02 | Round photo with pencil badge, name and role centred (D-071; tap to change or remove, D-068) · details · status, member since, app version · activity this month and all time (trips closed, transfers created, requests answered) · trips closed and transfers created, latest 5 · theme (System, Light, Dark) · change password · log out *(D-066)* |
 | C-06 | Change password | P-14 | Current, new, confirm |
 | C-07 | Account notice | AUTH-07 | Shown on session expiry or deactivation; leads to Login |
 | C-08 | Notifications | NTF-03 | Grouped by day; tapping one opens its target |
@@ -147,16 +147,16 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | S-18 ✓ | Lots | LOT-07 | Per-lot cards with free spaces per type (no map, D-056) |
 | ~~S-19–S-21~~ | ~~Attendance~~ | — | **Removed (D-023)** |
 | S-22 | Transfer task | TRF-02, TRF-04 | A transfer given to me (D-062): **Confirm departure**, then **Confirm arrival**. Other staff don't see it |
-| S-24 ✓ | Profile (tab) | P-01 + licence | Details, driving licence, status (driving now / free), member since, app version, activity this month and all time (trips, transfers driven, time driving, emergency requests), latest 5 trips and transfers given to them, theme, change password, log out *(D-066; assigned lots removed, D-047; the mock-up still shows them)* |
+| S-24 ✓ | Profile (tab) | P-01 + licence | Round photo with pencil badge, name and role centred (D-071; tap to set, change or remove their own, D-068) · details, driving licence, status (driving now / free), member since, app version, activity this month and all time (trips, transfers driven, time driving, emergency requests), latest 5 trips and transfers given to them, theme, change password, log out *(D-066; assigned lots removed, D-047; the mock-up still shows them)* |
 
 ### 4.3 Admin
 
 | ID | Screen | Req | Notes |
 |---|---|---|---|
-| A-01 ✓ | Dashboard | RPT-01 | Live count + trips/hour chart + today (trips, hours, free spaces) → Needs attention (overdue, Not at a lot, over capacity, transfers waiting) |
+| A-01 ✓ | Dashboard | RPT-01 | Live count + today (trips, hours, free spaces) + lot fill bars (overall %, 5 fullest lots, D-070) + trips/hour chart → Needs attention (overdue, Not at a lot, over capacity, transfers waiting) |
 | A-02 ✓ | Live · Trips | TRP-05 | Updates live · overdue first · timers ticking · filter by lot or type |
 | A-03 | Live · Transfers | TRF | Pending departure / in transit · **New transfer** |
-| A-03b | Live · Parking | D-065 | Counts on a trip / in transfer / not at a lot · each lot: occupied of capacity, free or over, every vehicle type (type capacity where set), tap to list its vehicles (plate, type, transfer or status) · then vehicles on a trip (driver, destination, since) and not at a lot · rows open the trip, transfer or vehicle |
+| A-03b | Live · Parking | D-065 | Counts on a trip / in transfer / not at a lot · overall lot fill % (D-070) · each lot: occupied of capacity and percent, free or over, every vehicle type (type capacity where set), tap to list its vehicles (plate, type, transfer or status) · then vehicles on a trip (driver, destination, since) and not at a lot · rows open the trip, transfer or vehicle |
 | A-04 ✓ | Trip detail | TRP-05, D-063, D-064 | Timer, staff (driver), vehicle, route, segments, reminder log, emergency requests. An open request shows on top with **Cancel trip** (A-04b: reason category, note, place the vehicle) or **Change driver** (free staff only), and **Decline** (note). **End trip** (A-04a) for a forgotten trip |
 | ~~A-05~~ | ~~Admin end~~ | — | **Removed (D-021)** |
 | A-06 ✓ | New transfer | TRF-01 (v1.1) | Vehicle (search) · from → to lot · **driver** (search active staff, "On a trip" badge, D-062) · optional note |
@@ -169,12 +169,12 @@ C = common · S = staff · A = admin · R = report. "Req" points to `REQUIREMENT
 | A-13 | Bulk QR print | QR-03 | Select vehicles (filters, select all) → generate PDF → share or print |
 | A-14 | Categories & types | VEH-01 | Category list with expandable types; add or edit inline |
 | ~~A-15~~ | ~~Drivers~~ | — | **Removed (D-020)**: drivers are staff |
-| A-16 | Staff · list / detail / form | STF-01..03 | Generated ID shown after creation · licence number · reset password · status, member since, last seen, app version, sign-in state (failed tries, locked until) · activity this month and all time · latest transfers · trips and hours by date range *(no assigned lots, D-047; profile D-066)* |
-| A-17 | Admins · list / detail / form | AUTH-05, 06 | Add an admin · tap one for the detail: photo, details, status, last seen, app version, sign-in state, activity, trips closed and transfers created · edit · reset password · deactivate (not yourself) *(detail D-066)* |
+| A-16 | Staff · list / detail / form | STF-01..03 | Photo in the add and edit form and on the detail (change or remove, D-068) · generated ID shown after creation · licence number · reset password · status, member since, last seen, app version, sign-in state (failed tries, locked until) · activity this month and all time · latest transfers · trips and hours by date range *(no assigned lots, D-047; profile D-066)* |
+| A-17 | Admins · list / detail / form | AUTH-05, 06 | Add an admin (photo optional, D-068) · tap one for the detail: photo (change or remove), details, status, last seen, app version, sign-in state, activity, trips closed and transfers created · edit · reset password · deactivate (not yourself) *(detail D-066)* |
 | A-18 ✓ | Parking lots · list / detail / form | LOT-01, 02 | Detail designed. Form sections: basics · contact and hours · capacity per type · baseline counts |
 | ~~A-19~~ | ~~Map pin picker~~ | — | **Removed for v1 (D-056)** |
 | A-20 | Destinations | DST-01 | Areas → locations; add or edit inline |
-| A-21 | App settings | SET-01, D-058 | Staff ID prefix (with a live example) · reminder delay · oldest DM Staff / DM Admin version allowed, picked from versions in use (with counts), confirm before blocking |
+| A-21 | App settings | SET-01, D-058 | Staff ID prefix (with a live example) · how reminders work (overdue from midnight, D-069; no delay field) · oldest DM Staff / DM Admin version allowed, picked from versions in use (with counts), confirm before blocking |
 | ~~A-22~~ | ~~Attendance rules~~ | — | **Removed (D-023)** |
 | A-23 | Audit log | AUD-01, 02 | Filter by user, entity or date → entry detail (before/after) |
 | A-24 | Reports hub | RPT-02 | The 5 reports, each with a one-line description |

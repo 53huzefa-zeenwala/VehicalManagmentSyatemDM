@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 
 /// Infinite list over a paged endpoint (`{ items, page, pageSize, totalCount }`): first page on open, next page
 /// near the end, pull to refresh, and the shared loading / empty / error states (UX §6). Give it a new [key] when
@@ -447,6 +446,258 @@ class FormSection extends StatelessWidget {
   );
 }
 
+/// Photo in an add or edit form (D-068): shows the photo just chosen, else the saved one ([photoUrl]), else a
+/// person icon. Nothing uploads until the form is saved ([savePhotoChoice]); [choice] null means unchanged.
+class FormPhoto extends StatelessWidget {
+  const FormPhoto({super.key, required this.photoUrl, required this.choice, required this.onChanged});
+
+  final String? photoUrl;
+  final PhotoChoice? choice;
+  final ValueChanged<PhotoChoice> onChanged;
+
+  bool get _hasPhoto => choice == null ? photoUrl != null : !choice!.isRemove;
+
+  Future<void> _pick(BuildContext context) async {
+    final picked = await pickPhoto(context, canRemove: _hasPhoto);
+    if (picked != null) {
+      onChanged(picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dm;
+    const size = 104.0;
+    final image = switch (choice) {
+      PhotoChoice(:final bytes?) => Image.memory(
+        Uint8List.fromList(bytes),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+      ),
+      null when photoUrl != null => AuthImage(photoUrl!, width: size, height: size),
+      _ => ColoredBox(
+        color: c.surface2,
+        child: Icon(Icons.person_rounded, size: 52, color: c.text3),
+      ),
+    };
+    return Column(
+      children: [
+        Semantics(
+          button: true,
+          label: _hasPhoto ? 'Change photo' : 'Add photo',
+          child: GestureDetector(
+            onTap: () => _pick(context),
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(DmSize.rCard),
+                  child: SizedBox(width: size, height: size, child: image),
+                ),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle),
+                    child: Padding(
+                      padding: const EdgeInsets.all(7),
+                      child: Icon(Icons.photo_camera_rounded, size: 18, color: c.onPrimary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        TextButton(onPressed: () => _pick(context), child: Text(_hasPhoto ? 'Change photo' : 'Add photo (optional)')),
+      ],
+    );
+  }
+}
+
+/// Saves the photo chosen in a form once the account itself is saved. The account is saved either way, so a failed
+/// photo is not a failed save: returns a message for the person instead (null when all went well).
+Future<String?> savePhotoChoice(
+  PhotoChoice? choice, {
+  required bool hadPhoto,
+  required Future<void> Function(List<int> jpegBytes) upload,
+  required Future<void> Function() remove,
+}) async {
+  try {
+    if (choice == null) {
+      return null;
+    }
+    if (choice.isRemove) {
+      if (hadPhoto) {
+        await remove();
+      }
+    } else {
+      await upload(choice.bytes!);
+    }
+    return null;
+  } on ApiException catch (error) {
+    return 'The photo wasn’t saved: ${error.detail} Try again from the profile page.';
+  }
+}
+
+/// How full the lots are (D-070): the overall figure across [lots] on top, then one bar per lot, fullest first as
+/// given. Shows at most [maxRows] lots; [onSeeAll] then offers the rest. [onTap] opens a lot. Colours follow
+/// [fillColor]; a lot over capacity shows a full red bar and how many it is over.
+class LotFillChart extends StatelessWidget {
+  const LotFillChart({super.key, required this.lots, this.maxRows, this.onTap, this.onSeeAll});
+
+  final List<LotFill> lots;
+  final int? maxRows;
+  final ValueChanged<LotFill>? onTap;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = maxRows == null ? lots : lots.take(maxRows!).toList();
+    final hidden = lots.length - shown.length;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LotFillSummary(lots: lots),
+          for (final lot in shown) ...[const Divider(height: 22), _LotFillRow(lot: lot, onTap: onTap)],
+          if (hidden > 0 && onSeeAll != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: onSeeAll, child: Text('See all ${lots.length} lots')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Overall fill across [lots] that have spaces set: "72%" and "540 / 750 spaces occupied", with one bar.
+class LotFillSummary extends StatelessWidget {
+  const LotFillSummary({super.key, required this.lots});
+
+  final List<LotFill> lots;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dm;
+    final counted = lots.where((l) => l.capacity > 0);
+    final occupied = counted.fold(0, (sum, l) => sum + l.occupied);
+    final capacity = counted.fold(0, (sum, l) => sum + l.capacity);
+    if (capacity == 0) {
+      return Text('No lot has spaces set yet.', style: context.text.bodyMedium);
+    }
+    final ratio = occupied / capacity;
+    final color = fillColor(c, ratio);
+    return Semantics(
+      label: 'All lots: ${fillPercent(ratio)} full, $occupied of $capacity spaces occupied',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(fillPercent(ratio), style: dmStyle(32, FontWeight.w800, color: color, tabular: true, spacing: -.5)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Text('full · $occupied / $capacity spaces occupied', style: context.text.bodyMedium),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _FillBar(ratio: ratio, color: color, height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+class _LotFillRow extends StatelessWidget {
+  const _LotFillRow({required this.lot, this.onTap});
+
+  final LotFill lot;
+  final ValueChanged<LotFill>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dm;
+    final ratio = lot.ratio;
+    final color = ratio == null ? c.text3 : fillColor(c, ratio);
+    final over = lot.occupied - lot.capacity;
+    return Semantics(
+      button: onTap != null,
+      label: ratio == null
+          ? '${lot.name}: ${lot.occupied} parked, no spaces set'
+          : '${lot.name}: ${fillPercent(ratio)} full, ${lot.occupied} of ${lot.capacity} spaces'
+                '${lot.isOverCapacity ? ', $over over capacity' : ''}',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap == null ? null : () => onTap!(lot),
+        borderRadius: BorderRadius.circular(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(lot.name, style: context.text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  ratio == null ? '${lot.occupied} parked' : '${lot.occupied} / ${lot.capacity}',
+                  style: dmStyle(13, FontWeight.w600, color: c.text2, tabular: true),
+                ),
+                SizedBox(
+                  width: 56,
+                  child: Text(
+                    ratio == null ? '—' : fillPercent(ratio),
+                    textAlign: TextAlign.end,
+                    style: dmStyle(15, FontWeight.w800, color: color, tabular: true),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (ratio == null)
+              Text('No spaces set for this lot', style: context.text.labelMedium)
+            else
+              _FillBar(ratio: ratio, color: color),
+            if (lot.isOverCapacity) ...[
+              const SizedBox(height: 4),
+              Text('$over over capacity', style: dmStyle(12.5, FontWeight.w700, color: c.dText)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FillBar extends StatelessWidget {
+  const _FillBar({required this.ratio, required this.color, this.height = 8});
+
+  final double ratio;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(height / 2),
+    child: LinearProgressIndicator(
+      value: ratio.clamp(0, 1).toDouble(),
+      minHeight: height,
+      color: color,
+      backgroundColor: context.dm.sunken,
+    ),
+  );
+}
+
 /// Whole-number input (capacities, counts, minutes).
 class NumberField extends StatelessWidget {
   const NumberField({
@@ -480,112 +731,6 @@ class NumberField extends StatelessWidget {
       return number < min || number > max ? 'Use $min to $max.' : null;
     },
   );
-}
-
-/// Takes a photo or picks one from the gallery, resized on the phone (longest side 1,600 px, JPEG) before upload
-/// (D-057). Returns null when the user cancels.
-Future<List<int>?> pickPhoto(BuildContext context) async {
-  final source = await showModalBottomSheet<ImageSource>(
-    context: context,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_camera_rounded),
-            title: const Text('Take a photo'),
-            onTap: () => Navigator.of(context).pop(ImageSource.camera),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_rounded),
-            title: const Text('Choose from gallery'),
-            onTap: () => Navigator.of(context).pop(ImageSource.gallery),
-          ),
-        ],
-      ),
-    ),
-  );
-  if (source == null) {
-    return null;
-  }
-  final file = await ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
-  return file?.readAsBytes();
-}
-
-/// Photo with a camera button: shows the current photo (or [placeholder]) and uploads a new one through [upload].
-class PhotoEditor extends StatefulWidget {
-  const PhotoEditor({super.key, required this.photoUrl, required this.upload, required this.placeholder, this.size = 120});
-
-  final String? photoUrl;
-  final Future<void> Function(List<int> jpegBytes) upload;
-  final Widget placeholder;
-  final double size;
-
-  @override
-  State<PhotoEditor> createState() => _PhotoEditorState();
-}
-
-class _PhotoEditorState extends State<PhotoEditor> {
-  bool _busy = false;
-
-  Future<void> _change() async {
-    final bytes = await pickPhoto(context);
-    if (bytes == null) {
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await widget.upload(bytes);
-      if (mounted) {
-        showMessage(context, 'Photo saved.');
-      }
-    } on ApiException catch (error) {
-      if (mounted) {
-        showError(context, error);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dm;
-    return Stack(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(DmSize.rCard),
-          child: SizedBox(
-            width: widget.size,
-            height: widget.size,
-            child: widget.photoUrl == null
-                ? ColoredBox(color: c.surface2, child: Center(child: widget.placeholder))
-                : AuthImage(widget.photoUrl!, width: widget.size, height: widget.size),
-          ),
-        ),
-        Positioned(
-          right: 6,
-          bottom: 6,
-          child: Material(
-            color: c.primary,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: _busy ? null : _change,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: _busy
-                    ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
-                    : Icon(Icons.photo_camera_rounded, size: 18, color: c.onPrimary),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// Generic list row: leading icon or avatar, title, subtitle lines, trailing widget, chevron when tappable.

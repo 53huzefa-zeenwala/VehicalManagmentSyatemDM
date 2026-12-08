@@ -385,6 +385,9 @@ class AdminRepos {
     parse: (json) => StaffMember.fromJson(asJson(json)),
   );
 
+  Future<StaffMember> removeStaffPhoto(int id) =>
+      _api.delete('staff/$id/photo', parse: (json) => StaffMember.fromJson(asJson(json)));
+
   /// Last seen, app version, lock-out, activity, latest trips and transfers.
   Future<Profile> staffProfile(int id) =>
       _api.get('staff/$id/profile', parse: (json) => Profile.fromJson(asJson(json)));
@@ -412,6 +415,9 @@ class AdminRepos {
     mimeType: 'image/jpeg',
     parse: (json) => AdminAccount.fromJson(asJson(json)),
   );
+
+  Future<AdminAccount> removeAdminPhoto(int id) =>
+      _api.delete('admins/$id/photo', parse: (json) => AdminAccount.fromJson(asJson(json)));
 
   Future<AdminAccount> createAdmin({
     required String fullName,
@@ -455,7 +461,6 @@ class AdminRepos {
 
   Future<AppSettings> updateSettings({
     required String staffIdPrefix,
-    required int reminderDelayMinutes,
     required String? minStaffAppVersion,
     required String? minAdminAppVersion,
     required String rowVersion,
@@ -463,7 +468,6 @@ class AdminRepos {
     'settings',
     body: {
       'staffIdPrefix': staffIdPrefix.trim().toUpperCase(),
-      'reminderDelayMinutes': reminderDelayMinutes,
       'minStaffAppVersion': minStaffAppVersion,
       'minAdminAppVersion': minAdminAppVersion,
       'rowVersion': rowVersion,

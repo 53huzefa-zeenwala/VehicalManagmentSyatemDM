@@ -64,4 +64,9 @@ public sealed class StaffController(AccountService accounts, ProfileService prof
         await using var content = file.OpenReadStream();
         return await accounts.SetStaffPhotoAsync(id, content, cancellationToken);
     }
+
+    /// <summary>Removes the staff photo (D-068).</summary>
+    [HttpDelete("{id:int}/photo")]
+    public Task<StaffResponse> RemovePhoto(int id, CancellationToken cancellationToken) =>
+        accounts.RemoveStaffPhotoAsync(id, cancellationToken);
 }

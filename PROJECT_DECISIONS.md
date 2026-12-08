@@ -53,8 +53,8 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-042 | 2026-11-26 | Architecture | API implementation plan (milestones M0–M6); photo uploads up to 20 MB | Approved |
 | D-043 | 2026-11-26 | Database | Data rules Q1–Q4 and `DATABASE_DESIGN.md` v0.2 approved; M0 closed | Approved |
 | D-044 | 2026-11-27 | Security | Password length 8–128 characters; unknown API routes answer 404 to everyone | Approved (route part changed by owner) |
-| D-045 | 2026-11-27 | Business logic | Settings limits (prefix 1–5 letters, reminder delay 1–1,440 min) and M2 scope notes | Approved |
-| D-046 | 2026-11-27 | Business logic | Trip details settled while building M3 (origin = vehicle's lot, swap from any active lot, overdue rule, visibility) | Approved |
+| D-045 | 2026-11-27 | Business logic | Settings limits (prefix 1–5 letters, reminder delay 1–1,440 min) and M2 scope notes | Approved; reminder delay superseded by D-069 |
+| D-046 | 2026-11-27 | Business logic | Trip details settled while building M3 (origin = vehicle's lot, swap from any active lot, overdue rule, visibility) | Approved; overdue rule superseded by D-069 |
 | D-047 | 2026-11-27 | Business logic | Staff have no assigned lots: any staff member (the driver) can start from any active lot and confirm any transfer | Approved; transfer part superseded by D-062 (2026-12-05) |
 | D-048 | 2026-11-27 | Business logic | Details settled while building M4–M6 (transfer rules, notification audiences, dashboard and report definitions, deployment layout) | Approved; transfer audience and visibility superseded by D-062 (2026-12-05) |
 | D-049 | 2026-11-27 | Architecture | API controllers live in one `Controllers/` folder; business logic stays in `Features/<Area>` | Approved |
@@ -75,6 +75,11 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-064 | 2026-12-05 | Business logic | Emergency requests: drivers ask an admin to cancel the trip or change the driver; drivers no longer do either themselves | Approved |
 | D-065 | 2026-12-05 | Business logic | Admin Dashboard, Live and lot utilisation refresh themselves every 30 s while open | Approved |
 | D-066 | 2026-12-05 | Business logic | Full profiles in both apps; admin detail screen and photo; "last seen" from the app version record | Approved (admin activity counts to confirm) |
+| D-067 | 2026-12-05 | Business logic | Transfers stay as built (D-062 confirmed by the client's own message) | Approved |
+| D-068 | 2026-12-08 | Business logic | Profile photos: in the add and edit forms for staff and admins, and on one's own profile in both apps (drivers set their own); photos can be removed | Approved |
+| D-069 | 2026-12-08 | Business logic | Trips and transfers become overdue (first reminder, admin alert) at midnight GST after the day they started; reminder delay setting removed | Approved |
+| D-070 | 2026-12-08 | UX | Lot fill as progress bars: overall % plus one bar per lot, fullest first, coloured green / amber / red at 70 % and 90 % | Approved |
+| D-071 | 2026-12-08 | UX | Own-profile header in both apps: round photo with a pencil badge, name and role centred below | Approved |
 
 ---
 
@@ -772,7 +777,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner: "Accept all".
 - **Alternatives considered:** Listed in `DATABASE_DESIGN.md` §7.
 - **Final selection:** As proposed.
-- **Status:** Approved. Milestone M0 is closed; M1 (skeleton) is next.
+- **Status:** Approved. Milestone M0 is closed; M1 (skeleton) is next. The 120-minute reminder default (Q2) is superseded by D-069 (2026-12-08).
 - **Impact:** `DATABASE_DESIGN.md` v0.2, `API_DOCUMENTATION.md`, `REQUIREMENTS.md` TRP-07/TRP-08.
 
 ## D-044 — Password length and unknown routes
@@ -803,7 +808,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** The requirements give no limits for these settings; the scope moves avoid shipping endpoints that would return incomplete data.
 - **Alternatives considered:** No upper limit on the delay; building history in M2 with status changes only.
 - **Final selection:** As proposed.
-- **Status:** Approved 2026-11-27 (owner: "Approve both", together with milestone M2).
+- **Status:** Approved 2026-11-27 (owner: "Approve both", together with milestone M2). The reminder delay limit is superseded by D-069 (2026-12-08): the setting is gone.
 - **Impact:** `API_DOCUMENTATION.md` §4.3, §4.7, §4.13; `ARCHITECTURE.md` §13.
 
 ## D-046 — Trip details settled in M3
@@ -823,7 +828,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Needed to build the endpoints; each follows the closest requirement or decision.
 - **Alternatives considered:** Swap only from the staff member's lots; hand-over only to staff of the same lot; optional cancel note.
 - **Final selection:** As proposed.
-- **Status:** Approved 2026-11-27 (owner: "Approve both", together with milestone M3).
+- **Status:** Approved 2026-11-27 (owner: "Approve both", together with milestone M3). The overdue rule is superseded by D-069 (2026-12-08): overdue from midnight GST after the start day.
 - **Impact:** `API_DOCUMENTATION.md` §4.2, §4.9.
 
 ## D-047 — Staff have no assigned lots
@@ -1141,3 +1146,55 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Status:** Approved
 - **Impact:** none on code or docs (D-062 stands). Recorded so the removal that was briefly approved isn't lost.
 
+## D-068 — Profile photos everywhere a person is added, edited or shown
+
+- **Date:** 2026-12-08
+- **Category:** Business logic
+- **Decision:**
+  - **Admin app, add and edit forms** for staff and for admins: a photo at the top of the form (optional). Camera or gallery, resized on the phone as in D-057. Nothing uploads until the form is saved; the photo is saved right after the account. If the photo fails, the account is still saved and a message says to try again from the profile page.
+  - **Own profile in both apps:** the person can change their own photo. This is new for drivers (DM Staff); admins could already (D-066).
+  - The staff and admin detail screens keep their photo button (D-066).
+  - **Remove photo:** wherever a photo can be set, it can also be removed; the person then shows their initials. The file is deleted from the server once the account no longer points at it (D-034).
+- **Reasoning:** Owner's request (2026-12-08): "need a option in profile page and user create to add user profile photo both admin and staff/driver, in two place on user create and edit and on profile page of both application." Remove photo is this project's addition, since a wrong photo otherwise can't be taken back.
+- **Alternatives considered:** upload the photo straight away when picked in the form (on Add, no account exists yet to attach it to); drivers' photos set by admins only (the owner asked for the profile page of both apps).
+- **Status:** Approved
+- **Impact:** API `PUT auth/me/photo` and `DELETE auth/me/photo` (anyone, own) → Me; `DELETE staff/{id}/photo` → Staff and `DELETE admins/{id}/photo` → Admin (admins). No migration. `image_picker` moves from the admin app into `dm_core`; DM Staff already asks for camera permission (scanning), and a refused camera or gallery shows a message. Screens A-16 and A-17 forms, S-24, C-05.
+
+## D-069 — Overdue from midnight, not after a delay
+
+- **Date:** 2026-12-08
+- **Category:** Business logic
+- **Decision:**
+  - A trip, or a transfer on the road, is **overdue at 00:00 GST after the day it started** (left). Example: started 10:00 or 23:00 on the 8th → overdue at 00:00 on the 9th.
+  - Then, as before, the driver gets a reminder and every active admin an overdue alert, every 30 minutes until it ends (push and in-app). Before midnight nothing is sent and nothing shows as overdue.
+  - The **reminder delay setting is removed** from admin Settings. The API ignores it when an older DM Admin sends it, and still returns the stored value so that older app's Settings screen keeps working; the column goes once every admin app is 1.1.2 or newer.
+  - Open trips and transfers at deploy time are rescheduled (migration `RemindersAtEndOfDay`): those not yet past their midnight stop being overdue and their reminder count restarts (the reminder log keeps what was sent).
+- **Reasoning:** Owner (2026-12-08): "I am seeing overdue notification unnecessarily, it should appear next day, it is appearing same day." Of: midnight for everything, midnight for admins only, or 24 h after start, the owner chose midnight for driver reminders and admin alerts.
+- **Alternatives considered:** midnight for admin alerts only, drivers still reminded after the delay; 24 h after start (the setting already allowed 1,440 min, no code change).
+- **Final selection:** Midnight for both.
+- **Status:** Approved. Supersedes the delay part of D-009/TRP-06 ("after a duration the admin sets"), the reminder-delay setting in D-045 and the default in D-043 (Q2), and D-046's overdue rule (now: overdue from the end of the start day).
+- **Impact:** `TripService` start and `TransferService` depart set the first reminder to `Gst.EndOfDayUtc`; migration `RemindersAtEndOfDay` (data only); `PUT settings` no longer takes `reminderDelayMinutes`. DM Admin Settings shows the rule instead of the field. Reminders now also come overnight, every 30 minutes, for a trip left open.
+
+## D-070 — Lot fill shown as progress bars
+
+- **Date:** 2026-12-08
+- **Category:** UX
+- **Decision:**
+  - **Dashboard (A-01)** gets a "Lot fill" card under the day's figures: the overall percent across active lots with spaces set ("72% full · 540 / 750 spaces occupied") and one bar per active lot with occupied / capacity and its percent, **fullest first**. It shows the 5 fullest lots, then "See all N lots"; tapping a lot or "See all" opens Live · Parking. It reloads with the dashboard every 30 s (D-065).
+  - **Live · Parking (A-03b)** gets the same overall line above the lots, and each lot card shows its percent next to occupied / capacity.
+  - **Colours by how full, not per lot:** green (primary) below 70 %, amber from 70 %, red from 90 % or when full. A lot over capacity shows a full red bar, its real percent (e.g. 105 %) and "N over capacity". The same rule now colours every capacity bar in both apps (was amber from 85 %, red only when full).
+  - A lot with no spaces set shows its count and "No spaces set for this lot"; it is left out of the overall percent.
+- **Reasoning:** Owner asked for a graph of how full each lot is, from eight chart ideas. Progress bars were recommended and approved ("Yes, build it"): they fit any number of lots, can show over capacity (a donut or stacked bar can't go past full), carry the exact counts, read well on a phone and need no new data (a trend line would need occupancy history, which isn't stored).
+- **Alternatives considered:** donut (overall + lots), column chart, radar, heat-map tiles, stacked bar, gauge, trend line.
+- **Status:** Approved
+- **Impact:** `GET dashboard` gains `lotFill`; dm_core `LotFill`, `fillColor`, `fillPercent`; admin `LotFillChart`, `LotFillSummary`. No migration.
+
+## D-071 — Own-profile header: round photo with a pencil badge
+
+- **Date:** 2026-12-08
+- **Category:** UX
+- **Decision:** The top of the own-profile page in DM Staff (S-24) and DM Admin (C-05) is a centred header: a round photo (104 dp, thin surface-coloured ring, soft shadow; initials on the soft primary colour when there is no photo), a small round pencil badge on the photo's edge at bottom right, then the name and the role line ("Staff · driver · login ID", "Admin · login ID") below. Tapping the photo or the badge opens Take a photo / Choose from gallery / Remove photo (D-068). Replaces the green hero card with the photo on the left. Admin detail screens for staff, admins and vehicles keep the rounded-square photo with a camera button.
+- **Reasoning:** Owner asked for the profile page to look like a reference image they sent (round avatar, pencil badge, name centred below): the familiar pattern for "this is you, tap to edit your photo".
+- **Alternatives considered:** keep the hero card and only make the photo round.
+- **Status:** Approved
+- **Impact:** dm_core `PhotoEditor(circle: true)` and new `ProfileHeader`; both profile screens. No API change.

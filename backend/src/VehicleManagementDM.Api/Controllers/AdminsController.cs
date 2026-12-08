@@ -64,4 +64,9 @@ public sealed class AdminsController(AccountService accounts, ProfileService pro
         await using var content = file.OpenReadStream();
         return await accounts.SetAdminPhotoAsync(id, content, cancellationToken);
     }
+
+    /// <summary>Removes an admin's photo (D-068).</summary>
+    [HttpDelete("{id:int}/photo")]
+    public Task<AdminResponse> RemovePhoto(int id, CancellationToken cancellationToken) =>
+        accounts.RemoveAdminPhotoAsync(id, cancellationToken);
 }

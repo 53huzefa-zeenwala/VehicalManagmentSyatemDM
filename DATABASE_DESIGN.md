@@ -164,7 +164,7 @@ A staff member needs at least one lot (checked by the API).
 | CancelNote | nvarchar(500) | ✓ | |
 | EndedByUserId | int | ✓ | FK Users. The admin who ended or cancelled the trip (D-063, D-064); null when the driver did |
 | EndNote | nvarchar(500) | ✓ | The admin's reason for ending it, sent to the driver (D-063) |
-| NextReminderAtUtc | datetime2(3) | ✓ | Start + reminder delay; then +30 min per reminder; null once closed |
+| NextReminderAtUtc | datetime2(3) | ✓ | Midnight GST after the start day (D-069); then +30 min per reminder; null once closed |
 | ReminderCount | int | | |
 | RowVersion | rowversion | | |
 
@@ -298,7 +298,7 @@ One row (`Id = 1`, check constraint).
 | Column | Type | Notes |
 |---|---|---|
 | StaffIdPrefix | varchar(5) | Default `DM`; letters only; never `ADM` (D-037) |
-| ReminderDelayMinutes | int | First reminder after start / departure. Default **120** (D-043), admin changes it |
+| ReminderDelayMinutes | int | **No longer used** (D-069: first reminder at midnight GST). Kept for DM Admin before 1.1.2; drop once all admin apps are 1.1.2+ |
 | ReminderRepeatMinutes | int | 30 (D-009) |
 | MinStaffAppVersion | varchar(20) null | Oldest DM Staff version allowed, `major.minor.patch`; null = none (D-058) |
 | MinAdminAppVersion | varchar(20) null | Same for DM Admin (D-058) |

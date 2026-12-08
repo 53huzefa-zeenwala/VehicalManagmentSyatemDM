@@ -85,7 +85,6 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
         var settings = await db.AppSettings.SingleAsync(s => s.Id == AppSetting.SingletonId, cancellationToken);
         db.ExpectRowVersion(settings, request.RowVersion);
         settings.StaffIdPrefix = prefix;
-        settings.ReminderDelayMinutes = request.ReminderDelayMinutes;
         settings.MinStaffAppVersion = minStaff is null ? null : AppVersionGate.Format(minStaff);
         settings.MinAdminAppVersion = minAdmin is null ? null : AppVersionGate.Format(minAdmin);
         await db.SaveChangesAsync(cancellationToken);

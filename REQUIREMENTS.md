@@ -205,7 +205,7 @@ The server enforces every permission. The app only hides what a role can't use `
 | TRP-03 | Recorded at start: staff name and ID (= driver, D-020), vehicle (registration, category, type, brand, model), origin lot, destination, signature, start date and time | Client |
 | TRP-04 | A **live timer** shows in the Staff app's top bar from Start until End, on every screen | Client |
 | TRP-05 | The admin sees every active trip with elapsed time (the timer ticks on the phone; the list reloads every 30 s while on screen and on pull, D-065) | Client, D-035, D-065 |
-| TRP-06 | **Reminders:** after a duration the admin sets, the staff member gets a push notification, repeated every 30 minutes until the trip ends. The admin is alerted on the same schedule | D-009 |
+| TRP-06 | **Reminders:** a trip still open at midnight (GST) after the day it started is overdue; the staff member gets a push notification then, repeated every 30 minutes until the trip ends. The admin is alerted on the same schedule *(was: after a delay the admin sets; changed by D-069)* | D-009, D-069 |
 | TRP-07 | **Swap (v1.1, D-020):** on an active trip, **change the vehicle**. ~~Or hand the trip over to another staff member~~: since D-064 the driver sends a **Change driver** emergency request and an admin picks the new driver (active, no active trip or transfer); the trip and its live bar move to their phone and both drivers are notified. It stays the same trip; the current segment closes and a new one opens at the swap time. A reason is required `[P-03]`. The new vehicle must be Available and at a lot, and it leaves that lot. For the swapped-out vehicle, staff pick the lot where it is or mark "Not at a lot" | D-010, D-012, D-020 |
 | TRP-08 | **Cancel (since D-064: by an admin, on the driver's Cancel ride emergency request):** reason category (driver, vehicle, technical or other issue) + note. The trip ends at the moment of cancelling and its hours count. The admin picks the lot where the vehicle is, or "Not at a lot", and the driver is told (D-064). The vehicle's status doesn't change; the admin decides. *(D-043: the vehicle becomes Available there; admins are notified and set Inactive / Under maintenance if needed. Same for the old vehicle on a vehicle swap)* | D-010, D-012, D-043 |
 | TRP-09 | **End** (staff, own trip): identify the vehicle (scan or type) → pick the return lot (any active lot) → confirm. The server records the end time | Client, D-010 |
@@ -259,8 +259,8 @@ The server enforces every permission. The app only hides what a role can't use `
 
 | ID | Requirement | Source |
 |---|---|---|
-| SET-01 | Admin settings: Staff ID prefix, reminder delay, oldest app versions allowed (D-058) *(shift settings removed, D-023)* | D-011, D-009, D-023, D-058 |
-| SET-02 | Settings for every user: theme (System, Light, Dark), profile (status, member since, app version, activity this month and all time, latest trips and transfers; admins also a photo, D-066), change password, logout | P-18, P-14, change list 2026-12-05 |
+| SET-01 | Admin settings: Staff ID prefix, oldest app versions allowed (D-058) *(shift settings removed, D-023; reminder delay removed, D-069)* | D-011, D-009, D-023, D-058, D-069 |
+| SET-02 | Settings for every user: theme (System, Light, Dark), profile (status, member since, app version, activity this month and all time, latest trips and transfers), own photo (set, change or remove: admins D-066, staff D-068), change password, logout | P-18, P-14, change lists 2026-12-05 and 2026-12-08 |
 | AUD-01 | Every admin create, edit or deactivate action is logged with who, when and the before/after values. So are password resets, transfers, status changes and admin trip ends / cancels (`TripEnd`, `TripCancel`, D-063, D-064) | P-16, D-021, D-063 |
 | AUD-02 | Admins can view the audit log, with filters | P-16 |
 
@@ -293,7 +293,7 @@ stateDiagram-v2
     Cancelled --> [*]
 ```
 
-Reminders run while a trip is Active: the first after the admin-set delay, then every 30 minutes, to the staff member and the admin.
+Reminders run while a trip is Active: the first at midnight (GST) after the day it started, then every 30 minutes, to the staff member and the admin (D-069).
 
 ### 7.2 Transfer lifecycle
 

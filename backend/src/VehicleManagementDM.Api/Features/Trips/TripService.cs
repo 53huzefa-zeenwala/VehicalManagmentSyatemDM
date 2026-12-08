@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Database;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Storage;
+using VehicleManagementDM.Api.Common.Time;
 using VehicleManagementDM.Api.Common.Validation;
 using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Entities;
@@ -55,7 +56,6 @@ public sealed class TripService(
         ThrowIfBlocked(await TransferBlockAsync(vehicle, cancellationToken));
         await EnsureDestinationAsync(request.DestinationLocationId, cancellationToken);
 
-        var delay = await db.AppSettings.AsNoTracking().Select(s => s.ReminderDelayMinutes).SingleAsync(cancellationToken);
         var now = Now;
         var segment = new TripSegment { Seq = 1, Kind = SegmentKind.Start, StaffId = staffId, VehicleId = vehicle.Id, StartedAtUtc = now };
         var trip = new Trip
@@ -65,7 +65,7 @@ public sealed class TripService(
             CurrentStaffId = staffId,
             CurrentVehicleId = vehicle.Id,
             StartedAtUtc = now,
-            NextReminderAtUtc = now.AddMinutes(delay),
+            NextReminderAtUtc = Gst.EndOfDayUtc(now), // overdue only if still open the next day (D-069)
             Segments = [segment],
         };
         vehicle.Status = VehicleStatus.Active;

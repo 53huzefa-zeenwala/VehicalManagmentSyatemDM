@@ -87,6 +87,25 @@ public sealed class OperationsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Dashboard_lot_fill_lists_active_lots_fullest_first_including_over_capacity()
+    {
+        var admin = await factory.AdminClientAsync();
+        var over = await admin.CreateLotAsync(totalCapacity: 4, baseline: 5);
+        var half = await admin.CreateLotAsync(totalCapacity: 10, baseline: 5);
+        var closed = await admin.CreateLotAsync(totalCapacity: 10, baseline: 9);
+        (await admin.PutAsJsonAsync($"/api/v1/lots/{closed.Id}/status", new { isActive = false, rowVersion = closed.RowVersion })).EnsureSuccessStatusCode();
+
+        var fill = (await ApiAssert.OkAsync<DashboardResponse>(await admin.GetAsync("/api/v1/dashboard"))).LotFill;
+
+        Assert.Equal(new LotFill(over.Id, over.Name, 5, 4), Assert.Single(fill, l => l.LotId == over.Id));
+        Assert.Equal(new LotFill(half.Id, half.Name, 5, 10), Assert.Single(fill, l => l.LotId == half.Id));
+        Assert.DoesNotContain(fill, l => l.LotId == closed.Id);
+        Assert.True(fill.ToList().FindIndex(l => l.LotId == over.Id) < fill.ToList().FindIndex(l => l.LotId == half.Id));
+        var withSpaces = fill.Where(l => l.Capacity > 0).Select(l => (double)l.Occupied / l.Capacity).ToList();
+        Assert.Equal(withSpaces.OrderByDescending(f => f), withSpaces);
+    }
+
+    [Fact]
     public async Task Hours_that_cross_midnight_are_split_by_GST_day_in_reports()
     {
         var world = await TripWorld.CreateAsync(factory);

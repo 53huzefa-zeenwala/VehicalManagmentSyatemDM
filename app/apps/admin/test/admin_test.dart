@@ -28,7 +28,6 @@ class _FakeRepos implements AdminRepos {
   @override
   Future<AppSettings> settings() async => const AppSettings(
     staffIdPrefix: 'DM',
-    reminderDelayMinutes: 120,
     reminderRepeatMinutes: 30,
     rowVersion: 'AAAAAAAAB9E=',
   );
@@ -295,7 +294,8 @@ void main() {
     expect(find.text('1 on a trip'), findsOneWidget);
     expect(find.text('1 in transfer'), findsOneWidget);
     expect(find.text('Test Lot A'), findsOneWidget);
-    expect(find.text('3 / 2'), findsOneWidget);
+    expect(find.text('3 / 2 · 150%'), findsOneWidget);
+    expect(find.text('150%'), findsOneWidget); // the overall line above the lots
     expect(find.text('1 over capacity'), findsOneWidget);
     expect(find.text('Test Sedan 3/2'), findsOneWidget); // every type, with or without a capacity
     expect(find.text('Test Van 0'), findsOneWidget);
@@ -862,5 +862,106 @@ void main() {
     expect(find.text('Last seen'), findsNothing);
     expect(find.text('Reset password'), findsNothing);
     expect(find.text('Deactivate'), findsNothing);
+  });
+
+  group('Photo in add and edit forms (D-068)', () {
+    test('saves nothing when unchanged, uploads a new photo, removes only a photo that exists', () async {
+      final calls = <String>[];
+      Future<void> upload(List<int> bytes) async => calls.add('upload ${bytes.length}');
+      Future<void> remove() async => calls.add('remove');
+
+      expect(await savePhotoChoice(null, hadPhoto: true, upload: upload, remove: remove), isNull);
+      expect(await savePhotoChoice(const PhotoChoice.remove(), hadPhoto: false, upload: upload, remove: remove), isNull);
+      expect(await savePhotoChoice(const PhotoChoice.photo([1, 2, 3]), hadPhoto: false, upload: upload, remove: remove), isNull);
+      expect(await savePhotoChoice(const PhotoChoice.remove(), hadPhoto: true, upload: upload, remove: remove), isNull);
+      expect(calls, ['upload 3', 'remove']);
+    });
+
+    test('a failed photo does not fail the save: it returns a message instead', () async {
+      final message = await savePhotoChoice(
+        const PhotoChoice.photo([1]),
+        hadPhoto: false,
+        upload: (_) async => throw const ApiException(code: 'VALIDATION_FAILED', title: 'Invalid', detail: 'Use a JPEG or PNG photo.'),
+        remove: () async {},
+      );
+      expect(message, contains('Use a JPEG or PNG photo.'));
+    });
+
+    testWidgets('offers to add a photo when there is none, or it was removed', (tester) async {
+      PhotoChoice? changed;
+      Widget form(PhotoChoice? choice) => MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: FormPhoto(photoUrl: null, choice: choice, onChanged: (c) => changed = c)),
+      );
+      await tester.pumpWidget(form(null));
+      expect(find.text('Add photo (optional)'), findsOneWidget);
+      await tester.pumpWidget(form(const PhotoChoice.remove()));
+      expect(find.text('Add photo (optional)'), findsOneWidget);
+
+      // The sheet offers camera and gallery; no "Remove photo" without a photo.
+      await tester.tap(find.text('Add photo (optional)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Choose from gallery'), findsOneWidget);
+      expect(find.text('Remove photo'), findsNothing);
+      expect(changed, isNull);
+    });
+  });
+
+  group('Lot fill chart (D-070)', () {
+    const lots = [
+      LotFill(lotId: 1, name: 'North', occupied: 210, capacity: 200),
+      LotFill(lotId: 2, name: 'East', occupied: 150, capacity: 200),
+      LotFill(lotId: 3, name: 'West', occupied: 60, capacity: 150),
+      LotFill(lotId: 4, name: 'Yard', occupied: 3, capacity: 0),
+    ];
+    Widget chart({int? maxRows, VoidCallback? onSeeAll, ValueChanged<LotFill>? onTap}) => MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: LotFillChart(lots: lots, maxRows: maxRows, onSeeAll: onSeeAll, onTap: onTap),
+        ),
+      ),
+    );
+
+    testWidgets('shows the overall fill, each lot with its count and percent, and over capacity', (tester) async {
+      LotFill? opened;
+      await tester.pumpWidget(chart(onTap: (lot) => opened = lot));
+
+      // Overall counts only lots with spaces: 420 of 550.
+      expect(find.text('76%'), findsOneWidget);
+      expect(find.text('full · 420 / 550 spaces occupied'), findsOneWidget);
+      expect(find.text('105%'), findsOneWidget);
+      expect(find.text('10 over capacity'), findsOneWidget);
+      expect(find.text('150 / 200'), findsOneWidget);
+      expect(find.text('75%'), findsOneWidget);
+      expect(find.text('40%'), findsOneWidget);
+      expect(find.text('No spaces set for this lot'), findsOneWidget);
+
+      await tester.tap(find.text('West'));
+      expect(opened?.lotId, 3);
+    });
+
+    testWidgets('shows only the first rows and offers the rest', (tester) async {
+      var seeAll = 0;
+      await tester.pumpWidget(chart(maxRows: 2, onSeeAll: () => seeAll++));
+
+      expect(find.text('North'), findsOneWidget);
+      expect(find.text('East'), findsOneWidget);
+      expect(find.text('West'), findsNothing);
+      await tester.tap(find.text('See all 4 lots'));
+      expect(seeAll, 1);
+    });
+
+    test('colours by how full: green below 70 %, amber from 70 %, red from 90 % or full', () {
+      const c = DmColors.light;
+      expect(fillColor(c, .69), c.primary);
+      expect(fillColor(c, .70), c.warn);
+      expect(fillColor(c, .89), c.warn);
+      expect(fillColor(c, .90), c.danger);
+      expect(fillColor(c, 1.2), c.danger);
+      expect(fillColor(c, .5, isFull: true), c.danger);
+      expect(fillPercent(.725), '73%');
+    });
   });
 }

@@ -7,8 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../state.dart';
 import '../widgets/admin_widgets.dart';
 
-/// A-21: Staff ID prefix (with a live example), the reminder delay (SET-01; repeats every 30 min are fixed, D-045)
-/// and the oldest app versions allowed (D-058), picked from the versions in use, never typed.
+/// A-21: Staff ID prefix (with a live example), how trip reminders work (fixed: from the end of the day, D-069) and
+/// the oldest app versions allowed (D-058), picked from the versions in use, never typed.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -19,7 +19,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _form = GlobalKey<FormState>();
   final _prefix = TextEditingController();
-  final _delay = TextEditingController();
   AppSettings? _settings;
   AppVersions? _versions;
   String? _minStaff;
@@ -45,7 +44,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _minAdmin = s.minAdminAppVersion;
           _error = null;
           _prefix.text = s.staffIdPrefix;
-          _delay.text = '${s.reminderDelayMinutes}';
         });
       }
     } on ApiException catch (error) {
@@ -58,7 +56,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void dispose() {
     _prefix.dispose();
-    _delay.dispose();
     super.dispose();
   }
 
@@ -72,7 +69,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           .read(adminReposProvider)
           .updateSettings(
             staffIdPrefix: _prefix.text,
-            reminderDelayMinutes: int.parse(_delay.text),
             minStaffAppVersion: _minStaff,
             minAdminAppVersion: _minAdmin,
             rowVersion: _settings!.rowVersion,
@@ -164,7 +160,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
     final year = (Gst.today().year % 100).toString().padLeft(2, '0');
-    final delay = int.tryParse(_delay.text);
     return FlowScaffold(
       title: 'Settings',
       bottom: BusyButton(label: 'Save', onPressed: _save),
@@ -201,16 +196,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               FormSection(
                 title: 'Trip reminders',
                 children: [
-                  NumberField(
-                    controller: _delay,
-                    label: 'First reminder after (minutes)',
-                    min: 1,
-                    max: 1440,
-                    errorText: _error?.fieldError('reminderDelayMinutes'),
-                    helperText: delay == null
-                        ? null
-                        : 'The driver is reminded ${formatDuration(Duration(minutes: delay))} after the start, then every '
-                              '${settings.reminderRepeatMinutes} min. The trip shows as overdue from the first reminder.',
+                  Text(
+                    'A trip or transfer still open at midnight (GST) after the day it started is overdue. From then the '
+                    'driver is reminded and admins are alerted every ${settings.reminderRepeatMinutes} min until it ends.',
+                    style: context.text.bodyMedium,
                   ),
                 ],
               ),

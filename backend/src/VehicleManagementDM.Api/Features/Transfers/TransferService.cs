@@ -184,12 +184,11 @@ public sealed class TransferService(
             throw new ConflictException(ErrorCodes.VehicleNotAtLot, "Vehicle moved", $"{vehicle.RegistrationNumber} is no longer at {transfer.FromLot.Name}. Ask an admin.");
         }
 
-        var delay = await db.AppSettings.AsNoTracking().Select(s => s.ReminderDelayMinutes).SingleAsync(cancellationToken);
         var now = Now;
         transfer.Status = TransferStatus.InTransit;
         transfer.DepartedByUserId = staffId;
         transfer.DepartedAtUtc = now;
-        transfer.NextReminderAtUtc = now.AddMinutes(delay);
+        transfer.NextReminderAtUtc = Gst.EndOfDayUtc(now); // same rule as trips: overdue the next day (D-069)
         vehicle.Status = VehicleStatus.Active; // CurrentLotId stays the origin until arrival (TRF-03)
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

@@ -107,6 +107,8 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | POST | `auth/logout` | A,S | Ends the session; clears the cookie |
 | GET | `auth/me` | A,S | Current user, role, staff stats |
 | GET | `auth/me/profile` | A,S | Own profile (part 6, D-066): Profile shape below, without `lockout` |
+| PUT | `auth/me/photo` | A,S | Own photo (D-068): multipart field `file`, JPEG or PNG ≤ 20 MB → Me |
+| DELETE | `auth/me/photo` | A,S | Removes own photo (D-068) → Me with `photoUrl: null`; harmless when there is none |
 | POST | `auth/change-password` | A,S | Own password; ends other sessions |
 
 ```jsonc
@@ -240,6 +242,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | PUT | `staff/{id}/status` | A | `{ "isActive": false, "rowVersion" }`; ends sessions at once (AUTH-07) |
 | POST | `staff/{id}/reset-password` | A | `{ "newPassword": "…" }` (8–128 characters) → 204; unlocks the account and ends its sessions |
 | PUT | `staff/{id}/photo` | A | Multipart, ≤ 20 MB |
+| DELETE | `staff/{id}/photo` | A | Removes the photo (D-068) → Staff |
 | GET | `staff/{id}/trips?from=&to=&page=` | A | Trips and hours (STF-03), see §4.9 |
 | GET | `staff/{id}/profile` | A | Profile with lock-out state (§4.1, D-066) |
 
@@ -262,6 +265,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | GET | `admins/{id}` | A | One admin: `id`, `loginId`, `fullName`, `mobile`, `email`, `photoUrl`, `isActive`, `createdAtUtc`, `rowVersion` |
 | GET | `admins/{id}/profile` | A | Profile with lock-out state (§4.1, D-066) |
 | PUT | `admins/{id}/photo` | A | Multipart field `file`, JPEG or PNG ≤ 20 MB → Admin (D-066) |
+| DELETE | `admins/{id}/photo` | A | Removes the photo (D-068) → Admin |
 | POST | `admins` | A | `{ "fullName", "mobile", "email", "password" }` → `ADM2600002` |
 | PUT | `admins/{id}` | A | Edit name, mobile, email, plus `rowVersion` |
 | PUT | `admins/{id}/status` | A | `{ "isActive", "rowVersion" }`; not yourself (`CANNOT_DEACTIVATE_SELF`) |
@@ -455,7 +459,10 @@ A vehicle with an open transfer can't start a trip (`VEHICLE_IN_TRANSFER`), and 
       { "lot": { "id", "code", "name" }, "capacity": 60, "occupied": 61, "category": null, "type": null },
       { "lot": { … }, "capacity": 4, "occupied": 5, "category": "Truck", "type": "Garbage truck" } ],
     "transfersWaiting": 2, "transfersWaitingList": [ /* Transfer, up to 20 */ ],
-    "openRequests": 1, "openRequestList": [ /* TripRequest waiting, oldest first, up to 20 (D-064) */ ] } }
+    "openRequests": 1, "openRequestList": [ /* TripRequest waiting, oldest first, up to 20 (D-064) */ ] },
+  "lotFill": [   // active lots, fullest first; lots with no spaces set (capacity 0) last (D-070)
+    { "lotId": 4, "name": "Al Qusais Depot", "occupied": 61, "capacity": 60 },   // occupied can exceed capacity
+    { "lotId": 2, "name": "Deira Yard", "occupied": 30, "capacity": 50 } ] }
 
 // GET parking (D-065). Vehicles by registration. A vehicle leaving by transfer still counts at its lot until it
 // arrives (TRF-03), with its transfer as "activity"; "kind": Trip | TransferWaiting | TransferOnTheWay.
@@ -477,7 +484,7 @@ A vehicle with an open transfer can't start a trip (`VEHICLE_IN_TRANSFER`), and 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `settings` | `{ "staffIdPrefix": "DM", "reminderDelayMinutes": 120, "reminderRepeatMinutes": 30, "minStaffAppVersion": "1.0.3" \| null, "minAdminAppVersion": null, "rowVersion" }` |
-| PUT | `settings` | `{ "staffIdPrefix": "DM", "reminderDelayMinutes": 120, "minStaffAppVersion", "minAdminAppVersion", "rowVersion" }`. Prefix 1–5 letters, not `ADM` (`INVALID_ID_PREFIX`); delay 1–1,440 minutes; repeat fixed at 30 (D-045). Minimums (D-058): `major.minor.patch` or null (none); a new value must be a version some app of that kind has reported, and the admin minimum can't be above the caller's own `X-App-Version` (both `VALIDATION_FAILED` on the field). Applies at once |
+| PUT | `settings` | `{ "staffIdPrefix": "DM", "minStaffAppVersion", "minAdminAppVersion", "rowVersion" }`. Prefix 1–5 letters, not `ADM` (`INVALID_ID_PREFIX`); repeat fixed at 30 (D-045). `reminderDelayMinutes` is no longer used: ignored if sent, still returned for DM Admin before 1.1.2 (D-069; reminders start at midnight GST after the start day). Minimums (D-058): `major.minor.patch` or null (none); a new value must be a version some app of that kind has reported, and the admin minimum can't be above the caller's own `X-App-Version` (both `VALIDATION_FAILED` on the field). Applies at once |
 | GET | `settings/app-versions` | D-058: versions in use by active people, newest first, for picking a minimum: `{ "staff": [ { "version": "1.0.3", "people": 5 } ], "staffNotSeen": 1, "admin": [ … ], "adminNotSeen": 0 }`. `…NotSeen` = active people whose app has not reported a version yet (blocked by any minimum) |
 | GET | `audit-logs?userId=&entityType=&entityId=&from=&to=&page=` | AUD-02 ✅: `{ items: [ { "id", "atUtc", "user": { "id", "loginId", "fullName" }, "action", "entityType", "entityId", "before": { … }, "after": { … } } ], … }`. Actions: Create, Update, Delete, Deactivate, Reactivate, StatusChange, LocationResolve, PasswordReset, PasswordChange |
 
@@ -500,6 +507,9 @@ A vehicle with an open transfer can't start a trip (`VEHICLE_IN_TRANSFER`), and 
 |---|---|---|
 | 0.1 | 2026-11-26 | First contract draft (M0) |
 | 0.2 | 2026-11-26 | Approved; cancel / swap-out vehicle rule (D-043) |
+| 1.10 | 2026-12-08 | D-070: dashboard `lotFill` (active lots: `lotId`, `name`, `occupied`, `capacity`, fullest first) |
+| 1.9 | 2026-12-08 | D-069: first reminder / overdue at midnight GST after the trip started or the transfer left (`nextReminderAtUtc`); `PUT settings` drops `reminderDelayMinutes` (ignored), `GET settings` still returns it for older apps |
+| 1.8 | 2026-12-08 | D-068 photos: `PUT` and `DELETE auth/me/photo` (own, staff or admin); `DELETE staff/{id}/photo`, `DELETE admins/{id}/photo` |
 | 1.7 | 2026-12-05 | D-066 profiles: `GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`; `PUT admins/{id}/photo`; Admin gains `photoUrl`. The app version a person last used is refreshed at least every 5 minutes, so it also gives "last seen" |
 | 1.6 | 2026-12-05 | D-065: `GET parking`; dashboard `lotsOverCapacity` rows gain `category` and `type` (a row per vehicle type over its capacity) |
 | 1.5 | 2026-12-05 | D-064 emergency requests: `POST trips/{id}/requests`; `trip-requests` list, `cancel-trip`, `change-driver`, `dismiss`; Trip `requests`; TripSummary `hasOpenRequest`; dashboard `openRequests`; notifications `TripRequestOpened`, `TripRequestDone`, `TripRequestDismissed`, `TripAssigned`; staff `trips/{id}/cancel` and `/handover` retired (`EMERGENCY_REQUEST_REQUIRED`); `staff/handover-candidates` retired (`EMERGENCY_REQUEST_REQUIRED`); `HANDOVER_TARGET_INVALID` removed; `REQUEST_KIND_MISMATCH` added; drivers see only their own requests on a trip. Admin end re-checks the trip's driver and vehicle under lock (`CONCURRENCY_CONFLICT`) |

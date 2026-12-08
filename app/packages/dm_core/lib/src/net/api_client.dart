@@ -92,6 +92,9 @@ class ApiClient {
   /// For PUT calls that answer 204 No Content.
   Future<void> putNoContent(String path, {Object? body}) => _send(() => _dio.put<Object?>(path, data: body), (_) {});
 
+  Future<T> delete<T>(String path, {required T Function(Object? json) parse}) =>
+      _send(() => _dio.delete<Object?>(path), parse);
+
   /// For DELETE calls (with an optional JSON body) that answer 204 No Content.
   Future<void> deleteNoContent(String path, {Object? body}) =>
       _send(() => _dio.delete<Object?>(path, data: body), (_) {});

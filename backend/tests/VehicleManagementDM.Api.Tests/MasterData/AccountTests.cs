@@ -123,6 +123,7 @@ public sealed class AccountTests(ApiFactory factory)
     {
         var admin = await factory.AdminClientAsync();
         var settings = await ApiAssert.OkAsync<SettingsResponse>(await admin.GetAsync("/api/v1/settings"));
+        var delay = settings.ReminderDelayMinutes;
         try
         {
             var reserved = await admin.PutAsJsonAsync("/api/v1/settings", new { staffIdPrefix = "adm", reminderDelayMinutes = 120, rowVersion = settings.RowVersion });
@@ -132,7 +133,8 @@ public sealed class AccountTests(ApiFactory factory)
                 "/api/v1/settings", new { staffIdPrefix = "xy", reminderDelayMinutes = 90, rowVersion = settings.RowVersion }));
             var staff = await admin.CreateStaffAsync();
 
-            Assert.Equal(("XY", 90, 30), (settings.StaffIdPrefix, settings.ReminderDelayMinutes, settings.ReminderRepeatMinutes));
+            // DM Admin before 1.1.2 still sends reminderDelayMinutes; it is ignored (D-069).
+            Assert.Equal(("XY", delay, 30), (settings.StaffIdPrefix, settings.ReminderDelayMinutes, settings.ReminderRepeatMinutes));
             Assert.StartsWith("XY", staff.LoginId);
         }
         finally

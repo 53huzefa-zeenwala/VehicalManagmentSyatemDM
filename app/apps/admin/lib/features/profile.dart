@@ -4,12 +4,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../state.dart';
-import '../widgets/admin_widgets.dart';
 
 /// C-05: the admin's photo and details, status, app version, activity this month and all time, the trips they closed
 /// and transfers they created (roadmap part 6), theme, change password, log out.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  /// Own photo through `auth/me/photo` (D-068), then everything that shows it reloads.
+  Future<void> _savePhoto(BuildContext context, WidgetRef ref, Future<Me> Function(Repos repos) save) async {
+    // Read before the await: this screen may be gone when the upload finishes.
+    final repos = ref.read(reposProvider);
+    final session = ref.read(sessionProvider.notifier);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final me = await save(repos);
+    container
+      ..invalidate(myProfileProvider)
+      ..invalidate(adminAccountProvider(me.id))
+      ..invalidate(adminsProvider);
+    await session.refreshMe();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,40 +40,12 @@ class ProfileScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(gradient: c.hero, borderRadius: BorderRadius.circular(DmSize.rHero)),
-              child: Row(
-                children: [
-                  PhotoEditor(
-                    photoUrl: me.photoUrl,
-                    size: 72,
-                    placeholder: Avatar(name: me.fullName, size: 60),
-                    upload: (bytes) async {
-                      // Read before the await: this screen may be gone when the upload finishes.
-                      final repos = ref.read(adminReposProvider);
-                      final session = ref.read(sessionProvider.notifier);
-                      final container = ProviderScope.containerOf(context, listen: false);
-                      await repos.uploadAdminPhoto(me.id, bytes);
-                      container
-                        ..invalidate(myProfileProvider)
-                        ..invalidate(adminAccountProvider(me.id))
-                        ..invalidate(adminsProvider);
-                      await session.refreshMe();
-                    },
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(me.fullName, style: dmStyle(20, FontWeight.w800, color: Colors.white)),
-                        Text('Admin · ${me.loginId}', style: dmStyle(13, FontWeight.w600, color: Colors.white70)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            ProfileHeader(
+              name: me.fullName,
+              subtitle: 'Admin · ${me.loginId}',
+              photoUrl: me.photoUrl,
+              upload: (bytes) => _savePhoto(context, ref, (repos) => repos.uploadMyPhoto(bytes)),
+              remove: () => _savePhoto(context, ref, (repos) => repos.removeMyPhoto()),
             ),
             const SizedBox(height: DmSize.gap),
             AppCard(

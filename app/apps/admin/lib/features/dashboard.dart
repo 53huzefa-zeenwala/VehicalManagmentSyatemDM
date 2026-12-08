@@ -9,7 +9,7 @@ import '../widgets/admin_widgets.dart';
 import '../widgets/live_refresh.dart';
 import 'live.dart';
 
-/// A-01: today's figures (GST day), trips per hour, then what needs attention. Reloads every 30 s while on screen,
+/// A-01: today's figures (GST day), how full the lots are (D-070), trips per hour, then what needs attention. Reloads every 30 s while on screen,
 /// on return to the tab and on pull (D-065).
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -76,6 +76,15 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (d.lotFill.isNotEmpty) ...[
+                  const SectionLabel('Lot fill'),
+                  LotFillChart(
+                    lots: d.lotFill,
+                    maxRows: 5,
+                    onTap: (_) => showLiveTab(context, LiveView.parking),
+                    onSeeAll: () => showLiveTab(context, LiveView.parking),
+                  ),
+                ],
                 const SectionLabel('Trips started per hour (today)'),
                 AppCard(
                   child: BarChart(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -228,5 +230,32 @@ void main() {
     expect(find.text('10h 00m'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('No transfers given yet.'), 200);
     expect(find.text('No trips yet.'), findsOneWidget);
+  });
+
+  testWidgets('profile header: round photo with a pencil badge, name and role, centred (D-071)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
+          myProfileProvider.overrideWith((ref) => Completer<Profile>().future),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ProfileScreen())),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text(_me.fullName), findsOneWidget);
+    expect(find.text('Staff · driver · ${_me.loginId}'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Add photo')), findsOneWidget);
+    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+    expect(find.byType(ClipOval), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.edit_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.text('Choose from gallery'), findsOneWidget);
+    expect(find.text('Remove photo'), findsNothing); // nothing to remove yet
+    semantics.dispose();
   });
 }

@@ -10,7 +10,10 @@ public class AppSetting
     /// <summary>Prefix of new staff IDs. Letters only; never "ADM" (D-037).</summary>
     public string StaffIdPrefix { get; set; } = "DM";
 
-    /// <summary>Minutes from trip start / transfer departure to the first reminder (default 120, D-043).</summary>
+    /// <summary>
+    /// No longer used (D-069: reminders start at the end of the GST day). Kept only so DM Admin before 1.1.2 can still
+    /// read its Settings; drop once every admin app is 1.1.2 or newer.
+    /// </summary>
     public int ReminderDelayMinutes { get; set; } = 120;
 
     /// <summary>Minutes between later reminders (30, D-009).</summary>

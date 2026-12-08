@@ -213,6 +213,14 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
                       }
                       _reload();
                     },
+                    remove: () async {
+                      final session = ref.read(sessionProvider.notifier);
+                      await ref.read(adminReposProvider).removeAdminPhoto(id);
+                      if (isMe) {
+                        await session.refreshMe();
+                      }
+                      _reload();
+                    },
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -298,7 +306,7 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
   }
 }
 
-/// A-17 form: name, mobile, email; on create also the first password. The Admin ID (ADM + YY + 5 digits) is made
+/// A-17 form: photo (D-068), name, mobile, email; on create also the first password. The Admin ID (ADM + YY + 5 digits) is made
 /// by the server (D-037).
 class AdminFormScreen extends ConsumerStatefulWidget {
   const AdminFormScreen({super.key, this.id});
@@ -316,6 +324,7 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   AdminAccount? _existing;
+  PhotoChoice? _photo;
   ApiException? _error;
   bool _loaded = false;
 
@@ -374,11 +383,12 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
           email: _email.text,
           rowVersion: _existing!.rowVersion,
         );
+        final photoProblem = await _savePhoto(widget.id!, hadPhoto: _existing!.photoUrl != null);
         if (widget.id == ref.read(meProvider).id) {
           await ref.read(sessionProvider.notifier).refreshMe();
         }
         if (mounted) {
-          showMessage(context, 'Saved.');
+          showMessage(context, photoProblem ?? 'Saved.');
           context.pop(true);
         }
         return;
@@ -389,10 +399,14 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
         email: _email.text,
         password: _password.text,
       );
+      final photoProblem = await _savePhoto(created.id, hadPhoto: false);
       if (mounted) {
         await showCredentials(context, title: 'Admin added', loginId: created.loginId, password: _password.text);
       }
       if (mounted) {
+        if (photoProblem != null) {
+          showMessage(context, photoProblem);
+        }
         context.pop(true);
       }
     } on ApiException catch (error) {
@@ -401,6 +415,16 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
         showSaveError(context, error, onReload: _load);
       }
     }
+  }
+
+  Future<String?> _savePhoto(int id, {required bool hadPhoto}) {
+    final repos = ref.read(adminReposProvider);
+    return savePhotoChoice(
+      _photo,
+      hadPhoto: hadPhoto,
+      upload: (bytes) => repos.uploadAdminPhoto(id, bytes),
+      remove: () => repos.removeAdminPhoto(id),
+    );
   }
 
   @override
@@ -420,6 +444,7 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              FormPhoto(photoUrl: _existing?.photoUrl, choice: _photo, onChanged: (choice) => setState(() => _photo = choice)),
               FormSection(title: 'Details', children: accountFields(name: _name, mobile: _mobile, email: _email, error: _error)),
               if (!_isEdit)
                 FormSection(

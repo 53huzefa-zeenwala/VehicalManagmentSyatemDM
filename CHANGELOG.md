@@ -2,6 +2,35 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-12-08 — Profile header (D-071)
+
+- Both apps: the own-profile page starts with a round photo with a pencil badge, the name and role centred below (was a green card with the photo on the left). Tap the photo or pencil to take, choose or remove a photo.
+- dm_core: `PhotoEditor(circle: true)`, `ProfileHeader`.
+- Tests: Flutter +1 (header and photo menu on DM Staff Profile).
+
+## 2026-12-08 — Lot fill bars (D-070)
+
+- API: `GET dashboard` returns `lotFill`, every active lot's occupied and capacity, fullest first.
+- Admin app: Dashboard "Lot fill" card (overall percent, the 5 fullest lots with occupied / capacity and percent, "See all" and tap open Live · Parking). Live · Parking shows the overall percent above the lots and each lot's percent.
+- Both apps: capacity bars coloured green below 70 %, amber from 70 %, red from 90 % or full (was amber from 85 %, red only when full).
+- Tests: backend +1 (lot fill rows and order), Flutter +3 (chart, see all, colour rule); Parking test updated.
+
+## 2026-12-08 — Overdue from midnight (D-069)
+
+- API: a trip or transfer becomes overdue, and its first reminder goes out, at 00:00 GST after the day it started (left), then every 30 minutes as before. Before that no reminder or overdue alert. `Gst.EndOfDayUtc`.
+- Migration `RemindersAtEndOfDay` (data only): open trips and transfers not yet past their midnight are rescheduled and stop showing as overdue.
+- Settings: reminder delay removed. `PUT settings` ignores `reminderDelayMinutes`; `GET` still returns it so DM Admin 1.1.1 keeps working. DM Admin Settings explains the rule instead.
+- Tests: 156 backend (+4 end-of-day cases; trip start and settings tests now check the new rule), 79 Flutter.
+
+## 2026-12-08 — Profile photos (D-068)
+
+- API: `PUT`/`DELETE auth/me/photo` (anyone, own photo) → Me; `DELETE staff/{id}/photo` and `DELETE admins/{id}/photo` (admins). A removed or replaced photo's file is deleted after the account stops pointing at it.
+- Admin app: add and edit forms for staff and admins have a photo (camera or gallery, optional), saved right after the account; a failed photo leaves the account saved and says so. Staff and admin detail screens and your own profile can also remove the photo. Own profile uses `auth/me/photo`.
+- Staff app: drivers can set or remove their own photo on Profile.
+- Versions: DM Staff 1.1.2 (+2007), DM Admin 1.1.2 (+6). They need the API with these endpoints.
+- `pickPhoto` and `PhotoEditor` moved from the admin app to `dm_core` (with `image_picker`); a refused camera or gallery permission shows a message instead of failing silently.
+- Tests: backend +2 (own photo set, replace, remove; admin remove and role checks), Flutter +3 (form photo save rules, failed photo message, add-photo sheet).
+
 ## 2026-12-05 — Push fixes, v1.1.1
 
 - Push: Android showed every push as dated year 0001 ("2032y" ago) because the Firebase Admin SDK sends `event_time` = `DateTime.MinValue` unless it is set. Pushes now carry the notification's own time.
