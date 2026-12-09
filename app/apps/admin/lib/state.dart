@@ -48,6 +48,11 @@ final activeLotsProvider = FutureProvider.autoDispose<List<Lot>>(
 
 final lotProvider = FutureProvider.autoDispose.family<Lot, int>((ref, id) => ref.watch(adminReposProvider).lot(id));
 
+/// Vehicles parked at a lot now, for its detail screen (D-077).
+final lotVehiclesProvider = FutureProvider.autoDispose.family<List<LotVehicle>, int>(
+  (ref, id) => ref.watch(reposProvider).lotVehicles(id),
+);
+
 /// Categories with their types, inactive ones included.
 final categoriesProvider = FutureProvider.autoDispose<List<VehicleCategory>>(
   (ref) => ref.watch(adminReposProvider).categories(),

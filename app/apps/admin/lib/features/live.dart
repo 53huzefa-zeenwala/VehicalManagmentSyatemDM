@@ -206,19 +206,13 @@ class TripRow extends StatelessWidget {
 }
 
 /// Parking (D-065): every lot with its occupancy per vehicle type and the vehicles counted there, then vehicles out on
-/// a trip and vehicles not at any lot. Tap a lot to list its vehicles.
-class _LiveParking extends ConsumerStatefulWidget {
+/// a trip and vehicles not at any lot. Tap a lot to open its detail: a bar per type and the vehicles parked there
+/// (D-077).
+class _LiveParking extends ConsumerWidget {
   const _LiveParking();
 
   @override
-  ConsumerState<_LiveParking> createState() => _LiveParkingState();
-}
-
-class _LiveParkingState extends ConsumerState<_LiveParking> {
-  final _open = <int>{};
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final parking = ref.watch(parkingProvider);
     return LiveRefresh(
       provider: parkingProvider,
@@ -274,12 +268,7 @@ class _LiveParkingState extends ConsumerState<_LiveParking> {
                 ),
                 const SizedBox(height: 10),
                 for (final lot in p.lots) ...[
-                  _ParkingLotCard(
-                    lot: lot,
-                    open: _open.contains(lot.lot.id),
-                    onToggle: () =>
-                        setState(() => _open.contains(lot.lot.id) ? _open.remove(lot.lot.id) : _open.add(lot.lot.id)),
-                  ),
+                  _ParkingLotCard(lot: lot),
                   const SizedBox(height: 10),
                 ],
               ],
@@ -304,11 +293,9 @@ class _LiveParkingState extends ConsumerState<_LiveParking> {
 }
 
 class _ParkingLotCard extends StatelessWidget {
-  const _ParkingLotCard({required this.lot, required this.open, required this.onToggle});
+  const _ParkingLotCard({required this.lot});
 
   final ParkingLotView lot;
-  final bool open;
-  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -316,7 +303,7 @@ class _ParkingLotCard extends StatelessWidget {
     final free = total.available;
     return AppCard(
       flat: !lot.isActive,
-      onTap: onToggle,
+      onTap: () => context.push('/lots/${lot.lot.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -362,12 +349,9 @@ class _ParkingLotCard extends StatelessWidget {
                   style: context.text.labelMedium,
                 ),
               ),
-              if (lot.vehicles.isNotEmpty)
-                Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: context.dm.text3),
+              Icon(Icons.chevron_right_rounded, color: context.dm.text3),
             ],
           ),
-          if (open)
-            for (final v in lot.vehicles) _ParkingVehicleRow(vehicle: v),
         ],
       ),
     );

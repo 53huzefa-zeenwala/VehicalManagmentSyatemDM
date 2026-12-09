@@ -80,10 +80,12 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-069 | 2026-12-08 | Business logic | Trips and transfers become overdue (first reminder, admin alert) at midnight GST after the day they started; reminder delay setting removed | Approved; transfer part removed and reminders go to admins only (D-072) |
 | D-070 | 2026-12-08 | UX | Lot fill as progress bars: overall % plus one bar per lot, fullest first, coloured green / amber / red at 70 % and 90 % | Approved |
 | D-071 | 2026-12-08 | UX | Own-profile header in both apps: round photo with a pencil badge, name and role centred below | Approved |
-| D-072 | 2026-12-08 | Business logic | Staff become Guards: one lot each, scan vehicles Out (start, guard signs) and In (end, one confirm); no driver; transfers, swap, emergency requests, destinations and the Staff hours report removed | Approved |
+| D-072 | 2026-12-08 | Business logic | Staff become Guards: one lot each, scan vehicles Out (start, guard signs) and In (end, one confirm); no driver; transfers, swap, emergency requests, destinations and the Staff hours report removed | Approved; start screen and "scanner opens again after Start/End" superseded by D-076 (2026-12-09) |
 | D-073 | 2026-12-08 | Database | One vehicle per trip: trip segments dropped, old trips migrated | Approved |
 | D-074 | 2026-12-08 | Process | Guard rework: design review (screenshots PDF) before building; old code deleted as each part is replaced, no dead code in apps or API; code before it tagged `v1.1.2` | Approved |
 | D-075 | 2026-12-08 | Database | Guard rework data migration: removed features' rows deleted (backup first), cancelled trips become admin-ended, removed notification types deleted, both minimum app versions set to 2.0.0 | Approved |
+| D-076 | 2026-12-09 | UX/UI | DM Guard opens on a Home tab (Scan button, own lot's free spaces, last 5 Outs/Ins); tabs Home · Trips · Scan (raised centre) · My lot · Profile; My lot shows only the guard's own lot; after Start/End the guard lands on Home; Android back asks before closing either app | Approved |
+| D-077 | 2026-12-09 | UX/UI | Lot detail in both apps: a fill bar per vehicle type with the vehicles parked there now listed under it. Admin opens it from Live → Parking (cards no longer expand) and Manage → Lots; tapping a vehicle opens it. Guard opens it from the Home lot card and My lot, own lot only (API refuses other lots); vehicles not tappable. New `GET lots/{id}/vehicles` | Approved |
 
 ---
 
@@ -1258,3 +1260,33 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Alternatives considered:** keep removed features' rows read-only; keep cancelled as its own status; keep old notifications.
 - **Status:** Approved
 - **Impact:** `GuardRework` migration (tested against old-shape data in `GuardReworkMigrationTests`); DEPLOYMENT.md: backup before deploy, then hand out both 2.0.0 apps.
+
+## D-076 — DM Guard Home tab; ask before closing the apps
+
+- **Date:** 2026-12-09
+- **Category:** UX/UI
+- **Decision:** Owner's request during the 2.0.0 phone test, with answers to four questions:
+  - **Home is the first screen** of DM Guard, not the scanner. It shows a large **Scan vehicle** button, the guard's lot with its **free spaces** (free of total and a fill bar, no per-type detail), and the guard's **last 5 Outs and Ins** (vehicle, Out or In, time; tap opens the trip). A guard with no lot sees the "No lot set" message there.
+  - **Tabs:** Home · Trips · **Scan** (raised centre button) · **My lot** · Profile.
+  - **My lot** (was Lots) shows **only the guard's own lot**: free spaces in total and per vehicle type. Other lots are no longer listed in DM Guard (owner, same day). The API still returns all active lots to guards; only the app changed.
+  - **After Start trip or End trip** the guard lands on **Home**, which confirms the action ("Trip started · plate · time", with any lot warning) and lists it first.
+  - **Android back:** on a tab other than the first it goes to the first tab; on the first tab it asks "Quit DM Guard?" (or DM Admin) before closing. Both apps.
+  - The "last 5" list includes Ins of trips other guards started, so `GET /trips/mine` gains a `recent` list (additive).
+- **Reasoning:** Owner's request and answers (2026-12-09).
+- **Alternatives considered:** 4 tabs with Scan only on Home; listing every scan (needs new storage); per-type spaces on Home; returning to the scanner after each action (D-072).
+- **Status:** Approved
+- **Impact:** Supersedes D-072's "scanner is the home screen" and "scanner opens again after Start or End". Guard app (Home, shell, router, sign, vehicle, lots), dm_core (`ConfirmExit`, `GuardTrips.recent`), admin shell, `TripQueries.GuardTripsAsync`; UX_ARCHITECTURE, API_DOCUMENTATION, CHANGELOG, KNOWLEDGE_BASE.
+
+## D-077 — Lot detail: fill bar per type with its parked vehicles
+
+- **Date:** 2026-12-09
+- **Category:** UX/UI
+- **Decision:** Owner's request ("on lot click open detail page show bar wise type filled and vehicle parked on it at the moment, on both apps"), with answers to four questions:
+  - **Layout:** the lot's summary card, then one card per vehicle type: name, category, "occupied / capacity" with free (or over-capacity) count and a fill bar, then the plates of that type parked there now (with make, model, colour; maintenance/inactive badge when not available). A type with no capacity set shows its count without a bar. Baseline vehicles (counted before go-live) are in the numbers but not listed, and the card says so.
+  - **DM Admin:** opens from **Live → Parking** lot cards (which no longer expand in place) and from **Manage → Lots** (existing A-18 detail, its "By vehicle type" rows replaced). Tapping a vehicle opens its page.
+  - **DM Guard:** opens from the Home lot card and the My lot card; **own lot only**. Vehicles are not tappable (guards have no vehicle page).
+  - **API:** new `GET lots/{id}/vehicles` (vehicles whose current lot is this one, by registration). Admins: any lot. Guards: their own lot only, else 403.
+- **Reasoning:** Owner's request and answers (2026-12-09).
+- **Alternatives considered:** a flat list with a type column; expanding the Live card in place (kept the screen long); letting guards view other lots.
+- **Status:** Approved
+- **Impact:** `LotsController`, `LotService.VehiclesAsync`, `LotVehicleResponse`; dm_core (`LotVehicle`, `lotVehicles`, `LotTypeBreakdown`); admin Live Parking and lot detail; guard `/lot` (G-06a), Home and My lot. UX_ARCHITECTURE, API_DOCUMENTATION, CHANGELOG, KNOWLEDGE_BASE.

@@ -427,17 +427,35 @@ class TripSummary {
   bool get isActive => status == TripStatus.active;
 }
 
-/// `GET trips/mine` (G-05): open trips the guard started (overdue first) and those that ended today (GST).
+/// `GET trips/mine`: open trips the guard started (overdue first) and those that ended today (G-05, GST), and the
+/// guard's last Outs and Ins, newest first (Home, D-076).
 class GuardTrips {
-  const GuardTrips({required this.open, required this.endedToday});
+  const GuardTrips({required this.open, required this.endedToday, required this.recent});
 
   factory GuardTrips.fromJson(Json json) => GuardTrips(
     open: asList(json['open'], TripSummary.fromJson),
     endedToday: asList(json['endedToday'], TripSummary.fromJson),
+    recent: asList(json['recent'], GuardActionEntry.fromJson),
   );
 
   final List<TripSummary> open;
   final List<TripSummary> endedToday;
+  final List<GuardActionEntry> recent;
+}
+
+/// One Out (the guard started the trip) or In (the guard ended it).
+class GuardActionEntry {
+  const GuardActionEntry({required this.isOut, required this.atUtc, required this.trip});
+
+  factory GuardActionEntry.fromJson(Json json) => GuardActionEntry(
+    isOut: json['action'] == 'Out',
+    atUtc: utc(json, 'atUtc'),
+    trip: TripSummary.fromJson(asJson(json['trip'])),
+  );
+
+  final bool isOut;
+  final DateTime atUtc;
+  final TripSummary trip;
 }
 
 class PagedResult<T> {
@@ -484,6 +502,43 @@ class LotTotals {
   final bool isOverCapacity;
 
   double get fill => capacity <= 0 ? 0 : (occupied / capacity).clamp(0, 1).toDouble();
+}
+
+/// `GET lots/{id}/vehicles` (D-077): a vehicle parked at the lot now.
+class LotVehicle {
+  const LotVehicle({
+    required this.id,
+    required this.registrationNumber,
+    required this.vehicleTypeId,
+    required this.category,
+    required this.type,
+    required this.brand,
+    required this.model,
+    required this.colour,
+    required this.status,
+  });
+
+  factory LotVehicle.fromJson(Json json) => LotVehicle(
+    id: integer(json, 'id'),
+    registrationNumber: str(json, 'registrationNumber'),
+    vehicleTypeId: integer(json, 'vehicleTypeId'),
+    category: str(json, 'category'),
+    type: str(json, 'type'),
+    brand: str(json, 'brand'),
+    model: str(json, 'model'),
+    colour: str(json, 'colour'),
+    status: enumOf(VehicleStatus.values, json['status'], VehicleStatus.available),
+  );
+
+  final int id;
+  final String registrationNumber;
+  final int vehicleTypeId;
+  final String category;
+  final String type;
+  final String brand;
+  final String model;
+  final String colour;
+  final VehicleStatus status;
 }
 
 class LotTypeOccupancy {

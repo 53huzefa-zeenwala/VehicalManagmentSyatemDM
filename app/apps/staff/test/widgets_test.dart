@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:staff/features/home.dart';
 import 'package:staff/features/lots.dart';
 import 'package:staff/features/profile.dart';
 import 'package:staff/features/scan.dart';
@@ -103,12 +104,30 @@ VehicleLookup _lookup({
   'space': space,
 });
 
+Map<String, Object?> _lot(Map<String, Object?> ref) => {
+  ...ref,
+  'address': 'Somewhere',
+  'contactName': 'Test Contact',
+  'contactNumber': '+971500000001',
+  'opensAt': null,
+  'closesAt': null,
+  'lotType': 'Open',
+  'isActive': true,
+  'baselineOccupied': 0,
+  'total': {'capacity': 30, 'occupied': 10, 'available': 20, 'isFull': false, 'isOverCapacity': false},
+  'byType': <Object>[],
+  'rowVersion': 'AAAAAAAAB9E=',
+};
+
 /// Pumps [home] signed in as [me], inside a router so push/go work.
 Future<void> _pump(WidgetTester tester, Widget home, {Me me = _me, List<Override> overrides = const []}) async {
   final router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (_, _) => Scaffold(body: home)),
+      GoRoute(path: '/home', builder: (_, _) => const Scaffold(body: Text('home'))),
       GoRoute(path: '/scan', builder: (_, _) => const Scaffold(body: Text('scanner'))),
+      GoRoute(path: '/lots', builder: (_, _) => const Scaffold(body: Text('lots'))),
+      GoRoute(path: '/lot', builder: (_, _) => const Scaffold(body: Text('lot detail'))),
       GoRoute(path: '/sign', builder: (_, _) => const Scaffold(body: Text('sign'))),
       GoRoute(path: '/trips/:id', builder: (_, state) => Scaffold(body: Text('trip ${state.pathParameters['id']}'))),
     ],
@@ -175,6 +194,79 @@ void main() {
     await tester.pump();
 
     expect(find.text('The ID or password is incorrect.'), findsOneWidget);
+  });
+
+  testWidgets('G-00: Home confirms the last action, opens Scan, shows free spaces and the last Outs and Ins', (tester) async {
+    final now = DateTime.now().toUtc();
+    await _pump(
+      tester,
+      const HomeScreen(),
+      overrides: [
+        lastActionProvider.overrideWith((ref) => LastAction(started: false, registration: 'TEST-1001', atUtc: now)),
+        lotsProvider.overrideWith((ref) async => [Lot.fromJson(_lot(_lotB)), Lot.fromJson(_lot(_lotA))]),
+        myTripsProvider.overrideWith(
+          (ref) async => GuardTrips.fromJson({
+            'open': <Object>[],
+            'endedToday': <Object>[],
+            'recent': [
+              {'action': 'In', 'atUtc': now.toIso8601String(), 'trip': _summary(open: false, startedBy: _otherGuard)},
+              {'action': 'Out', 'atUtc': now.toIso8601String(), 'trip': _summary(id: 43)},
+            ],
+          }),
+        ),
+      ],
+    );
+    await tester.pump();
+
+    expect(find.text('Hello, Test'), findsOneWidget);
+    expect(find.textContaining('Trip ended · TEST-1001'), findsOneWidget);
+    expect(find.text('20'), findsOneWidget);
+    expect(find.text('free of 30'), findsOneWidget);
+    expect(find.text('Test Lot A'), findsOneWidget); // only your lot
+    await tester.scrollUntilVisible(find.textContaining('from Test Lot B'), 200);
+    expect(find.textContaining('at Test Lot A'), findsOneWidget);
+    expect(find.widgetWithText(StatusBadge, 'Out'), findsOneWidget);
+    expect(find.widgetWithText(StatusBadge, 'In'), findsOneWidget);
+
+    await tester.tap(find.textContaining('from Test Lot B'));
+    await tester.pumpAndSettle();
+    expect(find.text('trip 43'), findsOneWidget);
+  });
+
+  testWidgets('G-00: Scan vehicle on Home opens the Scan tab', (tester) async {
+    await _pump(
+      tester,
+      const HomeScreen(),
+      overrides: [
+        lotsProvider.overrideWith((ref) async => <Lot>[]),
+        myTripsProvider.overrideWith(
+          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'endedToday': <Object>[], 'recent': <Object>[]}),
+        ),
+      ],
+    );
+    await tester.pump();
+
+    expect(find.text('Nothing yet'), findsOneWidget);
+    await tester.tap(find.text('Scan vehicle'));
+    await tester.pumpAndSettle();
+    expect(find.text('scanner'), findsOneWidget);
+  });
+
+  testWidgets('G-00: a guard with no lot sees why on Home, with no Scan button', (tester) async {
+    await _pump(
+      tester,
+      const HomeScreen(),
+      me: _meNoLot,
+      overrides: [
+        myTripsProvider.overrideWith(
+          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'endedToday': <Object>[], 'recent': <Object>[]}),
+        ),
+      ],
+    );
+    await tester.pump();
+
+    expect(find.text('No lot set for you yet'), findsOneWidget);
+    expect(find.text('Scan vehicle'), findsNothing);
   });
 
   testWidgets('G-01b: a guard with no lot is asked to get one, and Check again picks it up', (tester) async {
@@ -268,7 +360,7 @@ void main() {
     await tester.tap(find.text('End trip'));
     await tester.pumpAndSettle();
     expect(ended, [42]);
-    expect(find.text('scanner'), findsOneWidget);
+    expect(find.text('home'), findsOneWidget); // D-076: Home confirms it
   });
 
   testWidgets('G-03: Start trip waits for the signature', (tester) async {
@@ -288,6 +380,7 @@ void main() {
       overrides: [
         myTripsProvider.overrideWith(
           (ref) async => GuardTrips.fromJson({
+            'recent': <Object>[],
             'open': [_summary(overdue: true)],
             'endedToday': [
               _summary(id: 43, open: false),
@@ -315,31 +408,59 @@ void main() {
     expect(find.text('trip 43'), findsOneWidget);
   });
 
-  testWidgets('G-06: your lot is listed first and marked', (tester) async {
-    Map<String, Object?> lot(Map<String, Object?> ref) => {
-      ...ref,
-      'address': 'Somewhere',
-      'contactName': 'Test Contact',
-      'contactNumber': '+971500000001',
-      'opensAt': null,
-      'closesAt': null,
-      'lotType': 'Open',
-      'isActive': true,
-      'baselineOccupied': 0,
-      'total': {'capacity': 30, 'occupied': 10, 'available': 20, 'isFull': false, 'isOverCapacity': false},
-      'byType': <Object>[],
-      'rowVersion': 'AAAAAAAAB9E=',
-    };
+  testWidgets('G-06: only your lot is shown', (tester) async {
     await _pump(
       tester,
       const LotsScreen(),
-      overrides: [lotsProvider.overrideWith((ref) async => [Lot.fromJson(lot(_lotB)), Lot.fromJson(lot(_lotA))])],
+      overrides: [lotsProvider.overrideWith((ref) async => [Lot.fromJson(_lot(_lotB)), Lot.fromJson(_lot(_lotA))])],
     );
+    await tester.pump();
 
     expect(find.text('Your lot'), findsOneWidget);
-    final a = tester.getTopLeft(find.text('Test Lot A'));
-    final b = tester.getTopLeft(find.text('Test Lot B'));
-    expect(a.dy, lessThan(b.dy));
+    expect(find.text('Test Lot A'), findsOneWidget);
+    expect(find.text('Test Lot B'), findsNothing);
+    expect(find.text('free of 30'), findsOneWidget);
+
+    await tester.tap(find.text('Test Lot A'));
+    await tester.pumpAndSettle();
+    expect(find.text('lot detail'), findsOneWidget);
+  });
+
+  testWidgets('G-06a: lot detail shows a bar per type with the vehicles parked there', (tester) async {
+    await _pump(
+      tester,
+      const LotDetailScreen(),
+      overrides: [
+        lotsProvider.overrideWith(
+          (ref) async => [
+            Lot.fromJson({
+              ..._lot(_lotA),
+              'byType': [
+                {'vehicleTypeId': 1, 'type': 'Test Sedan', 'category': 'Test Car', 'capacity': 5, 'baselineOccupied': 0, 'occupied': 1, 'available': 4},
+              ],
+            }),
+          ],
+        ),
+        lotVehiclesProvider(1).overrideWith(
+          (ref) async => [
+            LotVehicle.fromJson({..._vehicleCard, 'vehicleTypeId': 1, 'status': 'Available'}),
+          ],
+        ),
+      ],
+    );
+    await tester.pump();
+
+    expect(find.text('Your lot'), findsOneWidget);
+    expect(find.text('Test Sedan'), findsOneWidget);
+    expect(find.text('1 / 5'), findsOneWidget);
+    expect(find.text('TEST-1001'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNothing); // guards have no vehicle page
+  });
+
+  testWidgets('G-06: a guard with no lot is told why', (tester) async {
+    await _pump(tester, const LotsScreen(), me: _meNoLot);
+
+    expect(find.text('No lot set for you yet'), findsOneWidget);
   });
 
   testWidgets('G-07: profile header, lot and activity', (tester) async {

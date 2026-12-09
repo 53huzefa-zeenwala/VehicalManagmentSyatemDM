@@ -196,7 +196,7 @@ The script checks the key belongs to `dm-vehicle-management`, puts it in `D:\Veh
 
 | What | How | When |
 |---|---|---|
-| Database | SQL Server Express has no Agent: schedule a Windows Task that runs `sqlcmd -S <host> -E -Q "BACKUP DATABASE [VehicleManagementDM] TO DISK = N'<path>\VehicleManagementDM_%date%.bak' WITH COMPRESSION, CHECKSUM"` (or an SSMS maintenance script) | Daily |
+| Database | SQL Server Express has no Agent: schedule a Windows Task that runs `sqlcmd -S <host> -E -Q "BACKUP DATABASE [VehicleManagementDM] TO DISK = N'<path>\VehicleManagementDM_%date%.bak' WITH CHECKSUM"` (or an SSMS maintenance script) | Daily |
 | Photos and signatures | Copy `data\files` (e.g. `robocopy /MIR`) to backup storage | Daily, with the database |
 
 Test a restore of both together at least once before go-live (REQUIREMENTS.md §8, data protection).

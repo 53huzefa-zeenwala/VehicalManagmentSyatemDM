@@ -7,11 +7,16 @@ final myTripsProvider = FutureProvider.autoDispose<GuardTrips>((ref) => ref.watc
 
 final lotsProvider = FutureProvider.autoDispose<List<Lot>>((ref) => ref.watch(reposProvider).lots());
 
+/// Vehicles parked at the guard's lot now, for the lot detail (D-077).
+final lotVehiclesProvider = FutureProvider.autoDispose.family<List<LotVehicle>, int>(
+  (ref, lotId) => ref.watch(reposProvider).lotVehicles(lotId),
+);
+
 final tripDetailProvider = FutureProvider.autoDispose.family<TripDetail, int>(
   (ref, id) => ref.watch(reposProvider).trip(id),
 );
 
-/// What the guard last did, shown on the scanner (G-01) so they know the Start or End went through.
+/// What the guard last did, shown on Home (D-076) so they know the Start or End went through.
 class LastAction {
   const LastAction({required this.started, required this.registration, required this.atUtc, this.warnings = const []});
 
@@ -37,5 +42,6 @@ void refreshAfterTripAction(WidgetRef ref) {
   ref
     ..invalidate(myTripsProvider)
     ..invalidate(lotsProvider)
+    ..invalidate(lotVehiclesProvider)
     ..invalidate(myProfileProvider);
 }

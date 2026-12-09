@@ -34,7 +34,7 @@ class VehicleScreen extends ConsumerWidget {
       );
       refreshAfterTripAction(ref);
       if (context.mounted) {
-        context.go('/scan');
+        context.go('/home');
       }
     } on ApiException catch (error) {
       if (!context.mounted) {

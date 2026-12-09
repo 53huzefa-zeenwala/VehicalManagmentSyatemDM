@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../state.dart';
 import 'vehicle.dart';
 
 /// What was scanned: the QR token from the sticker, or a registration number typed by hand.
@@ -20,7 +19,7 @@ class ScanResult {
   final String? registration;
 }
 
-/// G-01 Scan tab: the camera is the home screen (D-072). A vehicle with no open trip is going Out, one with an open
+/// G-01 Scan tab (raised centre tab, D-076): the camera. A vehicle with no open trip is going Out, one with an open
 /// trip is coming In; the next screen says which. G-01b when the guard has no lot yet.
 class ScanScreen extends ConsumerWidget {
   const ScanScreen({super.key});
@@ -28,7 +27,7 @@ class ScanScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lot = ref.watch(meProvider.select((me) => me.lot));
-    return lot == null ? const _NoLot() : _Scanner(lot: lot);
+    return lot == null ? const SafeArea(child: Center(child: NoLotView())) : _Scanner(lot: lot);
   }
 }
 
@@ -198,7 +197,6 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
   @override
   Widget build(BuildContext context) {
     final c = context.dm;
-    final last = ref.watch(lastActionProvider);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ColoredBox(
@@ -268,7 +266,6 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
                         ),
                       ],
                     ),
-                    if (last != null) ...[const SizedBox(height: 10), _LastActionBanner(action: last)],
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -345,66 +342,22 @@ class _LotChip extends StatelessWidget {
   );
 }
 
-class _LastActionBanner extends StatelessWidget {
-  const _LastActionBanner({required this.action});
-
-  final LastAction action;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dm;
-    final warning = action.warnings.firstOrNull;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: warning == null ? c.pSoft : c.wSoft,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              warning == null ? Icons.check_circle_rounded : Icons.warning_rounded,
-              size: 20,
-              color: warning == null ? c.onPSoft : c.warn,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(action.text, style: dmStyle(14, FontWeight.w700, color: c.text)),
-                  if (warning != null) Text(warning.message, style: dmStyle(12.5, FontWeight.w500, color: c.text2)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// G-01b: every Out and In is recorded at the guard's lot, so there is nothing to scan until an admin sets it.
-class _NoLot extends ConsumerWidget {
-  const _NoLot();
+/// G-01b: every Out and In is recorded at the guard's lot, so there is nothing to scan until an admin sets it. Shown on
+/// Home and on the Scan tab.
+class NoLotView extends ConsumerWidget {
+  const NoLotView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SafeArea(
-    child: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(DmSize.gutter),
-        child: EmptyView(
-          icon: Icons.local_parking_rounded,
-          title: 'No lot set for you yet',
-          message: 'Every Out and In is recorded at your lot. Ask an admin to set it, then tap Check again.',
-          action: BusyButton(
-            label: 'Check again',
-            icon: Icons.refresh_rounded,
-            onPressed: () => ref.read(sessionProvider.notifier).refreshMe(),
-          ),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) => SingleChildScrollView(
+    padding: const EdgeInsets.all(DmSize.gutter),
+    child: EmptyView(
+      icon: Icons.local_parking_rounded,
+      title: 'No lot set for you yet',
+      message: 'Every Out and In is recorded at your lot. Ask an admin to set it, then tap Check again.',
+      action: BusyButton(
+        label: 'Check again',
+        icon: Icons.refresh_rounded,
+        onPressed: () => ref.read(sessionProvider.notifier).refreshMe(),
       ),
     ),
   );

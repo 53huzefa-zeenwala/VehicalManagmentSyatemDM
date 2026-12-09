@@ -117,7 +117,8 @@ class LotCard extends StatelessWidget {
   }
 }
 
-/// A-18 detail: occupancy per type, address, contact, hours; edit and (de)activate.
+/// A-18 detail: a fill bar per vehicle type with the vehicles parked there now (D-077), address, contact, hours; edit
+/// and (de)activate. Opened from Manage → Lots and Live → Parking.
 class LotDetailScreen extends ConsumerWidget {
   const LotDetailScreen({super.key, required this.id});
 
@@ -125,6 +126,7 @@ class LotDetailScreen extends ConsumerWidget {
 
   void _reload(WidgetRef ref) => ref
     ..invalidate(lotProvider(id))
+    ..invalidate(lotVehiclesProvider(id))
     ..invalidate(allLotsProvider);
 
   Future<void> _toggle(BuildContext context, WidgetRef ref, Lot lot) async {
@@ -181,20 +183,14 @@ class LotDetailScreen extends ConsumerWidget {
             children: [
               LotCard(lot: l),
               const SectionLabel('By vehicle type'),
-              AppCard(
-                child: l.byType.isEmpty
-                    ? Text('No capacity per type set.', style: context.text.bodyMedium)
-                    : Column(
-                        children: [
-                          for (final t in l.byType)
-                            KeyValueRow(
-                              '${t.category} · ${t.type}',
-                              t.capacity == null
-                                  ? '${t.occupied} parked (no capacity set)'
-                                  : '${t.occupied} of ${t.capacity} · ${t.available} free',
-                            ),
-                        ],
-                      ),
+              AsyncBody(
+                value: ref.watch(lotVehiclesProvider(id)),
+                onRetry: () => ref.invalidate(lotVehiclesProvider(id)),
+                data: (vehicles) => LotTypeBreakdown(
+                  lot: l,
+                  vehicles: vehicles,
+                  onVehicleTap: (vehicle) => context.push('/vehicles/${vehicle.id}'),
+                ),
               ),
               const SectionLabel('Details'),
               AppCard(

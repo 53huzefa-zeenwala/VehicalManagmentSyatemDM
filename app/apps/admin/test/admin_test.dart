@@ -270,7 +270,7 @@ void main() {
     expect(find.text('DM2600008 · can’t scan until given a lot'), findsOneWidget);
   });
 
-  testWidgets('parking lists each lot with its types and, when opened, its vehicles; then vehicles out', (tester) async {
+  testWidgets('parking lists each lot with its types, tapping one opens its detail; then vehicles out', (tester) async {
     final container = ProviderContainer(
       overrides: [
         appRoleProvider.overrideWithValue(UserRole.admin),
@@ -281,10 +281,16 @@ void main() {
     );
     addTearDown(container.dispose);
     container.read(liveViewProvider.notifier).state = LiveView.parking;
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const LiveScreen()),
+        GoRoute(path: '/lots/:id', builder: (_, state) => Scaffold(body: Text('lot ${state.pathParameters['id']}'))),
+      ],
+    );
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: AppTheme.light(), home: const LiveScreen()),
+        child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
       ),
     );
     await tester.pump();
@@ -297,15 +303,15 @@ void main() {
     expect(find.text('1 over capacity'), findsOneWidget);
     expect(find.text('Test Sedan 3/2'), findsOneWidget); // every type, with or without a capacity
     expect(find.text('Test Van 0'), findsOneWidget);
-    expect(find.text('TEST-1002'), findsNothing); // closed until tapped
+    expect(find.text('TEST-1002'), findsNothing); // listed on the lot detail (D-077)
     expect(find.textContaining('Updated '), findsOneWidget);
-
-    await tester.tap(find.text('3 vehicles here'));
-    await tester.pump();
-    expect(find.text('TEST-1002'), findsOneWidget);
-    expect(find.text('Maintenance'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('TEST-1005'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.textContaining('Test Guard Two · from Test Lot A · since '), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('3 vehicles here'), -200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('3 vehicles here'));
+    await tester.pumpAndSettle();
+    expect(find.text('lot 1'), findsOneWidget);
   });
 
   testWidgets('live data reloads every 30 s only while its screen is on top', (tester) async {

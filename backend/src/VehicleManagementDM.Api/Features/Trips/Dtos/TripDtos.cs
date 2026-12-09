@@ -174,5 +174,21 @@ public sealed record TripSummaryResponse(
     bool EndedByAdmin,
     VehicleRef Vehicle);
 
-/// <summary>The guard's trips (G-05): every open trip they started, and those that ended today (GST).</summary>
-public sealed record GuardTripsResponse(IReadOnlyList<TripSummaryResponse> Open, IReadOnlyList<TripSummaryResponse> EndedToday);
+/// <summary>
+/// The guard's trips: every open trip they started and those that ended today (G-05, GST), and their last Outs and
+/// Ins, newest first (Home, D-076).
+/// </summary>
+public sealed record GuardTripsResponse(
+    IReadOnlyList<TripSummaryResponse> Open,
+    IReadOnlyList<TripSummaryResponse> EndedToday,
+    IReadOnlyList<GuardActionResponse> Recent);
+
+/// <summary>Out: the guard started the trip. In: the guard ended it.</summary>
+public enum GuardAction
+{
+    Out,
+    In,
+}
+
+/// <summary>One Out or In the guard recorded, at <paramref name="AtUtc"/>.</summary>
+public sealed record GuardActionResponse(GuardAction Action, DateTime AtUtc, TripSummaryResponse Trip);

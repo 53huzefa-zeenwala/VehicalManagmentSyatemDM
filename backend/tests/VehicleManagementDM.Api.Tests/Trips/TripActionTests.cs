@@ -79,7 +79,7 @@ public sealed class TripActionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task My_trips_lists_open_trips_I_started_and_those_ended_today()
+    public async Task My_trips_lists_open_trips_I_started_those_ended_today_and_my_last_Outs_and_Ins()
     {
         var world = await TripWorld.CreateAsync(factory);
         var open = await world.StartedTripAsync();
@@ -92,6 +92,10 @@ public sealed class TripActionTests(ApiFactory factory)
 
         Assert.Equal([open.Id], mine.Open.Select(t => t.Id));
         Assert.Equal([done.Id], mine.EndedToday.Select(t => t.Id));
+        Assert.Equal([(GuardAction.Out, done.Id), (GuardAction.Out, open.Id)], mine.Recent.Select(a => (a.Action, a.Trip.Id)));
+        var colleagues = await ApiAssert.OkAsync<GuardTripsResponse>(await colleague.GetAsync("/api/v1/trips/mine"));
+        Assert.Equal([(GuardAction.Out, theirs.Id), (GuardAction.In, done.Id)], colleagues.Recent.Select(a => (a.Action, a.Trip.Id)));
+        await ApiAssert.ErrorAsync(await world.Guard.GetAsync($"/api/v1/trips/{theirs.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
         await ApiAssert.ErrorAsync(await world.Guard.GetAsync($"/api/v1/trips/{theirs.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
         Assert.Equal(HttpStatusCode.OK, (await colleague.GetAsync($"/api/v1/trips/{done.Id}")).StatusCode); // they ended it
         await ApiAssert.ErrorAsync(await world.Guard.GetAsync("/api/v1/trips"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);

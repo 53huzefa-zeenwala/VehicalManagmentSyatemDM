@@ -10,6 +10,43 @@ namespace VehicleManagementDM.Api.Features.Lots;
 /// <summary>Parking lots, capacities, baselines and occupancy (LOT-01..07, BR-05, DATABASE_DESIGN.md §4).</summary>
 public sealed class LotService(AppDbContext db)
 {
+    /// <summary>
+    /// Vehicles whose current lot is this one (parked, under maintenance or inactive; the same vehicles the occupancy
+    /// counts), by registration (D-077). A guard may only list their own lot's.
+    /// </summary>
+    public async Task<IReadOnlyList<LotVehicleResponse>> VehiclesAsync(int lotId, int viewerId, bool viewerIsAdmin, CancellationToken cancellationToken)
+    {
+        if (!viewerIsAdmin)
+        {
+            var guardLotId = await db.Users.Where(u => u.Id == viewerId).Select(u => u.LotId).SingleOrDefaultAsync(cancellationToken);
+            if (guardLotId != lotId)
+            {
+                throw new ForbiddenException("You can only see the vehicles at your own lot.");
+            }
+        }
+
+        if (!await db.ParkingLots.AnyAsync(l => l.Id == lotId, cancellationToken))
+        {
+            throw new NotFoundException("Parking lot not found.");
+        }
+
+        return await db.Vehicles
+            .AsNoTracking()
+            .Where(v => v.CurrentLotId == lotId)
+            .OrderBy(v => v.RegistrationKey)
+            .Select(v => new LotVehicleResponse(
+                v.Id,
+                v.RegistrationNumber,
+                v.VehicleTypeId,
+                v.VehicleType.Category.Name,
+                v.VehicleType.Name,
+                v.Brand,
+                v.Model,
+                v.Colour,
+                v.Status))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LotResponse>> ListAsync(bool includeInactive, CancellationToken cancellationToken)
     {
         var lots = await LotsWithCapacities()

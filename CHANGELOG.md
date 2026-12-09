@@ -2,6 +2,19 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-12-09 — v2.0.0: Lot detail with vehicles per type (D-077)
+
+- **Both apps:** lot detail shows a card per vehicle type (occupied / capacity, free, fill bar) with the plates parked there now under it.
+- **DM Admin:** Live → Parking lot cards open the lot detail (no longer expand); Manage → Lots → lot shows the same. Tap a vehicle to open it.
+- **DM Guard:** tap the lot card on Home or My lot to open your lot's detail (new `/lot`); vehicles are not tappable.
+- **API:** `GET lots/{id}/vehicles`: vehicles at the lot now. Admin any lot; guard own lot only (403 otherwise).
+
+## 2026-12-09 — v2.0.0: Guard Home, ask before closing (D-076)
+
+- **DM Guard:** opens on a new **Home** tab: Scan vehicle button, your lot's free spaces (free of total, fill bar), your last 5 Outs and Ins (tap opens the trip); no lot → "No lot set for you yet" there too. Tabs Home · Trips · **Scan** (raised centre) · My lot · Profile. My lot (was Lots) shows only the guard's own lot, with per-type spaces. After Start trip or End trip the guard lands on Home, which shows "Trip started/ended · plate · time" (and any lot warning) — no longer on the scanner.
+- **Both apps:** Android back on another tab goes to the first tab; on the first tab it asks "Quit DM Guard?" / "Quit DM Admin?" (`ConfirmExit` in dm_core).
+- **API:** `GET trips/mine` gains `recent`: the guard's last 5 Outs (trips they started) and Ins (trips they ended, whoever started them), newest first.
+
 ## 2026-12-08 — v2.0.0: Guard rework (D-072–D-075)
 
 - **Roles:** Staff renamed Guard everywhere (`UserRole.Guard`, `guards` endpoints, `guardIdPrefix`, `minGuardAppVersion`). Each guard has one lot (`Users.LotId`, required in the guard form, must be active). Driving licence removed.

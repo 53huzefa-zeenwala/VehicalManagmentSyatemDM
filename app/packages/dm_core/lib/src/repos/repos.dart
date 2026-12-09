@@ -77,6 +77,10 @@ class Repos {
   // Lots
   Future<List<Lot>> lots() => _api.get('lots', parse: (json) => asList(json, Lot.fromJson));
 
+  /// Vehicles parked at the lot now (D-077). Guards: their own lot only.
+  Future<List<LotVehicle>> lotVehicles(int lotId) =>
+      _api.get('lots/$lotId/vehicles', parse: (json) => asList(json, LotVehicle.fromJson));
+
   // Notifications
   Future<NotificationPage> notifications({int page = 1, bool unreadOnly = false}) => _api.get(
     'notifications',

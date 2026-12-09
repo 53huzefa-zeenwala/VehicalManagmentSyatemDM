@@ -15,6 +15,9 @@ namespace VehicleManagementDM.Api.Features.Trips;
 /// <summary>Read side of trips: detail, lists, the guard's trips and the admin live view (TRP-05, TRP-10, TRP-12, D-072).</summary>
 public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
 {
+    /// <summary>How many Outs and Ins the guard's Home lists (D-076).</summary>
+    private const int RecentActions = 5;
+
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
     /// <summary>
@@ -89,7 +92,22 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
                 .OrderByDescending(t => t.EndedAtUtc)
                 .ThenByDescending(t => t.Id))
             .ToListAsync(cancellationToken);
-        return new GuardTripsResponse(open, endedToday);
+
+        // Home (D-076): the last Outs (trips they started) and Ins (trips they ended, whoever started them).
+        var outs = await Summaries(mine.OrderByDescending(t => t.StartedAtUtc).ThenByDescending(t => t.Id).Take(RecentActions))
+            .ToListAsync(cancellationToken);
+        var ins = await Summaries(db.Trips.AsNoTracking()
+                .Where(t => t.EndedByUserId == guardId)
+                .OrderByDescending(t => t.EndedAtUtc)
+                .ThenByDescending(t => t.Id)
+                .Take(RecentActions))
+            .ToListAsync(cancellationToken);
+        var recent = outs.Select(t => new GuardActionResponse(GuardAction.Out, t.StartedAtUtc, t))
+            .Concat(ins.Select(t => new GuardActionResponse(GuardAction.In, t.EndedAtUtc!.Value, t)))
+            .OrderByDescending(a => a.AtUtc)
+            .Take(RecentActions)
+            .ToList();
+        return new GuardTripsResponse(open, endedToday, recent);
     }
 
     /// <summary>The vehicle's open trip, if any, as a list row (the In scan).</summary>

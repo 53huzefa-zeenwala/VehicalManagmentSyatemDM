@@ -20,6 +20,7 @@ export 'src/theme/app_theme.dart';
 export 'src/theme/tokens.dart';
 export 'src/time/gst.dart';
 export 'src/widgets/flow.dart';
+export 'src/widgets/lot_widgets.dart';
 export 'src/widgets/photo_widgets.dart';
 export 'src/widgets/profile_widgets.dart';
 export 'src/widgets/trip_widgets.dart';

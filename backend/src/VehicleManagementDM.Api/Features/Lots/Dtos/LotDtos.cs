@@ -75,6 +75,18 @@ public sealed class LotStatusRequest
     public byte[]? RowVersion { get; init; }
 }
 
+/// <summary>A vehicle parked at a lot now, for the lot detail screen (D-077).</summary>
+public sealed record LotVehicleResponse(
+    int Id,
+    string RegistrationNumber,
+    int VehicleTypeId,
+    string Category,
+    string Type,
+    string Brand,
+    string Model,
+    string Colour,
+    VehicleStatus Status);
+
 /// <summary>Lot with live occupancy (BR-05), used for the list and the detail screen.</summary>
 public sealed record LotResponse(
     int Id,

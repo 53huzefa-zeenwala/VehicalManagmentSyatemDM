@@ -11,6 +11,28 @@ namespace VehicleManagementDM.Api.Tests.MasterData;
 public sealed class LotTests(ApiFactory factory)
 {
     [Fact]
+    public async Task Lot_vehicles_lists_what_is_parked_there_now_and_guards_only_see_their_own_lot()
+    {
+        var world = await TripWorld.CreateAsync(factory);
+        var second = await world.AnotherVehicleAsync();
+        var onTrip = await world.AnotherVehicleAsync();
+        await world.StartedTripAsync(vehicle: onTrip); // out on a trip: not at the lot
+        var otherLot = await world.Admin.CreateLotAsync();
+        await world.AnotherVehicleAsync(otherLot.Id);
+
+        var listed = await ApiAssert.OkAsync<List<LotVehicleResponse>>(await world.Admin.GetAsync($"/api/v1/lots/{world.Lot.Id}/vehicles"));
+        Assert.Equal(
+            new[] { world.Vehicle.Id, second.Id }.Order(),
+            listed.Select(v => v.Id).Order());
+        Assert.All(listed, v => Assert.Equal(world.Type.Id, v.VehicleTypeId));
+
+        var own = await ApiAssert.OkAsync<List<LotVehicleResponse>>(await world.Guard.GetAsync($"/api/v1/lots/{world.Lot.Id}/vehicles"));
+        Assert.Equal(2, own.Count);
+        await ApiAssert.ErrorAsync(await world.Guard.GetAsync($"/api/v1/lots/{otherLot.Id}/vehicles"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+        await ApiAssert.ErrorAsync(await world.Admin.GetAsync($"/api/v1/lots/{int.MaxValue}/vehicles"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
+    }
+
+    [Fact]
     public async Task Occupancy_is_baseline_plus_vehicles_at_the_lot_per_type_and_in_total()
     {
         var admin = await factory.AdminClientAsync();

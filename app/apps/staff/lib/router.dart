@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/home.dart';
 import 'features/lots.dart';
 import 'features/profile.dart';
 import 'features/scan.dart';
@@ -14,7 +15,8 @@ import 'features/vehicle.dart';
 import 'shell.dart';
 import 'state.dart';
 
-/// Guard navigation (D-072): tabs Scan · Trips · Lots · Profile; Vehicle details and the signature pushed on top.
+/// Guard navigation (D-072, D-076): tabs Home · Trips · Scan · Lots · Profile; Vehicle details and the signature pushed
+/// on top.
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ValueNotifier<SessionState>(ref.read(sessionProvider));
   ref
@@ -22,7 +24,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     ..onDispose(session.dispose);
 
   final router = GoRouter(
-    initialLocation: '/scan',
+    initialLocation: '/home',
     refreshListenable: session,
     redirect: (context, state) {
       final location = state.matchedLocation;
@@ -30,7 +32,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         SessionChecking() => location == '/splash' ? null : '/splash',
         SignedOut() => location == '/login' ? null : '/login',
         UpdateRequired() => location == '/update' ? null : '/update',
-        SignedIn() => (location == '/login' || location == '/splash' || location == '/update') ? '/scan' : null,
+        SignedIn() => (location == '/login' || location == '/splash' || location == '/update') ? '/home' : null,
       };
     },
     routes: [
@@ -40,8 +42,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => GuardShell(shell: shell),
         branches: [
-          StatefulShellBranch(routes: [GoRoute(path: '/scan', builder: (_, _) => const ScanScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/trips', builder: (_, _) => const TripsScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/scan', builder: (_, _) => const ScanScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/lots', builder: (_, _) => const LotsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())]),
         ],
@@ -61,6 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/trips/:id',
         builder: (_, state) => TripDetailScreen(id: int.parse(state.pathParameters['id']!)),
       ),
+      GoRoute(path: '/lot', builder: (_, _) => const LotDetailScreen()),
       GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
     ],
   );

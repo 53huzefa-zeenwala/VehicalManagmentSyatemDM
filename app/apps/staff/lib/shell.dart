@@ -2,19 +2,28 @@ import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Tab scaffold: Scan · Trips · Lots · Profile (D-072). The Scan tab is the camera, drawn up to the top edge.
+/// Tab scaffold (D-076): Home · Trips · Scan (raised centre) · My lot · Profile. The Scan tab is the camera, drawn up to
+/// the top edge. Android back goes to Home, then asks before closing the app.
 class GuardShell extends StatelessWidget {
   const GuardShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
+  /// Branch index of the Scan tab (router.dart).
+  static const scanTab = 2;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    // Same widget for every tab (only `top` changes), so switching tabs never rebuilds the branches.
-    body: SafeArea(top: shell.currentIndex != 0, bottom: false, child: shell),
-    bottomNavigationBar: _TabBar(
-      index: shell.currentIndex,
-      onTab: (index) => shell.goBranch(index, initialLocation: index == shell.currentIndex),
+  Widget build(BuildContext context) => ConfirmExit(
+    appName: 'DM Guard',
+    onFirstTab: shell.currentIndex == 0,
+    goToFirstTab: () => shell.goBranch(0),
+    child: Scaffold(
+      // Same widget for every tab (only `top` changes), so switching tabs never rebuilds the branches.
+      body: SafeArea(top: shell.currentIndex != scanTab, bottom: false, child: shell),
+      bottomNavigationBar: _TabBar(
+        index: shell.currentIndex,
+        onTab: (index) => shell.goBranch(index, initialLocation: index == shell.currentIndex),
+      ),
     ),
   );
 }
@@ -53,6 +62,39 @@ class _TabBar extends StatelessWidget {
       );
     }
 
+    // Scan: a raised round button in the centre, the guard's main action.
+    Widget scan() {
+      final active = index == GuardShell.scanTab;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          label: 'Scan',
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onTab(GuardShell.scanTab),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: c.primary,
+                    shape: BoxShape.circle,
+                    border: active ? Border.all(color: c.pSoft, width: 3) : null,
+                    boxShadow: [BoxShadow(color: c.primary.withValues(alpha: .35), blurRadius: 12, offset: const Offset(0, 4))],
+                  ),
+                  child: Icon(Icons.qr_code_scanner_rounded, color: c.onPrimary, size: 26),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: c.chrome,
@@ -65,10 +107,11 @@ class _TabBar extends StatelessWidget {
           height: 64,
           child: Row(
             children: [
-              tab(0, Icons.qr_code_scanner_rounded, Icons.qr_code_scanner_rounded, 'Scan'),
+              tab(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
               tab(1, Icons.route_outlined, Icons.route_rounded, 'Trips'),
-              tab(2, Icons.local_parking_outlined, Icons.local_parking_rounded, 'Lots'),
-              tab(3, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
+              scan(),
+              tab(3, Icons.local_parking_outlined, Icons.local_parking_rounded, 'My lot'),
+              tab(4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
             ],
           ),
         ),

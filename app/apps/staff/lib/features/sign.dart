@@ -9,8 +9,8 @@ import 'package:signature/signature.dart';
 import '../state.dart';
 import 'vehicle.dart';
 
-/// G-03: the guard signs that the vehicle is leaving their lot, and the trip starts (D-072). Then the scanner opens
-/// for the next vehicle.
+/// G-03: the guard signs that the vehicle is leaving their lot, and the trip starts (D-072). Then Home confirms it
+/// (D-076).
 class SignScreen extends ConsumerStatefulWidget {
   const SignScreen({super.key, required this.args});
 
@@ -60,7 +60,7 @@ class _SignScreenState extends ConsumerState<SignScreen> {
       );
       refreshAfterTripAction(ref);
       if (mounted) {
-        context.go('/scan');
+        context.go('/home');
       }
     } on ApiException catch (error) {
       if (!mounted) {
@@ -146,7 +146,7 @@ class _SignScreenState extends ConsumerState<SignScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'The time out is recorded when you tap Start trip. Then the scanner opens for the next vehicle.',
+                'The time out is recorded when you tap Start trip.',
                 style: context.text.bodySmall,
               ),
             ),

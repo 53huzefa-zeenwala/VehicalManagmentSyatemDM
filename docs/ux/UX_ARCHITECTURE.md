@@ -7,6 +7,7 @@
 - v0.1 (2026-11-22): first structure.
 - v0.2 (2026-11-26): driver step, admin end, admin scanner and attendance removed; Profile tab, hand-over swap and read-only admin trip detail added.
 - v0.3 (2026-12-08): Guard rework (D-072, D-073). The Staff app becomes DM Guard (Scan · Trips · Lots · Profile, screens G-01..G-07); transfers, swap, emergency requests, destinations, the live bar and the Staff hours report are gone from both apps.
+- v0.4 (2026-12-09): D-076. DM Guard opens on G-00 Home; tabs Home · Trips · Scan (raised centre) · Lots · Profile; Start and End land on Home; Android back asks before closing either app.
 
 ---
 
@@ -63,18 +64,20 @@ Two apps (D-053). Each accepts only its own role at login.
 ```mermaid
 flowchart TD
   SPL[C-01 Splash] --> LOG[C-02 Login]
-  LOG -->|DM Guard| GS[G-01 Scan]
+  LOG -->|DM Guard| GH[G-00 Home]
   LOG -->|DM Admin| AD[A-01 Dashboard]
 
   subgraph GUARD[DM Guard]
-    GS --> GNL[G-01b No lot set]
+    GH -->|Scan vehicle| GS[G-01 Scan]
+    GH --> GNL[G-01b No lot set]
+    GS --> GNL
     GS -->|no open trip| GO[G-02 Vehicle · Out]
     GO --> GSG[G-03 Sign and start]
-    GSG -->|started| GS
+    GSG -->|started| GH
     GS -->|open trip| GI[G-04 Vehicle · In]
-    GI -->|ended| GS
+    GI -->|ended| GH
     GT[G-05 My trips] --> GTD[G-05a Trip detail]
-    GL[G-06 Lots]
+    GL[G-06 My lot]
     GP[G-07 Profile] --> PW[C-06 Change password]
   end
 
@@ -105,7 +108,7 @@ C = common · G = guard · A = admin · R = report. "Req" points to `REQUIREMENT
 
 | ID | Screen | Req | Notes |
 |---|---|---|---|
-| C-01 | Splash | — | Checks the session, then opens the app's home (G-01 or A-01) |
+| C-01 | Splash | — | Checks the session, then opens the app's home (G-00 or A-01) |
 | C-02 ✓ | Login | AUTH-01..08 | ID + password (Guard ID in DM Guard), show/hide, Remember me, Forgot password |
 | C-03 | Forgot password (sheet) | AUTH-05 | Explains that the admin (or support) resets passwords; no self-service |
 | C-04 | Permission primer (sheet) | NTF | Shown just before the camera (guard scanning, photos) or notifications are first needed. Location is never needed (D-023) |
@@ -114,24 +117,26 @@ C = common · G = guard · A = admin · R = report. "Req" points to `REQUIREMENT
 | C-07 | Account notice | AUTH-07 | Shown on session expiry or deactivation; leads to Login |
 | C-08 | Notifications (DM Admin) | NTF-03 | Overdue reminders and other alerts, grouped by day; tapping one opens its trip |
 | C-12 | Update required | D-058 | Full screen when this app version is below the admin's minimum: the server's message (version needed), installed version, Check again, Sign out |
-| C-10 | Lot detail | LOT-01, LOT-07 | Free spaces per type, address, contact, hours; Edit for admins |
+| C-10 | Lot detail | LOT-01, LOT-07 | A card per vehicle type: fill bar and the vehicles parked there now (D-077); address, contact, hours; Edit for admins. Admin: from Live → Parking and Manage → Lots, vehicle tap opens it. Guard: G-06a |
 
 ### 4.2 Guard (D-072)
 
-Tabs: **Scan** (opens first) · Trips · Lots · Profile. No live bar or timer. Mock-ups: `docs/design/mockups/UI_Mockups_v2.pdf`.
+Tabs (D-076): **Home** (opens first) · Trips · **Scan** (raised centre button) · **My lot** · Profile. Android back goes to Home, then asks "Quit DM Guard?" (DM Admin asks the same on its Dashboard). No live bar or timer. Mock-ups: `docs/design/mockups/UI_Mockups_v2.pdf` (built before D-076: no Home).
 
 | ID | Screen | Req | Notes |
 |---|---|---|---|
-| G-01 ✓ | Scan (tab) | QR-05, QR-06, TRP-13 | Scanner with the guard's lot on top, the last action confirmed ("Trip started · D 52210", with any capacity warning), torch, type the plate. A vehicle with an open trip opens G-04, any other G-02. Unknown code → error, the scanner stays. Camera off → explains how to allow it, typing still works |
-| G-01b ✓ | No lot set | STF-04 | Shown instead of the scanner when the admin hasn't set the guard's lot · Check again |
+| G-00 ✓ | Home (tab) | D-076 | "Hello, name", Guard · lot · the last action confirmed ("Trip started · D 52210 · 08:14", with any capacity warning) · **Scan vehicle** → G-01 · your lot: free of total + fill bar (tap → My lot) · Recent: last 5 Outs and Ins (plate, Out/In, day · time · lot; tap → trip). No lot → G-01b in place of Scan and the lot |
+| G-01 ✓ | Scan (tab) | QR-05, QR-06, TRP-13 | Scanner with the guard's lot on top, torch, type the plate. A vehicle with an open trip opens G-04, any other G-02. Unknown code → error, the scanner stays. Camera off → explains how to allow it, typing still works |
+| G-01b ✓ | No lot set | STF-04 | Shown on Home and instead of the scanner when the admin hasn't set the guard's lot · Check again |
 | G-02 ✓ | Vehicle · Out | TRP-01, TRP-02 | Photo, plate, status, category/type, brand, model, colour, parked at · **Start trip** → G-03 · Scan a different vehicle |
 | G-02b ✓ | Vehicle · Out, parked elsewhere | TRP-02, BR-04 | Same, with "Recorded at <lot>, not yours. Starting moves it to <your lot> first" (or "Recorded as not at a lot…"); the move is logged on the trip |
 | G-02c ✓ | Vehicle · can't go out | TRP-02, QR-06 | Inactive or under maintenance (or the guard's lot is inactive): the reason, no Start button · Scan another vehicle |
-| G-03 ✓ | Sign and start | TRP-01, TRP-03 | The guard (name, ID, lot) and the plate · signature pad with Clear · **Start trip** records the time out → back to G-01 |
-| G-04 ✓ | Vehicle · In | TRP-09 | Vehicle + open trip (time out, out from, out at, started by, comes in to = your lot) + free spaces for its type at your lot (full = warning only) · **End trip** (the one confirm) → back to G-01 |
+| G-03 ✓ | Sign and start | TRP-01, TRP-03 | The guard (name, ID, lot) and the plate · signature pad with Clear · **Start trip** records the time out → G-00 Home |
+| G-04 ✓ | Vehicle · In | TRP-09 | Vehicle + open trip (time out, out from, out at, started by, comes in to = your lot) + free spaces for its type at your lot (full = warning only) · **End trip** (the one confirm) → G-00 Home |
 | G-05 ✓ | My trips (tab) | TRP-12 | Open (trips this guard started, overdue first) · Today (their trips that ended today: out, in, where, or ended by admin) · pull to refresh |
 | G-05a | Trip detail | TRP-10, TRP-11 | Read-only: vehicle, out (lot, time, guard, signature), in (lot, time, guard) or "Ended by admin" with the reason. Opened from G-05 or a push. Not in the mock-ups |
-| G-06 ✓ | Lots (tab) | LOT-03, LOT-07 | Free spaces per lot and type; the guard's lot first, marked "Your lot" |
+| G-06 ✓ | My lot (tab) | LOT-03, LOT-07 | Only the guard's own lot (D-076): free spaces in total and per type, hours, address. Tap → G-06a. No lot → G-01b |
+| G-06a | Lot detail (own lot) | LOT-07 | From the Home lot card and G-06: a fill bar per type with the plates parked there now; plates not tappable (D-077) |
 | G-07 ✓ | Profile (tab) | SET-02 | Round photo with pencil badge (D-071; set, change or remove, D-068), Guard · ID, mobile, email · status, lot, member since, app version · trips started and ended this month and all time · latest trips · theme, change password, log out |
 
 ### 4.3 Admin
@@ -166,11 +171,11 @@ Tabs: **Scan** (opens first) · Trips · Lots · Profile. No live bar or timer. 
 |---|---|---|---|---|
 | 1 | G-01 | Scans the vehicle QR (or types the plate) | Looks the vehicle up at the guard's lot; no open trip → G-02 | Unknown code → error, the scanner stays · no lot → G-01b · lot inactive → error explaining why |
 | 2 | G-02 | Checks the vehicle, taps **Start trip** | Opens G-03 | Inactive or under maintenance → G-02c, no Start · recorded at another lot or Not at a lot → G-02b note, Start allowed |
-| 3 | G-03 | Signs, taps **Start trip** | Server records the time out at the guard's lot (moving the vehicle there first if needed); back to G-01 with "Trip started · plate · time" | Empty signature → Start disabled · vehicle went out meanwhile, became blocked, or the guard's lot changed → the reason, back to G-01 · network error → stays, retry |
+| 3 | G-03 | Signs, taps **Start trip** | Server records the time out at the guard's lot (moving the vehicle there first if needed); Home (G-00) with "Trip started · plate · time" | Empty signature → Start disabled · vehicle went out meanwhile, became blocked, or the guard's lot changed → the reason, back to G-01 · network error → stays, retry |
 
 ### J2 · Guard scans a vehicle In (target: 1 tap after the scan)
 
-G-01 → scan → the vehicle has an open trip → G-04 (the vehicle, its open trip, "comes in to: your lot", free spaces) → **End trip** → back to G-01 with "Trip ended · plate · time". Any guard ends any trip. A full lot or type shows a warning on the banner; the trip still ends. If another guard or an admin ended it meanwhile → the reason, back to G-01.
+G-01 → scan → the vehicle has an open trip → G-04 (the vehicle, its open trip, "comes in to: your lot", free spaces) → **End trip** → Home (G-00) with "Trip ended · plate · time" and the In at the top of Recent. Any guard ends any trip. A full lot or type shows a warning on the banner; the trip still ends. If another guard or an admin ended it meanwhile → the reason, back to G-01.
 
 ### J5 · Forgotten trip (reminders)
 

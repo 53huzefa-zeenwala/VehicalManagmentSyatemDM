@@ -20,6 +20,11 @@ public sealed class LotsController(LotService lots) : ControllerBase
     public Task<LotResponse> Get(int id, CancellationToken cancellationToken) =>
         lots.GetAsync(id, includeInactive: User.IsInRole(Roles.Admin), cancellationToken);
 
+    /// <summary>Vehicles parked at the lot now, by registration (lot detail, D-077). Guards: their own lot only.</summary>
+    [HttpGet("{id:int}/vehicles")]
+    public Task<IReadOnlyList<LotVehicleResponse>> Vehicles(int id, CancellationToken cancellationToken) =>
+        lots.VehiclesAsync(id, User.GetUserId(), User.IsInRole(Roles.Admin), cancellationToken);
+
     [HttpPost]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<LotResponse>> Create(LotRequest request, CancellationToken cancellationToken) =>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../theme/tokens.dart';
@@ -146,6 +147,60 @@ Widget tripStatusBadge(TripStatus status, {bool overdue = false}) => switch (sta
   TripStatus.active => const StatusBadge('Live', tone: Tone.live, icon: Icons.radio_button_checked_rounded),
   TripStatus.ended => const StatusBadge('Ended', tone: Tone.ok, icon: Icons.task_alt_rounded),
 };
+
+/// Android back on a tab scaffold (D-076): on any other tab it goes to the first one; on the first it asks before
+/// closing the app. Screens pushed on top still close normally, since only the tab scaffold is wrapped.
+class ConfirmExit extends StatelessWidget {
+  const ConfirmExit({
+    super.key,
+    required this.appName,
+    required this.onFirstTab,
+    required this.goToFirstTab,
+    required this.child,
+  });
+
+  final String appName;
+  final bool onFirstTab;
+  final VoidCallback goToFirstTab;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) {
+        return;
+      }
+      if (!onFirstTab) {
+        goToFirstTab();
+        return;
+      }
+      final quit = await confirmAction(
+        context,
+        title: 'Quit $appName?',
+        message: 'You stay signed in.',
+        confirmLabel: 'Quit',
+        cancelLabel: 'Stay',
+      );
+      if (quit) {
+        await SystemNavigator.pop();
+      }
+    },
+    // Each tab has its own navigator, which reports "can't pop" whenever its history changes. With predictive back
+    // (Android 16+) that tells Android to close the app itself on back, skipping this scope. The scaffold always
+    // handles back, so report that instead.
+    child: NotificationListener<NavigationNotification>(
+      onNotification: (notification) {
+        if (notification.canHandlePop) {
+          return false;
+        }
+        const NavigationNotification(canHandlePop: true).dispatch(context);
+        return true;
+      },
+      child: child,
+    ),
+  );
+}
 
 /// Asks before a consequential action; returns true when confirmed.
 Future<bool> confirmAction(
