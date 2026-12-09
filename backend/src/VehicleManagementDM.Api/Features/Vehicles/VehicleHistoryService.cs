@@ -9,8 +9,8 @@ using VehicleManagementDM.Api.Domain.Enums;
 namespace VehicleManagementDM.Api.Features.Vehicles;
 
 /// <summary>
-/// One vehicle's history, newest first (VEH-05): its trip segments, its transfers, and admin changes to it
-/// (status, location, details) from the audit log. Moved from M2 to M4 so it is complete (D-045).
+/// One vehicle's history, newest first (VEH-05): its trips and admin changes to it (status, location, details) from
+/// the audit log (D-045).
 /// </summary>
 public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProvider)
 {
@@ -22,23 +22,21 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var segments = await db.TripSegments.AsNoTracking()
-            .Where(s => s.VehicleId == vehicleId)
-            .Select(s => new
-            {
-                s.TripId,
-                s.Kind,
-                s.StartedAtUtc,
-                s.EndedAtUtc,
-                Staff = s.Staff.FullName,
-                s.Trip.Status,
-                Origin = s.Trip.OriginLot.Name,
-                ClosedByAdmin = s.Trip.EndedByUserId != null && s.EndedAtUtc == s.Trip.EndedAtUtc,
-            })
-            .ToListAsync(cancellationToken);
-        var transfers = await db.Transfers.AsNoTracking()
+        var trips = await db.Trips.AsNoTracking()
             .Where(t => t.VehicleId == vehicleId)
-            .Select(t => new { t.Id, t.Status, t.CreatedAtUtc, t.DepartedAtUtc, t.ArrivedAtUtc, From = t.FromLot.Name, To = t.ToLot.Name, Driver = t.Driver == null ? null : t.Driver.FullName })
+            .Select(t => new
+            {
+                t.Id,
+                t.StartedAtUtc,
+                t.EndedAtUtc,
+                Origin = t.OriginLot.Name,
+                t.MovedToOrigin,
+                MovedFrom = t.MovedFromLot == null ? null : t.MovedFromLot.Name,
+                StartedBy = t.StartedBy.FullName,
+                EndedBy = t.EndedBy == null ? null : t.EndedBy.FullName,
+                EndedByAdmin = t.EndedBy != null && t.EndedBy.Role == UserRole.Admin,
+                Return = t.ReturnLot == null ? null : t.ReturnLot.Name,
+            })
             .ToListAsync(cancellationToken);
         var changes = await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == "Vehicle" && a.EntityId == vehicleId)
@@ -46,36 +44,19 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
             .ToListAsync(cancellationToken);
         var lotNames = await db.ParkingLots.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.Name, cancellationToken);
 
-        var entries = segments
-            .Select(s => new VehicleHistoryEntry(
-                s.StartedAtUtc,
-                s.EndedAtUtc,
+        var entries = trips
+            .Select(t => new VehicleHistoryEntry(
+                t.StartedAtUtc,
+                t.EndedAtUtc,
                 "Trip",
-                s.Kind switch
-                {
-                    SegmentKind.Start => $"Trip from {s.Origin}, driven by {s.Staff}",
-                    SegmentKind.VehicleSwap => $"Swapped into a trip, driven by {s.Staff}",
-                    _ => $"Trip handed over to {s.Staff}",
-                } + (s.EndedAtUtc is null ? " (running)"
-                    : s.ClosedByAdmin ? (s.Status == TripStatus.Cancelled ? " (cancelled by admin)" : " (ended by admin)")
-                    : string.Empty),
-                (long)((s.EndedAtUtc ?? now) - s.StartedAtUtc).TotalSeconds,
-                s.TripId,
-                null))
-            .Concat(transfers.Select(t => new VehicleHistoryEntry(
-                t.DepartedAtUtc ?? t.CreatedAtUtc,
-                t.ArrivedAtUtc,
-                "Transfer",
-                $"Transfer {t.From} → {t.To}: {t.Status}" + (t.Driver is null ? string.Empty : $", driven by {t.Driver}"),
-                t.DepartedAtUtc is { } departed ? (long)((t.ArrivedAtUtc ?? now) - departed).TotalSeconds : null,
-                null,
-                t.Id)))
+                TripText(t.Origin, t.MovedToOrigin, t.MovedFrom, t.StartedBy, t.EndedBy, t.EndedByAdmin, t.Return),
+                (long)((t.EndedAtUtc ?? now) - t.StartedAtUtc).TotalSeconds,
+                t.Id))
             .Concat(changes.Select(c => new VehicleHistoryEntry(
                 c.AtUtc,
                 null,
                 c.Action,
                 DescribeChange(c.Action, c.Admin, c.AfterJson, lotNames),
-                null,
                 null,
                 null)))
             .OrderByDescending(e => e.AtUtc)
@@ -86,6 +67,30 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
             page.Page,
             page.PageSize,
             entries.Count);
+    }
+
+    /// <summary>
+    /// "Out from Karama Lot by Ravi Sharma (moved from Al Qusais Lot) · in at Jebel Ali Lot by Omar Rashid", or
+    /// "(still out)" while the trip is open.
+    /// </summary>
+    internal static string TripText(
+        string origin, bool moved, string? movedFrom, string startedBy, string? endedBy, bool endedByAdmin, string? returnLot)
+    {
+        var text = $"Out from {origin} by {startedBy}";
+        if (moved)
+        {
+            text += movedFrom is null ? " (was not at a lot)" : $" (moved from {movedFrom})";
+        }
+
+        if (endedBy is null)
+        {
+            return text + " (still out)";
+        }
+
+        var where = returnLot is null ? "not at a lot" : $"at {returnLot}";
+        return endedByAdmin
+            ? $"{text} · ended by admin {endedBy}, recorded {where}"
+            : $"{text} · in {where} by {endedBy}";
     }
 
     /// <summary>
@@ -126,7 +131,7 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
 }
 
 /// <summary>
-/// One history line. Kind: Trip, Transfer, or an audit action (Create, Update, StatusChange, LocationResolve).
+/// One history line. Kind: Trip, or an audit action (Create, Update, StatusChange, LocationResolve).
 /// </summary>
 public sealed record VehicleHistoryEntry(
     DateTime AtUtc,
@@ -134,5 +139,4 @@ public sealed record VehicleHistoryEntry(
     string Kind,
     string Description,
     long? DurationSeconds,
-    int? TripId,
-    int? TransferId);
+    int? TripId);

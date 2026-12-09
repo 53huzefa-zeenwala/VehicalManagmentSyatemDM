@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 import '../widgets/admin_widgets.dart';
-import 'staff.dart';
+import 'guards.dart';
 
 /// A-17: admin accounts. Tap one for its detail; add, edit, reset password, activate or deactivate (never yourself,
 /// AUTH-06).
@@ -119,7 +119,7 @@ class AdminsScreen extends ConsumerWidget {
 }
 
 /// A-17 detail (roadmap part 6): photo, details, status, last seen, app version, sign-in state, activity this month
-/// and all time, the trips they closed and transfers they created; edit, reset password, (de)activate (not yourself).
+/// and all time, the trips they ended; edit, reset password, (de)activate (not yourself).
 class AdminDetailScreen extends ConsumerStatefulWidget {
   const AdminDetailScreen({super.key, required this.id});
 
@@ -293,7 +293,6 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
                   own: isMe,
                   showActive: false, // the header shows it
                   onOpenTrip: (tripId) => context.push('/trips/$tripId'),
-                  onOpenTransfer: (transferId) => context.push('/transfers/$transferId'),
                 ),
                 AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(adminProfileProvider(id))),
                 _ => const SkeletonList(count: 2, height: 70),

@@ -35,7 +35,7 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
     final c = context.dm;
     final session = ref.watch(sessionProvider);
     final isAdmin = ref.watch(appRoleProvider) == UserRole.admin;
-    final app = isAdmin ? 'DM Admin' : 'DM Staff';
+    final app = isAdmin ? 'DM Admin' : 'DM Guard';
     final message = session is UpdateRequired ? session.message : 'This version of $app is no longer supported.';
     return Scaffold(
       body: DecoratedBox(

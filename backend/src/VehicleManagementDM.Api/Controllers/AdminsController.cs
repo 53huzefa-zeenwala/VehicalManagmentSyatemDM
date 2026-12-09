@@ -21,7 +21,7 @@ public sealed class AdminsController(AccountService accounts, ProfileService pro
     public Task<AdminResponse> Get(int id, CancellationToken cancellationToken) =>
         accounts.GetAdminAsync(id, cancellationToken);
 
-    /// <summary>The admin's profile: last seen, app version, lock-out, activity, latest trips closed and transfers created.</summary>
+    /// <summary>The admin's profile: last seen, app version, lock-out, activity, latest trips they ended.</summary>
     [HttpGet("{id:int}/profile")]
     public Task<ProfileResponse> Profile(int id, CancellationToken cancellationToken) =>
         profiles.GetAsync(id, UserRole.Admin, User.GetUserId(), cancellationToken);

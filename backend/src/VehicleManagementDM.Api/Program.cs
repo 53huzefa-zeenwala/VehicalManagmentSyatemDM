@@ -15,7 +15,6 @@ using VehicleManagementDM.Api.Features.Auth;
 using VehicleManagementDM.Api.Features.Lots;
 using VehicleManagementDM.Api.Features.Notifications;
 using VehicleManagementDM.Api.Features.Reports;
-using VehicleManagementDM.Api.Features.Transfers;
 using VehicleManagementDM.Api.Features.Trips;
 using VehicleManagementDM.Api.Features.Vehicles;
 
@@ -79,7 +78,6 @@ services.AddScoped<VehicleService>();
 services.AddScoped<VehicleHistoryService>();
 services.AddScoped<TripService>();
 services.AddScoped<TripQueries>();
-services.AddScoped<TransferService>();
 services.AddScoped<NotificationService>();
 services.AddScoped<ReportService>();
 services.AddScoped<DeviceTokenService>();

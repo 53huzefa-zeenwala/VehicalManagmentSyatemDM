@@ -9,7 +9,7 @@ import 'features/accounts.dart';
 import 'features/audit.dart';
 import 'features/categories.dart';
 import 'features/dashboard.dart';
-import 'features/destinations.dart';
+import 'features/guards.dart';
 import 'features/live.dart';
 import 'features/lots.dart';
 import 'features/manage.dart';
@@ -17,8 +17,6 @@ import 'features/profile.dart';
 import 'features/qr_labels.dart';
 import 'features/reports.dart';
 import 'features/settings.dart';
-import 'features/staff.dart';
-import 'features/transfers.dart';
 import 'features/trip_detail.dart';
 import 'features/vehicles.dart';
 import 'state.dart';
@@ -74,15 +72,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
       GoRoute(path: '/trips/:id', builder: (_, state) => TripDetailScreen(id: _id(state))),
       GoRoute(path: '/trips/:id/end', builder: (_, state) => AdminEndTripScreen(id: _id(state))),
-      GoRoute(
-        path: '/trips/:id/requests/:requestId/cancel',
-        builder: (_, state) => AdminEndTripScreen(id: _id(state), requestId: int.parse(state.pathParameters['requestId']!)),
-      ),
-      GoRoute(
-        path: '/transfers/new',
-        builder: (_, state) => NewTransferScreen(vehicle: state.extra is VehicleDetail ? state.extra! as VehicleDetail : null),
-      ),
-      GoRoute(path: '/transfers/:id', builder: (_, state) => TransferDetailScreen(id: _id(state))),
       // Fleet
       GoRoute(path: '/vehicles', builder: (_, state) => VehiclesScreen(notAtLot: state.uri.queryParameters['notAtLot'] == 'true')),
       GoRoute(path: '/vehicles/new', builder: (_, _) => const VehicleFormScreen()),
@@ -92,10 +81,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/qr-labels', builder: (_, _) => const BulkQrScreen()),
       GoRoute(path: '/categories', builder: (_, _) => const CategoriesScreen()),
       // People
-      GoRoute(path: '/staff', builder: (_, _) => const StaffListScreen()),
-      GoRoute(path: '/staff/new', builder: (_, _) => const StaffFormScreen()),
-      GoRoute(path: '/staff/:id', builder: (_, state) => StaffDetailScreen(id: _id(state))),
-      GoRoute(path: '/staff/:id/edit', builder: (_, state) => StaffFormScreen(id: _id(state))),
+      GoRoute(path: '/guards', builder: (_, _) => const GuardsScreen()),
+      GoRoute(path: '/guards/new', builder: (_, _) => const GuardFormScreen()),
+      GoRoute(path: '/guards/:id', builder: (_, state) => GuardDetailScreen(id: _id(state))),
+      GoRoute(path: '/guards/:id/edit', builder: (_, state) => GuardFormScreen(id: _id(state))),
       GoRoute(path: '/admins', builder: (_, _) => const AdminsScreen()),
       GoRoute(path: '/admins/new', builder: (_, _) => const AdminFormScreen()),
       GoRoute(path: '/admins/:id', builder: (_, state) => AdminDetailScreen(id: _id(state))),
@@ -105,15 +94,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/lots/new', builder: (_, _) => const LotFormScreen()),
       GoRoute(path: '/lots/:id', builder: (_, state) => LotDetailScreen(id: _id(state))),
       GoRoute(path: '/lots/:id/edit', builder: (_, state) => LotFormScreen(id: _id(state))),
-      GoRoute(path: '/destinations', builder: (_, _) => const DestinationsScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/audit', builder: (_, _) => const AuditLogScreen()),
       // Reports
       GoRoute(path: '/reports/vehicle-hours', builder: (_, _) => const VehicleHoursScreen()),
-      GoRoute(path: '/reports/staff-hours', builder: (_, _) => const StaffHoursScreen()),
       GoRoute(path: '/reports/lot-utilization', builder: (_, _) => const LotUtilizationScreen()),
       GoRoute(path: '/reports/trip-log', builder: (_, _) => const TripLogScreen()),
-      GoRoute(path: '/reports/transfers', builder: (_, _) => const TransferLogScreen()),
     ],
   );
   // Screen trail for crash reports (D-060): every location change, including tab switches.
@@ -135,10 +121,9 @@ class _Splash extends StatelessWidget {
   );
 }
 
-/// Where a notification leads: its trip or its transfer.
+/// Where a notification leads: its trip.
 String? notificationPath(String? targetType, int? targetId) => switch (targetType) {
   'Trip' when targetId != null => '/trips/$targetId',
-  'Transfer' when targetId != null => '/transfers/$targetId',
   _ => null,
 };
 
@@ -156,15 +141,9 @@ void onPushReceived(WidgetRef ref, PushNotice notice) {
   ref
     ..invalidate(dashboardProvider)
     ..invalidate(liveTripsProvider)
-    ..invalidate(openTransfersProvider)
     ..invalidate(parkingProvider)
     ..invalidate(lotUtilizationProvider);
-  if (notice.targetId case final id?) {
-    switch (notice.targetType) {
-      case 'Trip':
-        ref.invalidate(tripProvider(id));
-      case 'Transfer':
-        ref.invalidate(transferProvider(id));
-    }
+  if (notice.targetType == 'Trip' && notice.targetId != null) {
+    ref.invalidate(tripProvider(notice.targetId!));
   }
 }

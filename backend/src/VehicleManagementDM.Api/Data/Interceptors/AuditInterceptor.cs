@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using VehicleManagementDM.Api.Common.Auth;
 using VehicleManagementDM.Api.Domain.Entities;
-using VehicleManagementDM.Api.Domain.Enums;
 
 namespace VehicleManagementDM.Api.Data.Interceptors;
 
@@ -174,17 +173,9 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
         {
             action = (bool)entry.Property(nameof(User.IsActive)).CurrentValue! ? "Reactivate" : "Deactivate";
         }
-        else if (entry.Entity is Trip trip && visibleChanges.Contains(nameof(Trip.Status)))
+        else if (entry.Entity is Trip && visibleChanges.Contains(nameof(Trip.Status)))
         {
-            action = trip.Status == TripStatus.Cancelled ? "TripCancel" : "TripEnd"; // by an admin (D-063, D-064)
-        }
-        else if (entry.Entity is Trip && visibleChanges.Contains(nameof(Trip.CurrentStaffId)))
-        {
-            action = "DriverChange"; // an admin gave the trip to another driver (D-064)
-        }
-        else if (entry.Entity is TripRequest request && visibleChanges.Contains(nameof(TripRequest.Status)))
-        {
-            action = $"Request{request.Status}"; // RequestDone, RequestDismissed, RequestClosed (D-064)
+            action = "TripEnd"; // by an admin (D-063)
         }
         else if (entry.Entity is Vehicle && visibleChanges.Contains(nameof(Vehicle.Status)))
         {

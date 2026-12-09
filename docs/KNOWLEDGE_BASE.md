@@ -1,45 +1,44 @@
 # Project Knowledge Base
 
-**Current state as of 2026-11-27.** This file holds everything known about the project in one place, reflecting every change up to decision D-055. Older documents may still contain superseded lines; when they disagree, this file and `PROJECT_DECISIONS.md` win.
+**Current state as of 2026-12-08 (v2.0.0, Guard rework).** This file holds everything known about the project in one place, reflecting every change up to decision D-075. Older documents may still contain superseded lines; when they disagree, this file and `PROJECT_DECISIONS.md` win.
 
 **Reading order for a new session:**
 1. This file
 2. `PROJECT_DECISIONS.md` (source of truth)
 2a. For API work: `ARCHITECTURE.md` (structure, milestones §13) → `DATABASE_DESIGN.md` (tables, location rules) → `API_DOCUMENTATION.md` (endpoints, error codes)
-3. `REQUIREMENTS.md` v1.1 (§0 lists the changes)
+3. `REQUIREMENTS.md` (§0 lists the changes)
 4. `docs/ux/UX_ARCHITECTURE.md`
 5. `docs/design/DESIGN_SYSTEM.md`
-6. `docs/design/mockups/UI_Mockups_v1.pdf`
+6. `docs/design/mockups/UI_Mockups_v2.pdf` (Guard rework, approved); v1 = the original Staff app (history)
 
 ---
 
 ## 1. The product in one paragraph
 
-Two mobile apps (Flutter, Android and iOS), **DM Staff** and **DM Admin**, sharing one core package (D-053), on one ASP.NET Core Web API (.NET 8) and one Microsoft SQL Server database. There is no web portal.
+Two mobile apps (Flutter, Android and iOS), **DM Guard** and **DM Admin**, sharing one core package (D-053), on one ASP.NET Core Web API (.NET 8) and one Microsoft SQL Server database. There is no web portal. Current version: **2.0.0** (Guard rework, D-072–D-075).
 
-- **Staff** take municipal fleet vehicles (cars, garbage trucks, ambulances…) out of parking lots and bring them back. **The staff member is the driver.** The app records who took which vehicle, from which lot, to which destination and for how long. A live timer runs until the vehicle is back.
-- **Admins** set up the master data (vehicles, staff, lots, destinations), create transfers between lots, and **monitor** activity live and in reports. They don't drive; since v1.1 they can end a trip a driver forgot (D-063) and act on drivers' emergency requests (D-064).
+- **Guards** each work at **one parking lot**, set by an admin. They scan a municipal fleet vehicle's QR code (or type its plate): a vehicle going **Out** starts a trip, signed by the guard; a vehicle coming **In** ends its open trip and is parked at the ending guard's lot. **No driver is recorded**: a trip holds the vehicle, the guard who started it (and signed), the guard who ended it, the lots and the times.
+- **Admins** set up the master data (vehicles, guards and their lots, lots, settings), **monitor** activity live and in reports, and end trips nobody scanned In (D-063).
 
-Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and Staff IDs, Dubai locations, +971 numbers. Single organisation, timezone GST (UTC+4), English in v1, with layouts ready for right-to-left (Arabic later).
+Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and login IDs, Dubai locations, +971 numbers. Single organisation, timezone GST (UTC+4), English only, with layouts ready for right-to-left (Arabic later).
 
 ## 2. Roles
 
-| | Staff (driver) | Admin |
+| | Guard | Admin |
 |---|---|---|
-| Who | Field staff on their **personal phones**. Each staff member drives the vehicles they take out | Supervisors; more admin accounts can be added. Our team creates the first one |
-| Login | Staff ID (`DM` + YY + 5 digits, e.g. `DM2600042`, generated) + password issued by the admin | Admin ID (`ADM` + YY + 5 digits, e.g. `ADM2600001`, D-037) + password |
-| Can | Scan a vehicle; start, swap the vehicle of, and end **their own** trips; send an emergency request (cancel ride, change driver, D-064); confirm transfers; see lots and space; see their own trips and profile | Manage vehicles, categories and types, QR labels, staff, admins, lots, destinations and settings; create transfers; see live trips, the dashboard, reports and the audit log; resolve "Not at a lot" vehicles and set vehicle status |
-| Cannot | Manage master data; see other people's trips | **Swap vehicles on trips; scan QR codes** (D-021). End a forgotten trip only with a reason (D-063); cancel or change driver only on a driver's request (D-064) |
+| Who | Gate guards on their **personal phones**, each assigned to **one lot** by an admin | Supervisors; more admin accounts can be added. Our team creates the first one |
+| Login | Guard ID (`DM` + YY + 5 digits, e.g. `DM2600042`, generated, D-011) + password issued by the admin | Admin ID (`ADM` + YY + 5 digits, e.g. `ADM2600001`, D-037) + password |
+| Can | Scan or type a vehicle at their lot; start a trip (**Out**, guard signs); end **any** open trip (**In**); see the trips they started (open, and ended today); see lots and free spaces; Profile (photo, password, theme) | Manage vehicles, categories and types, QR labels, guards (with their lot), admins, lots and settings; see the dashboard, live trips and parking, reports and the audit log; end a forgotten trip with a reason (D-063); resolve "Not at a lot" vehicles and set vehicle status |
+| Cannot | Scan without a lot ("Ask an admin to set your lot"); start an Inactive or Under-maintenance vehicle; use an inactive lot; manage master data | **Scan QR codes** or start trips (D-021) |
 
-## 3. Scope (v1)
+## 3. Scope
 
 **In scope**
 - Authentication
-- Staff management (with driving licence), admin management
+- Guard management (one lot each), admin management
 - Vehicle catalogue (Category → Type), QR codes (generate, image or PDF label, bulk print)
-- Parking lots (capacity per type, baseline count; no map in v1, D-056), destinations (Area → Location)
-- Trips (start, live timer, reminders, vehicle swap, end; emergency requests: admins cancel or change the driver, D-064; admins end forgotten trips, D-063)
-- Transfers
+- Parking lots (capacity per type, baseline count; no map, D-056)
+- Trips: scan Out (guard signs) and In; overdue reminders to admins; admins end forgotten trips (D-063)
 - Push notifications
 - Admin dashboard, live view, on-screen reports
 - Settings, audit log
@@ -47,118 +46,110 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 **Out of scope**
 - Web portal; billing and payments; maintenance module (only a manual "Under maintenance" status); fuel logs; live vehicle GPS tracking
 - Report exports (PDF/Excel)
-- **Separate driver records or drivers logging in** (D-020)
+- **Recording who drives a vehicle**; drivers logging in (D-072)
+- Transfers between lots, vehicle swap, emergency requests, destinations, guard hours (D-072)
 - **Attendance** (check in/out, breaks, photo + GPS, shifts; D-023)
-- Admin scanning or admin trip actions (D-021)
+- Admin scanning or admin trip starts (D-021)
 - Offline mode; Arabic interface (layouts are RTL-ready); multiple organisations
 
 ## 4. Business rules (current)
 
 ### 4.1 Trips
 
-**Start** (staff, from any active lot; staff have no assigned lots, D-047). The origin is the lot the vehicle is parked at:
-2. Vehicle: scan the QR code, or type the registration number.
-3. Destination: area → location.
-4. **Staff signature**: the staff member signs to confirm taking the vehicle.
-5. Review → Start. The server records the start time.
+One vehicle per trip (D-073). Every Out and In a guard records happens at **their lot**.
 
-**Checks at start:**
-- The vehicle is Available and located at the origin lot.
-- The staff member has no other active trip. Driving an in-transit transfer counts as one (D-026).
-- The vehicle is in no other trip or transfer.
+**Out** (vehicle has no open trip):
+1. Scan the QR code, or type the registration number.
+2. Vehicle details: plate, photo, status, category/type, brand, model, colour, lot → **Start trip**.
+3. **Guard signature**: the guard signs → Start trip. The server records the start time; the scanner opens again for the next vehicle. No destination.
 
-**While active:**
-- An **amber live bar** with the plate and a ticking timer is pinned on every staff screen. It turns **red** when overdue.
-- Reminders: the first goes out after a delay the admin sets, then every 30 minutes, to the staff member **and** the admin.
+**Checks at Out:**
+- The guard has a lot (`GUARD_HAS_NO_LOT`) and it is active (`LOT_INACTIVE`).
+- The vehicle has no open trip and isn't Inactive or Under maintenance.
+- A vehicle recorded at another lot, or "Not at a lot", can still go out: it is first **moved to the guard's lot**, and the trip records where it was.
+- A guard can have **any number of open trips**.
 
-**Swap vehicle** (staff, with a reason; the same trip continues, and a new segment starts): the new vehicle must be Available at a lot. For the old vehicle, staff pick the lot where it is or mark "Not at a lot".
+**In** (vehicle has an open trip; **any guard, any trip**): the vehicle and its trip (out from, out at, started by) and the free spaces for its type at the guard's lot, with one **End trip** button: one confirm, no return-lot step, no summary. The vehicle is returned to the **ending guard's lot**. A full lot gives a warning, never a block. The scanner opens again.
 
-**Emergency request** (D-064; staff can no longer cancel or hand over a trip themselves): the driver asks for **Cancel ride** or **Change driver**, with a reason (3–500 chars). One open request per trip. Every active admin gets a push. An admin then:
-- **Cancels the trip:** reason category + note (sent to the driver) + where the vehicle is (a lot or "Not at a lot"). The trip ends now and **its hours still count**; recorded as cancelled by that admin. The vehicle's status doesn't change.
-- **Changes the driver:** picks an active staff member with no trip or transfer; a hand-over segment starts now (reason = the driver's); the trip and its live bar move to the new driver's phone; both are notified.
-- **Declines** with a note; the trip keeps running.
-- If the trip ends first (driver ends it, or an admin ends it), the request closes by itself.
-- The admin does what was asked or declines: cancelling on a "change driver" request (or the reverse) is refused (`REQUEST_KIND_MISMATCH`). A driver sees only the requests they sent; a new driver doesn't see the previous driver's reason.
+**Overdue** (D-069): an open trip is overdue at 00:00 GST after the day it started; the first reminder goes out then, then every 30 minutes, to **admins only**. Guards get no reminders and have no live timer; overdue trips are marked in their Trips list.
 
-**Admin end** (D-063): an admin ends a forgotten trip now, with a reason sent to the driver and where the vehicle is.
+**Admin end** (D-063): an admin ends a forgotten trip now, with a reason (3–500 chars) and where the vehicle is (an active lot, or "Not at a lot"). The reason goes as a push to the guard who started the trip.
 
-**End** (staff, own trip only): scan or type the vehicle (it must match) → choose the return lot (any active lot; none is pre-selected, the driver picks where they parked it; a full lot gives a warning but isn't blocked) → confirm → a summary shows the vehicle, category, from and to lots, start, end, duration, driver (staff) and signature.
-
-**States:** Active → Ended, or Cancelled. Who closed it is recorded: the driver, or an admin (`endedBy`, shown as "Ended by admin" / "Cancelled by admin", D-063, D-064).
-
-**Stuck trips:** ~~nobody except the staff member can close a trip (D-024)~~. Since D-063 an admin ends a forgotten trip; since D-064 an admin cancels it or moves it to another driver on request.
+**States:** Active → Ended. Who ended it is recorded: a guard, or an admin ("Ended by admin", with the note). There is no Cancelled status (old cancelled trips are "Ended by admin", D-075).
 
 ### 4.2 Hours
 
-- Hours are counted by segment, for each **staff member** and each **vehicle**. "Driver hours" are the same as staff hours.
-- Cancelled trips count.
+- **Vehicle running hours** come from trips (start to end). There are no staff, guard or driver hours.
 - Hours that cross midnight are split by calendar day in reports.
 - All times come from the server clock, are stored in UTC and shown in GST.
 
 ### 4.3 Lots and capacity
 
 - **Fields:** name, unique code, address (no map pin, D-056), contact person and number, opening and closing time (information only), type (Open, Underground or Other), total capacity, capacity per vehicle type, status (Active/Inactive), baseline occupied count.
-- **Occupancy:** occupied = baseline + vehicles located at the lot and not on a trip + vehicles in a transfer that hasn't arrived yet. Available = capacity − occupied, per type and in total.
+- **Guards:** each guard works at one active lot; every Out and In they record is at that lot.
+- **Occupancy:** occupied = baseline + vehicles located at the lot (a vehicle on a trip is at no lot). Available = capacity − occupied, per type and in total.
 - **Full lot:** a warning, never a block.
-- **Inactive lots:** can't be used for start, return or transfer.
-- **Map view:** none in v1 (D-056); the Lots list shows free spaces.
+- **Inactive lots:** can't be used for Out or In, given to a guard, or picked when an admin ends a trip.
+- **Map view:** none (D-056); the Lots list shows free spaces.
 
-### 4.4 Transfers
-
-- The admin creates a transfer: vehicle + destination lot + **the driver** (an active staff member), with an optional note (D-062). The admin is warned if the driver is on a trip right now (allowed).
-- **Only that driver** sees the transfer and gets its notifications. They confirm departure (hours start) and arrival (hours end). At departure they must have no active trip; while driving the transfer they can't start a trip or receive a hand-over (D-026).
-- Before departure the admin can **change the driver** (both are notified) or cancel it (the driver is notified).
-- The vehicle counts at the origin lot until arrival.
-- A transfer in transit gets the same reminder rule as trips.
-
-### 4.5 Vehicles, statuses, QR
+### 4.4 Vehicles, statuses, QR
 
 - **Fields:** registration number (unique), category → type, brand, model, colour, photo.
-- **Statuses:** Available · Active (on a trip or transfer) · Inactive · Under maintenance (set by the admin).
-- **Location:** a lot, or "Not at a lot" (the admin resolves it).
-- **QR codes:** the code holds no readable data. Admins can download an image, a printable PDF label, or bulk-print. A damaged sticker is reprinted with the same code. **Only staff scan**; typing the registration number is the fallback.
+- **Statuses:** Available · Active (on a trip) · Inactive · Under maintenance (set by the admin).
+- **Location:** a lot, or "Not at a lot" (after an admin end; the admin resolves it, or a guard's Out moves it to their lot).
+- **QR codes:** the code holds no readable data. Admins can download an image, a printable PDF label, or bulk-print. A damaged sticker is reprinted with the same code. **Only guards scan**; typing the registration number is the fallback.
 
-### 4.6 Accounts
+### 4.5 Accounts
 
-- Staff profile fields: full name, photo, mobile, optional email, **driving licence number**, Staff ID. **No assigned lots** (D-047).
-- **Profiles (D-066):** own Profile (both apps), staff detail and admin detail show status, member since, app version, activity this month and all time, latest 5 trips and transfers; others' also show last seen and sign-in state (failed tries, locked until). Staff activity = trips, transfers driven, driving time, emergency requests sent; admin activity = trips they ended/cancelled, transfers created, requests answered. "Last seen" = the `UserAppVersions` row, rewritten at least every 5 min while the app is used. Admins have photos.
-- The admin resets staff passwords; our team resets the first admin's. There's no forced password change at first login. Users can change their own password.
+- Guard fields: full name, photo, mobile, optional email, Guard ID, **lot** (one active lot, required in the guard form). No driving licence.
+- A guard with no lot can sign in but can't scan. Accounts that existed before 2.0.0 became guards with no lot (D-075); the dashboard lists guards without a lot.
+- **Profiles (D-066):** own Profile (both apps), guard detail and admin detail show status, lot (guards), member since, app version, activity this month and all time, latest trips; others' also show last seen and sign-in state (failed tries, locked until). Guard activity = trips started, trips ended; admin activity = trips ended. "Last seen" = the `UserAppVersions` row, rewritten at least every 5 min while the app is used. Guards and admins have photos (D-068).
+- The admin resets guard passwords; our team resets the first admin's. There's no forced password change at first login. Users can change their own password.
 - Lockout after 5 failed attempts, for 15 minutes.
 - Deactivated accounts end their sessions immediately.
 - Records are **deactivated, never deleted**.
-- **Minimum app versions (D-058):** admins set the oldest DM Staff / DM Admin version allowed (Settings → App versions), picked from the versions people use. Older apps show "Update required" and can only sign out.
+- **Minimum app versions (D-058):** admins set the oldest DM Guard / DM Admin version allowed (Settings → App versions), picked from the versions people use. Older apps show "Update required" and can only sign out. The 2.0.0 migration sets both to 2.0.0 (D-075).
 
-### 4.7 Reports and dashboard (admin)
+### 4.6 Reports and dashboard (admin)
 
-- **Dashboard:** live count of vehicles on trip, a trips-per-hour chart, trips today, hours out, free spaces, then "Needs attention" (overdue trips, vehicles not at a lot, lots over capacity, transfers waiting).
-- **Live tab:** trips (overdue first), transfers, and **Parking** (each lot: occupied of capacity, every vehicle type, its vehicles with any transfer; then vehicles on a trip and not at a lot). Dashboard, each Live view and Lot utilisation reload every 30 s while on screen, on returning to them and on app resume, and stop while hidden; "Updated hh:mm" (or "Couldn't update", last data kept). Other screens load on open and pull to refresh; timers tick on the phone (D-035, D-065).
-- **Trip detail:** read-only, with staff, vehicle, route, segments and the reminder log.
-- **Reports** (5, on screen with filters, no export): vehicle running hours, staff hours and activity (= driver hours), lot utilization, trip log (including cancelled and handed-over trips), transfers.
-- **Audit log:** every admin create, edit, deactivate, status change and transfer.
+- **Dashboard:** live count of vehicles on trip; tiles Trips today, Time out today, Free spaces, **Overdue now**; trips started per hour (today); Lot fill (D-070); "Needs attention" (overdue trips, vehicles not at a lot, lots over capacity, **guards without a lot**).
+- **Live tab:** **Trips** (overdue first) and **Parking** (each lot: occupied of capacity, every vehicle type, its vehicles; then vehicles on a trip and not at a lot). Dashboard, each Live view and Lot utilisation reload every 30 s while on screen, on returning to them and on app resume, and stop while hidden; "Updated hh:mm" (or "Couldn't update", last data kept). Other screens load on open and pull to refresh (D-035, D-065).
+- **Trip detail:** read-only: vehicle, Out (lot, time, guard, signature, where it was moved from), In (lot, time, guard or admin note), reminder log; **End trip (forgotten)**.
+- **Reports** (3, on screen with filters, no export): vehicle running hours, lot utilisation, trip log (by guard, vehicle or lot).
+- **Audit log:** every admin create, edit, deactivate, status change and trip end.
 
 ## 5. Navigation and screens
 
-- **Staff tab bar:** Home · Trips · **Scan** (raised centre button) · Lots · **Profile**.
-- **Admin tab bar:** Dashboard · Live · Manage · Reports. No scan button.
+- **DM Guard tab bar:** **Scan** · Trips · Lots · Profile. Scan is the landing tab and is the camera (runs only while in front).
+- **DM Admin tab bar:** Dashboard · Live · Manage · Reports; Profile and notifications from the header. No scan.
 
-**Designed screens** (in the PDF, light and dark):
-- **Staff:** Home (ready), Scan, Start: Vehicle (1/4), Destination (2/4), Signature (3/4), Review (4/4), Home (trip running), Active trip (overdue, hand-over in the timeline), Swap, End: return lot, Trip summary, Cancel, My trips, Lots (list; map removed, D-056), Profile, Sign in.
-- **Admin:** Dashboard, Live, Trip detail (read-only), New transfer, Manage hub, Vehicle detail (resolve "Not at a lot", QR), Lot detail, Report.
+**DM Guard screens** (`UI_Mockups_v2.pdf`, built in 2.0.0):
+- **G-01 Scan:** camera, the guard's lot, torch, "Type registration number"; the last action shows on the scanner ("Trip started · D 52210 08:14").
+- **G-01b No lot:** "No lot set for you yet", Check again.
+- **G-02 Vehicle · Out:** details → Start trip, or scan a different vehicle. **G-02b** parked elsewhere: starting moves it to the guard's lot first. **G-02c** can't go out (Inactive, under maintenance).
+- **G-03 Sign and start:** guard signs → Start trip → back to the scanner.
+- **G-04 Vehicle · In:** open trip, free spaces at the guard's lot, End trip (one confirm) → back to the scanner.
+- **G-05 My trips:** Open (overdue marked) · Today (ended today, incl. by an admin); tap → trip detail.
+- **G-06 Lots:** search; the guard's lot first, free spaces per type.
+- **G-07 Profile:** round photo with pencil badge, name, Guard ID, lot, activity, latest trips, theme, change password, log out.
+- Also: sign in, update required.
 
-**Still to design** (Phase 4): the remaining list and form screens (vehicle, staff, lot, destination and category forms; staff detail; admin management; settings; audit log; notifications; transfer confirm for staff; QR bulk print), plus empty, error, offline and permission states.
+**DM Admin screens** (2.0.0): Dashboard (A-01), Live (A-02: Trips · Parking), Trip detail (A-04), Manage hub (A-08: Vehicles, QR labels, Categories & types · Guards, Admins · Parking lots · Settings (Guard ID prefix, app versions), Audit log), Vehicle (A-10), Lot detail (A-18), Reports (R-1: Vehicle hours, Lot utilisation, Trip log), Guards (list with lot filter and "No lot" badge; guard form A-16 with the lot; guard detail with profile), Admins, Profile, Notifications. No Transfers, Requests or Destinations screens; no Staff hours report.
+
+**Not in a mock-up** (built to the design system, D-054; Phase 4): the remaining list and form screens (vehicle, lot and category forms; guard and admin detail; settings; audit log; notifications; QR bulk print), plus empty, error, offline and permission states.
 
 ## 6. Design system: "Emerald Ops" (D-017, approved)
 
 - **Colours:**
   - Emerald primary `#0B7A62` (dark mode: mint `#34D3A6`)
   - Hero gradient `#06503F → #0B7A62 → #0C7F64`
-  - **Amber `#FFB020` = live only** (timer bar, on trip)
+  - **Amber `#FFB020` = live only** (on trip, In)
   - Danger `#D92D20`, warning `#B54708`, info `#175CD3`
   - Light background `#F3F6F5`; night dark background `#0A1214`
   - All text pairings pass WCAG AA (computed).
 - **Type:** Plus Jakarta Sans (with tabular figures for timers). Arabic later: pair with IBM Plex Sans Arabic or Noto Kufi Arabic.
 - **Icons:** Material Symbols Rounded in the mock-ups; the Flutter apps use the built-in Material Icons (rounded), because Material Symbols lose icons in shrunk release builds (D-055).
-- **Signature elements:** the live bar, UAE-style plate badges, emerald hero cards with route lines, the raised staff Scan button. Status is always an icon + a word.
+- **Signature elements:** UAE-style plate badges, emerald hero cards with route lines, the full-screen guard scanner. Status is always an icon + a word.
 - **Shape:** cards 22 px radius, buttons 54 px tall / 17 px radius, 4-pt spacing.
 - **Alternatives** (last page of the PDF): Ocean (blue + orange), Midnight Lime.
 - **Rejected history:** the Instagram palette Ink Heather / Putty / Canary (D-004 → superseded) and "Fleet Signage" (D-015, rejected).
@@ -186,13 +177,13 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | D-017 | "Emerald Ops" design | Approved (2026-11-27) |
 | D-018 | Deliverables = dummy app → PNG → PDF; knowledge base | Approved |
 | D-019 | Scan button in both tab bars | Superseded by D-022 |
-| D-020 | **The staff member is the driver**, staff signature kept, swap = vehicle or hand-over, transfer driver = whoever confirms departure | Approved |
-| D-021 | **Admins monitor only**, no admin scanner | Approved |
-| D-022 | Staff tabs Home·Trips·Scan·Lots·Profile; admin 4 tabs | Approved |
+| D-020 | **The staff member is the driver**, staff signature kept, swap = vehicle or hand-over, transfer driver = whoever confirms departure | Superseded by D-072 |
+| D-021 | **Admins monitor only**, no admin scanner | Approved; partly superseded by D-063, D-064 |
+| D-022 | Staff tabs Home·Trips·Scan·Lots·Profile; admin 4 tabs | Approved; Staff tab bar superseded by D-072 |
 | D-023 | **Attendance removed** | Approved |
-| D-024 | **Stuck trips stay open** (OI-10 risk accepted) | Approved |
+| D-024 | **Stuck trips stay open** (OI-10 risk accepted) | Superseded by D-063 |
 | D-025 | Development continues on Windows 11 | Approved |
-| D-026 | **Driving a transfer = the one active trip** | Approved |
+| D-026 | **Driving a transfer = the one active trip** | Superseded by D-072 |
 | D-027 | **Start API development now** (ahead of Phases 4–6); owner gives coding style | Approved |
 | D-028 | **API = same SDK/template as the Sufizz Bikes backend** (net8.0, VS 2022, MVC template + API controllers, EF Core, JWT, Swagger, folder publish); nothing new on the server | Approved |
 | D-029 | **New, empty database** for this app | Approved |
@@ -201,20 +192,20 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | D-032 | **All errors logged + one JSON error format**, never HTML; real message where possible | Approved |
 | D-033 | API structure and conventions, `ARCHITECTURE.md` (v0.2); code name `VehicleManagementDM`; Production errors = "Something went wrong" + traceId; error logs kept 30 days | Approved |
 | D-034 | **Photos/signatures as files** on the server; DB stores only the API-generated unique name; served only via authenticated API | Approved |
-| D-035 | **No auto-refresh**; users refresh manually (supersedes 5 s real-time target) | Approved |
+| D-035 | **No auto-refresh**; users refresh manually (supersedes 5 s real-time target) | Approved; admin Dashboard, Live, lot utilisation superseded by D-065 |
 | D-036 | **Self-signed HTTPS**, app accepts every certificate. **Security risk accepted** (pinning declined) | Approved |
 | D-037 | **Admin ID** `ADM` + YY + 5 digits | Approved |
 | D-038 | Dev + test DBs on the server's SQL Server | Approved |
-| D-039 | **Notifications in-app only for now**; push later | Approved |
+| D-039 | **Notifications in-app only for now**; push later | Superseded by D-061 |
 | D-040 | **QR images and PDF labels built in the app** | Approved |
-| D-041 | Hand-over: receiver does nothing | Approved |
+| D-041 | Hand-over: receiver does nothing | Superseded by D-064 |
 | D-042 | **API plan M0–M6**; photos up to **20 MB**, signatures 512 KB | Approved |
 | D-043 | **DB design approved.** Cancel/swap-out vehicle → Available + admin notified; first reminder default 120 min; per-type capacities needn't sum to total; status change only when not out | Approved |
 | D-044 | Password 8–128 chars; unknown routes 404 for everyone (owner changed from 401) | Approved |
-| D-045 | Settings limits (prefix 1–5 letters, delay 1–1,440 min); vehicle history → M4, staff trips and hand-over picker → M3 | Approved |
-| D-046 | Trip details from M3: origin = vehicle's lot; swap from any active lot; hand-over to any free staff; cancel note required; overdue = first reminder passed; staff see trips they took part in | Approved |
-| D-047 | **Staff have no assigned lots**: start from any active lot, confirm any transfer; `StaffLots` dropped | Approved |
-| D-048 | M4–M6 details: transfer rules, notification audiences (all staff / all admins), dashboard and report definitions, deployment layout | Approved |
+| D-045 | Settings limits (prefix 1–5 letters, delay 1–1,440 min); vehicle history → M4, staff trips and hand-over picker → M3 | Approved; reminder delay superseded by D-069 |
+| D-046 | Trip details from M3: origin = vehicle's lot; swap from any active lot; hand-over to any free staff; cancel note required; overdue = first reminder passed; staff see trips they took part in | Approved; overdue rule superseded by D-069; origin and swap parts by D-072 |
+| D-047 | **Staff have no assigned lots**: start from any active lot, confirm any transfer; `StaffLots` dropped | Superseded by D-072 |
+| D-048 | M4–M6 details: transfer rules, notification audiences (all staff / all admins), dashboard and report definitions, deployment layout | Approved; transfer parts superseded by D-062, D-072 |
 | D-049 | API controllers in one `Controllers/` folder; logic stays in `Features/<Area>` | Approved |
 | D-050 | Hosting: IIS on the app server, ASP.NET Core 8.0.18, port 8445; first admin created by the owner | Approved |
 | D-051 | **Passwords stored as plain text** (replaces hashing); compared in code, case-sensitive; risk accepted by the owner | Approved |
@@ -227,49 +218,61 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | D-058 | Minimum app versions: 426 `UPDATE_REQUIRED`, picked from versions in use | Approved |
 | D-059 | Firebase project `dm-vehicle-management` (Android apps registered; config files git-ignored); push not built yet | Approved |
 | D-060 | Sentry in both apps: crashes + API failures with app, version, account, screen and API trail (DSN in `dart_defines`; no names or phone numbers) | Approved |
-| D-061 | Push notifications (FCM) for staff and admins | Built 2026-12-05; needs the service-account key on the server |
-| D-062 | Transfers to an admin-chosen driver; only that driver sees and confirms | Built 2026-12-05 |
-| D-063 | Admin ends a forgotten trip (reason sent to driver, end = now) | Built 2026-12-05 |
-| D-064 | Emergency requests: driver asks admin to cancel / change driver; driver can't do either alone | Built 2026-12-05 |
+| D-061 | Push notifications (FCM) for staff and admins | Built 2026-12-05; key installed on the server, working |
+| D-062 | Transfers to an admin-chosen driver; only that driver sees and confirms | Superseded by D-072 |
+| D-063 | Admin ends a forgotten trip (reason sent to driver, end = now) | Built 2026-12-05; reason now goes to the guard who started the trip (D-072) |
+| D-064 | Emergency requests: driver asks admin to cancel / change driver; driver can't do either alone | Superseded by D-072 |
 | D-065 | Admin Dashboard, Live, lot utilisation auto-refresh every 30 s; Live → Parking view | Built 2026-12-05 |
-| D-066 | Full profiles (own, staff, admin): status, last seen, app version, sign-in state, activity this month / all time, latest trips and transfers; admin detail screen and photo | Built 2026-12-05; admin activity counts to confirm with owner |
-| D-067 | Transfers stay as built (D-062 confirmed by the client's own message); a removal was built and reverted the same day | Approved |
-| D-068 | Profile photos in the staff/admin add and edit forms and on one's own profile in both apps (drivers set their own); remove photo | Built 2026-12-08 |
-| D-069 | Overdue (first reminder, admin alert) at midnight GST after the start day, then every 30 min; reminder delay setting removed | Built 2026-12-08 |
+| D-066 | Full profiles (own, staff, admin): status, last seen, app version, sign-in state, activity this month / all time, latest trips and transfers; admin detail screen and photo | Built 2026-12-05; staff activity superseded by D-072; admin activity counts to confirm with owner |
+| D-067 | Transfers stay as built (D-062 confirmed by the client's own message); a removal was built and reverted the same day | Superseded by D-072 |
+| D-068 | Profile photos in the staff/admin add and edit forms and on one's own profile in both apps (drivers set their own); remove photo | Built 2026-12-08; drivers are now guards (D-072) |
+| D-069 | Overdue (first reminder, admin alert) at midnight GST after the start day, then every 30 min; reminder delay setting removed | Built 2026-12-08; transfer part removed, reminders to admins only (D-072) |
 | D-070 | Lot fill progress bars: Dashboard card (overall %, 5 fullest lots) and Parking overall %; bars green <70 %, amber ≥70 %, red ≥90 % | Built 2026-12-08 |
 | D-071 | Own-profile header (both apps): round photo with pencil badge, name and role centred below | Built 2026-12-08 |
+| D-072 | Staff become Guards: one lot each; scan Out (guard signs) and In (one confirm, any guard); no driver; transfers, swap, emergency requests, destinations, Staff hours report and licence removed; overdue reminders to admins only | Built 2026-12-08 |
+| D-073 | One vehicle per trip: trip segments dropped, old trips migrated | Built 2026-12-08 |
+| D-074 | Guard rework: design review first; old code deleted as replaced, no dead code; `v1.1.2` tag = code before it | Approved |
+| D-075 | Data migration `GuardRework`: staff → guards with no lot (signed out); transfers, requests, destinations and removed notification types deleted (backup first); cancelled trips → Ended by admin; one vehicle per trip; both minimum app versions 2.0.0; irreversible | Built 2026-12-08 |
 
 ## 8. Phase status
 
 | Phase | Status |
 |---|---|
 | 0 Requirement clarification | ✅ Done |
-| 1 Business analysis | ✅ Done (`REQUIREMENTS.md` v1.1) |
+| 1 Business analysis | ✅ Done (`REQUIREMENTS.md`; Guard rework D-072) |
 | 2 UX / IA + 3 Design system | ✅ Approved (D-014, D-017; 2026-11-27) |
-| 4 High-fidelity UI (remaining screens and states) | After approval |
-| 5–6 Architecture, database | Not started; decisions made during API work are logged and written up later (D-027) |
-| 7 Backend API | ✅ **M1–M6 done** (2026-11-27): auth, errors, logging, files, master data + audit, trips, transfers, notifications + reminders, dashboard, 5 reports, audit log view, vehicle history; release files and `DEPLOYMENT.md`. 105 tests pass. Deployed 2026-11-27 to IIS on the app server, port 8445 (D-050, D-052); test data seeded |
-| 8 Flutter | 🟡 Staff app built and phone-tested (2026-11-27); admin app built (2026-11-28, D-057): every admin screen, QR labels (print, share, save), photos. Next: admin phone test, live-server check |
-| 9–10 QA, deployment | Not started |
+| 4 High-fidelity UI (remaining screens and states) | 🟡 Guard rework screens approved (`UI_Mockups_v2.pdf`, D-074); other screens built to the design system (D-054) |
+| 5–6 Architecture, database | ✅ `ARCHITECTURE.md` and `DATABASE_DESIGN.md` v2.0 match the code (Guard rework, 2026-12-08) |
+| 7 Backend API | ✅ **v2.0.0 built and tested 2026-12-08** (Guard rework, D-072–D-075): guards with a lot, scan Out/In, admin end, overdue reminders to admins, push, dashboard, live parking, 3 reports, audit log; migration `GuardRework` tested on old-shape data. 148 tests pass. **Not deployed**: the server runs v1.1.1 (IIS, port 8445, D-050, D-052); release steps in `DEPLOYMENT.md` "Release v2.0.0" |
+| 8 Flutter | 🟡 **DM Guard 2.0.0 (+2008)** (replaces DM Staff, same app ID) and **DM Admin 2.0.0 (+7)** built 2026-12-08; 87 tests pass (dm_core 45, DM Guard 12, DM Admin 30). **Not phone-tested yet**; the owner's phone has the 1.1.1 apps |
+| 9–10 QA, deployment | Not started; v2.0.0 release pending (backup, deploy API, hand out both APKs, set each guard's lot) |
 
 ## 9. Open items
 
 | ID | Item | Needed by |
 |---|---|---|
-| OI-01 | Scale: vehicles, lots, staff, trips per day | Phase 5 |
+| OI-01 | Scale: vehicles, lots, guards, trips per day | Phase 5 |
 | OI-02 | Privacy policy text and retention. Smaller now: no attendance photos or GPS; signatures and phone numbers remain | Phase 7 |
 | ~~OI-03~~ | Not needed: no map in v1 (D-056) | Closed |
 | OI-04 | App name, icon, logo (placeholder "Fleet & Parking") | Phase 4 |
 | OI-05 | App store accounts and distribution | Phase 10 |
 | OI-06 | Hosting: the server that already runs the Sufizz Bikes backend (D-028). Its SQL Server is 2019 Express RTM (15.0.2000.5) | Phase 5 |
 | OI-07 | Development machine: Windows 11 (D-025). Install missing tools when their phase starts | Phase 7 |
-| OI-08 | Tell the client: one app with roles, not two apps; admin views refresh manually, not "real time" (D-035) | Before Phase 4 sign-off |
+| ~~OI-08~~ | ~~Tell the client: one app with roles~~ Moot: two apps again (D-053); admin live views refresh every 30 s (D-065) | Closed |
 | OI-09 | .NET 8 is past end of support (10 Nov 2026); revisit | Before Phase 7 |
-| OI-10 | ~~Who closes a trip if its staff member can't~~ Closed by D-024 (stays open) | — |
+| OI-10 | ~~Who closes a trip if its staff member can't~~ Closed: an admin ends it (D-063); any guard can end any trip (D-072) | — |
 | OI-11 | iOS builds and signing: a Mac or a cloud macOS build service | Phase 8 |
 | OI-12 | **Resolved 2026-11-27 (D-052):** database `VehicleManagementDM` on the app server's SQL Server 2019 Express, connected with `sa` by owner choice (risk accepted). Express limits: 10 GB per database, ~1.4 GB buffer memory, 4 cores. Recommended later: a least-privilege login and closing port 1433 to the public | Done |
 | OI-13 | **Resolved 2026-11-27 (D-050):** IIS on the app server, ASP.NET Core 8.0.18 runtime, API on port 8445 (HTTPS) | Done |
 | OI-14 | ~~HTTPS with domain + real certificate~~ Closed by D-036 (self-signed, app accepts all certificates) | — |
+
+**Next (owner and release, v2.0.0):**
+- Phone test of DM Guard and DM Admin 2.0.0 against a local API.
+- Release (`DEPLOYMENT.md` "Release v2.0.0"): back up the database and files folder, deploy the API (migration `GuardRework` deletes data, can't be undone), hand out both APKs at once (1.x apps are blocked), set each guard's lot in DM Admin.
+- Old test drivers are now guards with no lot: give them a lot or deactivate them.
+- Confirm the IIS app pool is AlwaysRunning (overdue reminders pause while the API is stopped).
+- Confirm what counts as an admin's activity on profiles (D-066).
+- App icon and name still placeholders (OI-04).
 
 ## 10. Environment and tooling
 
@@ -291,6 +294,8 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
   - Release builds show a grey box and log nothing on a widget error: `main.dart` now prints errors to `adb logcat -s flutter` and shows a readable panel.
   - Don't pass objects needed after a router refresh through go_router `extra`; pass an id in the path and load it (trip summary).
   - Phone testing over Tailscale: `adb pair <tailscale-ip>:<pair port> <code>` once, then `adb connect <tailscale-ip>:<port from Wireless debugging>`; the port changes whenever Wireless debugging restarts. `adb reverse tcp:7181 tcp:7181` lets the phone reach the local API as `https://localhost:7181`. Keep *Stay awake* on.
+- **App folders:** `app/apps/staff` is **DM Guard** (folder, package and app ID `com.dm.vms.staff` keep the old name so phones update in place); `app/apps/admin` is DM Admin; shared code in `app/packages/dm_core`.
+- **Test data:** `tools/seed-test-data.ps1` (DEPLOYMENT.md §4a) creates through the API, as an admin: categories *Test Car* / *Test Bike* with 4 types, lots `TEST-A` / `TEST-B`, vehicles `TEST-1001`…`TEST-1005`, and two guards, *Test Guard One* (at `TEST-A`) and *Test Guard Two* (at `TEST-B`). Safe to re-run; asks for the password, never stores it.
 - **Public repo rule:** never write server IPs, database names, logins, passwords or JWT keys into this repository.
 - **Backend dev setup (D-038):** secrets live in `dotnet user-secrets` on this PC only:
   - API project: `ConnectionStrings:Default` (server SQL Server, database `VehicleManagementDM_Dev`) and `Seed:FirstAdmin:*` (first admin; its password is only in user-secrets, its login ID is in the startup log).
@@ -304,8 +309,8 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 - **Render pipeline:** `python3 -I tools/render_mockups.py`.
   1. Syncs the icon-font subset.
   2. Checks every screen for overflow, in light and dark.
-  3. Renders `prototype/ui-mock/screens.html?s=<id>&t=<theme>&p=<palette>` to 1170×2532 PNGs (3×).
-  4. Builds `deck.html` and prints it to `docs/design/mockups/UI_Mockups_v1.pdf`.
+  3. Renders `prototype/ui-mock/screens.html?s=<id>&t=<theme>` to 1170×2532 PNGs (3×).
+  4. Builds `deck.html` and prints it to `docs/design/mockups/UI_Mockups_v2.pdf` (v1, the Staff app, stays for history). Works on Windows and macOS Chrome.
 
   Flags: `--check-only`, `--deck-only`. Needs an internet connection for Google Fonts.
 - **Lessons learned:**
@@ -330,8 +335,9 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | `docs/ux/wireframes.html` | Greyscale low-fi wireframes (Phase 2, structure only) |
 | `docs/design/ui-preview.html` | Rejected "Fleet Signage" preview (history) |
 | `prototype/ui-mock/` | The dummy app (`screens.html`, `styles.css` = tokens, `app.js`, `deck.css`) |
-| `docs/design/mockups/` | Current deliverable: PNGs (light/dark/alt) + `UI_Mockups_v1.pdf` |
+| `docs/design/mockups/` | Current deliverable: PNGs (light/dark) + `UI_Mockups_v2.pdf` (Guard review); `UI_Mockups_v1.pdf` kept for history |
 | `2026-11-26-…vehicleandpar.txt` (repo root) | The owner's export of the full working session (raw history), up to 2026-11-26 21:56. Later work (knowledge base rewrite, GitHub push, completeness audit) is reflected in the files themselves |
+| `tools/seed-test-data.ps1` | TEST master data through the API (2 lots, 5 vehicles, 2 guards, one per lot); idempotent |
 | `tools/check_contrast.py` | Re-checks every Emerald Ops colour pair against WCAG (26/26 pass) |
 | `tools/setup-push.ps1` | Server-side push setup (DEPLOYMENT.md §4b): validates and installs the Firebase key, locks the secrets folder to admins/SYSTEM/app pool, sets the setting, restarts, checks `/health` and the event log |
 
@@ -389,6 +395,8 @@ Client context (inferred): a Dubai municipal fleet. Evidence: "DM" branding and 
 | 2026-12-08 | Overdue alerts came the same day (owner). Now a trip or transfer is overdue at 00:00 GST after the day it started; reminders and admin alerts start then, every 30 min (D-069). Reminder delay setting removed (API ignores it; still returned for DM Admin 1.1.1). Migration `RemindersAtEndOfDay` reschedules open trips/transfers on deploy. Release 1.1.2 = photos + this; not deployed yet. |
 | 2026-12-08 | Owner picked a lot fill graph from eight ideas; progress bars built (D-070): Dashboard "Lot fill" card and Parking overall line; one colour rule for every capacity bar. API `dashboard.lotFill`. Part of release 1.1.2; not deployed or tried on a phone. |
 | 2026-12-08 | Profile page header redone from the owner's reference image (D-071): round photo, pencil badge, name and role centred, both apps. 1.1.2 APKs rebuilt with it. Not tried on a phone. |
+| 2026-12-08 | Code tagged `v1.1.2`. Owner: Staff become **Guards** (D-072, 24 answered questions): one lot per guard; scan Out → details → guard signs → start; scan In → one confirm → end, any guard; no driver recorded; transfers, swap, emergency requests, destinations, Staff hours report and licence removed; reminders to admins only. One vehicle per trip, segments dropped (D-073). Design review first, old code deleted as replaced (D-074). Mock-ups `UI_Mockups_v2.pdf` (Guard screens G-01..G-07, changed admin screens) rendered for review; owner approved them before building. Data migration answers (D-075). |
+| 2026-12-08 | **v2.0.0 Guard rework built** (D-072–D-075): API (guards with a lot, `vehicles/lookup`, scan Out/In, admin end to the starting guard, reminders to admins only; transfers, swap, requests, destinations, segments, Staff hours report and Cancelled status removed) + migration `GuardRework` (tested on old-shape data); DM Guard 2.0.0 (+2008, replaces DM Staff, same app ID); DM Admin 2.0.0 (+7). Old screens and code deleted (D-074). `seed-test-data.ps1` now makes two guards, no destinations. 148 backend + 87 Flutter tests pass. Not deployed or phone-tested. |
 | 2026-11-28 (night) | **Minimum app versions** (D-058), owner's request (as in Sufizz Bikes) plus "admin can't enter a wrong version": apps send the real installed version; API blocks older apps with 426 and records versions in use; admin picks a minimum from that list with a blocking confirm. 129 backend + 39 Flutter tests pass. Staff 1.0.3+2004, admin 1.0.2+3. Not yet deployed |
 | 2026-11-28 (evening) | **Every admin page tested** on the owner's phone (with the staff side of each flow) against a local API; 8 more fixes (staff running trip after switching user, scanner message when camera denied, reset-then-deactivate conflict, history refresh, report formatting). Phone-testing lessons: the owner's phone is in daily use, so input is only sent while a DM app has window focus; Google Password Manager prompts are dismissed (never saved, never "Never"). 114 backend + 33 Flutter tests pass |
 | 2026-11-28 (later) | Admin app tested on the owner's phone with the staff app against a local API (transfer created in admin, driven in staff, seen live in admin). Fixes: staff version code (split-APK 2001 blocked universal updates → staff now 1.0.1+2002, universal builds only), readable vehicle history, admin layout details. 113 backend + 33 Flutter tests pass |

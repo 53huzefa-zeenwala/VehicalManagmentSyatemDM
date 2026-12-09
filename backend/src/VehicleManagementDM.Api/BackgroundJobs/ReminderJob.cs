@@ -10,9 +10,8 @@ using VehicleManagementDM.Api.Features.Notifications;
 namespace VehicleManagementDM.Api.BackgroundJobs;
 
 /// <summary>
-/// Trip and transfer reminders (TRP-06, TRF-07): the first at the end of the GST day the trip started or the transfer
-/// left (00:00 GST, D-069), then every 30 minutes, to the driver and to every active admin, as in-app notifications,
-/// pushes and a reminder log (D-039, D-061).
+/// Overdue trip reminders (TRP-06): the first at the end of the GST day the trip started (00:00 GST, D-069), then every
+/// 30 minutes, to every active admin (D-072), as in-app notifications, pushes and a reminder log (D-039, D-061).
 /// Runs every minute. A conditional update makes each reminder go out once, even if two runs overlap.
 /// </summary>
 public sealed class ReminderJob(
@@ -59,88 +58,42 @@ public sealed class ReminderJob(
                 .Where(t => t.Status == TripStatus.Active && t.NextReminderAtUtc <= now)
                 .OrderBy(t => t.NextReminderAtUtc)
                 .Take(BatchSize)
-                .Select(t => new { t.Id, t.NextReminderAtUtc, t.ReminderCount, t.StartedAtUtc, t.CurrentVehicle.RegistrationNumber })
+                .Select(t => new { t.Id, t.NextReminderAtUtc, t.ReminderCount, t.StartedAtUtc, t.Vehicle.RegistrationNumber, OriginLot = t.OriginLot.Name, Guard = t.StartedBy.FullName })
                 .ToListAsync(cancellationToken);
             foreach (var trip in trips)
             {
                 var next = NextDue(trip.NextReminderAtUtc!.Value, repeat, now);
                 var number = trip.ReminderCount + 1;
 
-                // Under the trip's lock, like every trip action, so an admin ending the trip or changing its driver
-                // never meets a changed row, and the reminder goes to whoever drives it now (D-064).
+                // Under the trip's lock, like every trip action, so an admin or guard ending the trip never meets a changed row.
                 int claimed;
-                (int Id, string Name)? driver = null;
                 await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
                 {
                     await db.LockAsync(cancellationToken, AppLocks.Trip(trip.Id));
                     claimed = await db.Trips
                         .Where(t => t.Id == trip.Id && t.Status == TripStatus.Active && t.NextReminderAtUtc == trip.NextReminderAtUtc)
                         .ExecuteUpdateAsync(s => s.SetProperty(t => t.ReminderCount, number).SetProperty(t => t.NextReminderAtUtc, next), cancellationToken);
-                    if (claimed > 0)
-                    {
-                        var current = await db.Trips.Where(t => t.Id == trip.Id)
-                            .Select(t => new { t.CurrentStaffId, t.CurrentStaff.FullName })
-                            .SingleAsync(cancellationToken);
-                        driver = (current.CurrentStaffId, current.FullName);
-                    }
-
                     await transaction.CommitAsync(cancellationToken);
                 }
 
-                if (driver is not { } staff)
+                if (claimed == 0)
                 {
                     continue; // ended meanwhile, or another run took it
                 }
 
-                var outFor = Duration(now - trip.StartedAtUtc);
-                db.ReminderLogs.AddRange(new[] { staff.Id }.Concat(adminIds).Distinct()
+                db.ReminderLogs.AddRange(adminIds
                     .Select(userId => new ReminderLog { TripId = trip.Id, RecipientUserId = userId, ReminderNumber = number, SentAtUtc = now }));
-                sent.AddRange(notifications.Add([staff.Id], NotificationType.TripReminder,
-                    $"Trip still running: {trip.RegistrationNumber}",
-                    $"{trip.RegistrationNumber} has been out for {outFor}. End the trip when the vehicle is back.",
-                    "Trip", trip.Id));
                 sent.AddRange(notifications.Add(adminIds, NotificationType.TripOverdue,
                     $"Overdue trip: {trip.RegistrationNumber}",
-                    $"{staff.Name} has had {trip.RegistrationNumber} out for {outFor} (reminder {number}).",
+                    $"{trip.RegistrationNumber} has been out for {Duration(now - trip.StartedAtUtc)} since {trip.Guard} sent it out of {trip.OriginLot} (reminder {number}).",
                     "Trip", trip.Id));
-            }
-
-            var transfers = await db.Transfers.AsNoTracking()
-                .Where(t => t.Status == TransferStatus.InTransit && t.NextReminderAtUtc <= now)
-                .OrderBy(t => t.NextReminderAtUtc)
-                .Take(BatchSize)
-                .Select(t => new { t.Id, t.NextReminderAtUtc, t.ReminderCount, DriverId = t.DepartedByUserId!.Value, DepartedAtUtc = t.DepartedAtUtc!.Value, t.Vehicle.RegistrationNumber, Driver = t.DepartedBy!.FullName, ToLot = t.ToLot.Name })
-                .ToListAsync(cancellationToken);
-            foreach (var transfer in transfers)
-            {
-                var next = NextDue(transfer.NextReminderAtUtc!.Value, repeat, now);
-                var number = transfer.ReminderCount + 1;
-                var claimed = await db.Transfers
-                    .Where(t => t.Id == transfer.Id && t.Status == TransferStatus.InTransit && t.NextReminderAtUtc == transfer.NextReminderAtUtc)
-                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.ReminderCount, number).SetProperty(t => t.NextReminderAtUtc, next), cancellationToken);
-                if (claimed == 0)
-                {
-                    continue;
-                }
-
-                var outFor = Duration(now - transfer.DepartedAtUtc);
-                db.ReminderLogs.AddRange(new[] { transfer.DriverId }.Concat(adminIds).Distinct()
-                    .Select(userId => new ReminderLog { TransferId = transfer.Id, RecipientUserId = userId, ReminderNumber = number, SentAtUtc = now }));
-                sent.AddRange(notifications.Add([transfer.DriverId], NotificationType.TransferReminder,
-                    $"Transfer still on the road: {transfer.RegistrationNumber}",
-                    $"{transfer.RegistrationNumber} left {outFor} ago for {transfer.ToLot}. Confirm arrival when it gets there.",
-                    "Transfer", transfer.Id));
-                sent.AddRange(notifications.Add(adminIds, NotificationType.TransferOverdue,
-                    $"Overdue transfer: {transfer.RegistrationNumber}",
-                    $"{transfer.Driver} has been driving {transfer.RegistrationNumber} to {transfer.ToLot} for {outFor} (reminder {number}).",
-                    "Transfer", transfer.Id));
             }
 
             if (sent.Count > 0 || db.ChangeTracker.HasChanges())
             {
                 await db.SaveChangesAsync(cancellationToken);
                 await notifications.PushAsync(sent, cancellationToken);
-                logger.LogInformation("Reminders sent: {Trips} trip(s), {Transfers} transfer(s)", trips.Count, transfers.Count);
+                logger.LogInformation("Reminders sent for {Trips} trip(s)", trips.Count);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

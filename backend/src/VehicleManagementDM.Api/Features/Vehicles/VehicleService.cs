@@ -10,12 +10,11 @@ using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Entities;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Lots.Dtos;
-using VehicleManagementDM.Api.Features.Trips;
 using VehicleManagementDM.Api.Features.Vehicles.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Vehicles;
 
-/// <summary>The vehicle catalogue (VEH-02..04, QR-01..04). Status Active is only ever set by trips and transfers.</summary>
+/// <summary>The vehicle catalogue (VEH-02..04, QR-01..04). Status Active is only ever set by trips.</summary>
 public sealed class VehicleService(AppDbContext db, FileStore fileStore)
 {
     public const int MaxQrLabels = 500;
@@ -131,7 +130,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
         db.ExpectRowVersion(vehicle, request.RowVersion);
         if (request.Status == VehicleStatus.Active)
         {
-            throw BadRequestException.ForField("status", "Active is set automatically by trips and transfers.");
+            throw BadRequestException.ForField("status", "Active is set automatically by trips.");
         }
 
         if (vehicle.Status == VehicleStatus.Active)
@@ -139,7 +138,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
             throw new ConflictException(
                 ErrorCodes.StatusChangeNotAllowed,
                 "Vehicle is out",
-                $"{vehicle.RegistrationNumber} is on a trip or transfer. Change its status after it comes back.");
+                $"{vehicle.RegistrationNumber} is out on a trip. Change its status after it comes back.");
         }
 
         vehicle.Status = request.Status!.Value;
@@ -157,15 +156,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
             throw new ConflictException(
                 ErrorCodes.VehicleNotAvailable,
                 "Vehicle is out",
-                $"{vehicle.RegistrationNumber} is on a trip or transfer. Its location is set when it comes back.");
-        }
-
-        if (await db.HasOpenTransferAsync(vehicle.Id, cancellationToken))
-        {
-            throw new ConflictException(
-                ErrorCodes.VehicleInTransfer,
-                "Vehicle in transfer",
-                $"{vehicle.RegistrationNumber} has an open transfer. Cancel it or let it arrive first.");
+                $"{vehicle.RegistrationNumber} is out on a trip. Its location is set when it comes back.");
         }
 
         await EnsureActiveLotAsync(request.LotId, cancellationToken);

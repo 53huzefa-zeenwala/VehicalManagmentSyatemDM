@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 
-/// C-05: the admin's photo and details, status, app version, activity this month and all time, the trips they closed
-/// and transfers they created (roadmap part 6), theme, change password, log out.
+/// C-05: the admin's photo and details, status, app version, activity this month and all time, the trips they ended
+/// (roadmap part 6), theme, change password, log out.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -61,7 +61,6 @@ class ProfileScreen extends ConsumerWidget {
                 profile: value,
                 own: true,
                 onOpenTrip: (id) => context.push('/trips/$id'),
-                onOpenTransfer: (id) => context.push('/transfers/$id'),
               ),
               AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(myProfileProvider)),
               _ => const SkeletonList(count: 3, height: 70),

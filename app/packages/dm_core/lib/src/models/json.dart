@@ -14,8 +14,6 @@ int integer(Json json, String key) => (json[key] as num?)?.toInt() ?? 0;
 
 int? intOrNull(Json json, String key) => (json[key] as num?)?.toInt();
 
-double dbl(Json json, String key) => (json[key] as num?)?.toDouble() ?? 0;
-
 bool boolean(Json json, String key) => json[key] as bool? ?? false;
 
 DateTime utc(Json json, String key) => DateTime.parse(json[key]! as String).toUtc();

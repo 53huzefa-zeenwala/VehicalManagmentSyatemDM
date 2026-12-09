@@ -12,7 +12,7 @@ public sealed class ErrorFormatTests(ApiFactory factory)
     [Fact]
     public async Task Unknown_route_for_signed_in_user_is_ROUTE_NOT_FOUND()
     {
-        var client = await factory.StaffClientAsync();
+        var client = await factory.GuardClientAsync();
         var response = await client.GetAsync("/api/v1/no-such-endpoint");
 
         var body = await ApiAssert.ErrorAsync(response, HttpStatusCode.NotFound, ErrorCodes.RouteNotFound);
@@ -54,7 +54,7 @@ public sealed class ErrorFormatTests(ApiFactory factory)
     [Fact]
     public async Task Wrong_method_is_METHOD_NOT_ALLOWED()
     {
-        var client = await factory.StaffClientAsync();
+        var client = await factory.GuardClientAsync();
         var response = await client.GetAsync("/api/v1/auth/login");
 
         await ApiAssert.ErrorAsync(response, HttpStatusCode.MethodNotAllowed, ErrorCodes.MethodNotAllowed);

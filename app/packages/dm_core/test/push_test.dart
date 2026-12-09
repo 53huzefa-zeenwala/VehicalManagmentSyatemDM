@@ -80,7 +80,7 @@ class _FakeSession extends SessionController {
   void set(SessionState next) => state = next;
 }
 
-const _me = Me(id: 7, loginId: 'S007', role: UserRole.staff, fullName: 'Test Staff', mobile: '500000000');
+const _me = Me(id: 7, loginId: 'S007', role: UserRole.guard, fullName: 'Test Guard', mobile: '500000000');
 
 void main() {
   late _FakeClient client;

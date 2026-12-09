@@ -132,8 +132,8 @@ class LotDetailScreen extends ConsumerWidget {
       context,
       title: lot.isActive ? 'Deactivate ${lot.name}?' : 'Activate ${lot.name}?',
       message: lot.isActive
-          ? 'Staff can’t start trips from it or return vehicles to it, and transfers can’t go there.'
-          : 'Staff can use it again.',
+          ? 'Its guards can’t scan vehicles Out or In until you move them to an active lot or activate it again.'
+          : 'Its guards can scan there again.',
       confirmLabel: lot.isActive ? 'Deactivate' : 'Activate',
       danger: lot.isActive,
     );

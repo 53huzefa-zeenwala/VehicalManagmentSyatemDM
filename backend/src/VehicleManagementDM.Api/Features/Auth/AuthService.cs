@@ -10,7 +10,7 @@ using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Entities;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Auth.Dtos;
-using VehicleManagementDM.Api.Features.Trips;
+using VehicleManagementDM.Api.Features.Lots.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Auth;
 
@@ -19,7 +19,6 @@ public sealed class AuthService(
     AppDbContext db,
     IHttpContextAccessor httpContextAccessor,
     IOptions<AuthOptions> authOptions,
-    TripQueries tripQueries,
     AppVersionGate versionGate,
     TimeProvider timeProvider)
 {
@@ -75,19 +74,7 @@ public sealed class AuthService(
 
     public Task LogoutAsync() => HttpContext.SignOutAsync(AuthConstants.Scheme);
 
-    public async Task<MeResponse> GetMeAsync(int userId, CancellationToken cancellationToken)
-    {
-        var me = await LoadMeAsync(userId, cancellationToken);
-        if (me.Role != UserRole.Staff)
-        {
-            return me;
-        }
-
-        var hasActiveTrip = await db.Trips.AnyAsync(t => t.Status == TripStatus.Active && t.CurrentStaffId == userId, cancellationToken);
-        return me with { HasActiveTrip = hasActiveTrip, ThisMonth = await tripQueries.MonthStatsAsync(userId, cancellationToken) };
-    }
-
-    private async Task<MeResponse> LoadMeAsync(int userId, CancellationToken cancellationToken) =>
+    public async Task<MeResponse> GetMeAsync(int userId, CancellationToken cancellationToken) =>
         await db.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
@@ -98,10 +85,8 @@ public sealed class AuthService(
                 u.FullName,
                 u.Mobile,
                 u.Email,
-                u.LicenceNumber,
-                u.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, u.PhotoFileName),
-                false,
-                null))
+                u.PhotoFileName == null ? null : FileStore.Url(FileKind.PersonPhoto, u.PhotoFileName),
+                u.Lot == null ? null : new LotRef(u.Lot.Id, u.Lot.Code, u.Lot.Name)))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw new NotFoundException("Your account was not found.");
 

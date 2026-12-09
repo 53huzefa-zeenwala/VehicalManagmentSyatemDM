@@ -12,7 +12,7 @@ import 'app_config.dart';
 /// report nothing.
 ///
 /// Every report carries what is needed to find and repeat the problem:
-/// - **App:** tag `app` (staff / admin), the release (`com.dm.vms.staff@1.0.3+2004`) and environment.
+/// - **App:** tag `app` (guard / admin), the release (`com.dm.vms.staff@1.0.3+2004`) and environment.
 /// - **Person:** account ID, login ID (e.g. DM0007) and role. No names, phone numbers, IP addresses or screenshots.
 /// - **Where:** tag `screen` (e.g. `/trips/:id`) and a trail of the screens opened and API calls made before it.
 /// - **Device:** model, Android version, memory, locale and time zone (added by Sentry).

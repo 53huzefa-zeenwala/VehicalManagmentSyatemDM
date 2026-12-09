@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state.dart';
 
-/// S-18 Lots: free spaces per lot and per vehicle type (LOT-07). No map in v1 (D-056).
+/// G-06 Lots: free spaces per lot and per vehicle type (LOT-07), the guard's own lot first. No map in v1 (D-056).
 class LotsScreen extends ConsumerWidget {
   const LotsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lots = ref.watch(lotsProvider);
+    final yourLotId = ref.watch(meProvider.select((me) => me.lot?.id));
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(lotsProvider);
@@ -19,7 +20,7 @@ class LotsScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(DmSize.gutter, 12, DmSize.gutter, 24),
         children: [
-          Text('Lots', style: context.text.headlineMedium),
+          Text('Parking lots', style: context.text.headlineMedium),
           const SizedBox(height: 12),
           AsyncBody(
             value: lots,
@@ -28,7 +29,10 @@ class LotsScreen extends ConsumerWidget {
                 ? const EmptyView(icon: Icons.local_parking_rounded, title: 'No lots', message: 'Ask an admin to add parking lots.')
                 : Column(
                     children: [
-                      for (final lot in items) ...[_LotCard(lot: lot), const SizedBox(height: 12)],
+                      for (final lot in [
+                        ...items.where((l) => l.id == yourLotId),
+                        ...items.where((l) => l.id != yourLotId),
+                      ]) ...[_LotCard(lot: lot, yours: lot.id == yourLotId), const SizedBox(height: 12)],
                     ],
                   ),
           ),
@@ -39,9 +43,10 @@ class LotsScreen extends ConsumerWidget {
 }
 
 class _LotCard extends StatelessWidget {
-  const _LotCard({required this.lot});
+  const _LotCard({required this.lot, required this.yours});
 
   final Lot lot;
+  final bool yours;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +54,7 @@ class _LotCard extends StatelessWidget {
     final total = lot.total;
     final freeColor = total.isFull ? c.danger : (total.fill >= .85 ? c.warn : c.primary);
     return AppCard(
+      selected: yours,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -59,7 +65,15 @@ class _LotCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(lot.name, style: context.text.titleMedium),
+                    Row(
+                      children: [
+                        Flexible(child: Text(lot.name, style: context.text.titleMedium, overflow: TextOverflow.ellipsis)),
+                        if (yours) ...[
+                          const SizedBox(width: 8),
+                          const StatusBadge('Your lot', tone: Tone.ok, icon: Icons.person_pin_circle_rounded),
+                        ],
+                      ],
+                    ),
                     Text('${lot.hours} · ${apiName(lot.lotType)}', style: context.text.bodySmall),
                   ],
                 ),

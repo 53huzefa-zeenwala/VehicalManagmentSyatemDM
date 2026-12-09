@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../state.dart';
 import '../widgets/admin_widgets.dart';
 
-/// A-21: Staff ID prefix (with a live example), how trip reminders work (fixed: from the end of the day, D-069) and
+/// A-21: Guard ID prefix (with a live example), how trip reminders work (fixed: from the end of the day, D-069) and
 /// the oldest app versions allowed (D-058), picked from the versions in use, never typed.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -21,7 +21,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _prefix = TextEditingController();
   AppSettings? _settings;
   AppVersions? _versions;
-  String? _minStaff;
+  String? _minGuard;
   String? _minAdmin;
   ApiException? _error;
 
@@ -40,10 +40,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         setState(() {
           _settings = s;
           _versions = versions;
-          _minStaff = s.minStaffAppVersion;
+          _minGuard = s.minGuardAppVersion;
           _minAdmin = s.minAdminAppVersion;
           _error = null;
-          _prefix.text = s.staffIdPrefix;
+          _prefix.text = s.guardIdPrefix;
         });
       }
     } on ApiException catch (error) {
@@ -68,8 +68,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final saved = await ref
           .read(adminReposProvider)
           .updateSettings(
-            staffIdPrefix: _prefix.text,
-            minStaffAppVersion: _minStaff,
+            guardIdPrefix: _prefix.text,
+            minGuardAppVersion: _minGuard,
             minAdminAppVersion: _minAdmin,
             rowVersion: _settings!.rowVersion,
           );
@@ -94,26 +94,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   static String _admins(int n) => n == 1 ? '1 admin' : '$n admins';
 
-  static String _staff(int n) => '$n staff';
+  static String _guards(int n) => n == 1 ? '1 guard' : '$n guards';
 
   /// Asks before a new minimum locks anyone out.
   Future<bool> _confirmBlocking() async {
     final settings = _settings!;
     final versions = _versions!;
-    final staff = _minStaff == settings.minStaffAppVersion ? 0 : _blocked(versions.staff, versions.staffNotSeen, _minStaff);
+    final guards = _minGuard == settings.minGuardAppVersion ? 0 : _blocked(versions.guard, versions.guardNotSeen, _minGuard);
     final admins = _minAdmin == settings.minAdminAppVersion ? 0 : _blocked(versions.admin, versions.adminNotSeen, _minAdmin);
-    if (staff + admins == 0) {
+    if (guards + admins == 0) {
       return true;
     }
     final who = [
-      if (staff > 0) '${_staff(staff)} must install DM Staff $_minStaff or newer',
+      if (guards > 0) '${_guards(guards)} must install DM Guard $_minGuard or newer',
       if (admins > 0) '${_admins(admins)} must install DM Admin $_minAdmin or newer',
     ].join(', and ');
-    final trips = staff > 0 ? ', so a driver on a trip can\u2019t end it from an old app' : '';
     return confirmAction(
       context,
       title: 'Block older app versions?',
-      message: '$who before they can use the app again. Until then the app only lets them sign out$trips.',
+      message: '$who before they can use the app again. Until then the app only lets them sign out.',
       confirmLabel: 'Block older versions',
       danger: true,
     );
@@ -170,7 +169,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FormSection(
-                title: 'Staff IDs',
+                title: 'Guard IDs',
                 children: [
                   TextFormField(
                     controller: _prefix,
@@ -179,9 +178,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: 'Prefix (1 to 5 letters)',
-                      errorText: _error?.fieldError('staffIdPrefix'),
+                      errorText: _error?.fieldError('guardIdPrefix'),
                       helperMaxLines: 3,
-                      helperText: 'Next new staff: ${_prefix.text.toUpperCase()}${year}00001-style. Existing IDs don’t change.',
+                      helperText: 'Next new guard: ${_prefix.text.toUpperCase()}${year}00001-style. Existing IDs don’t change.',
                     ),
                     validator: (v) {
                       final value = (v ?? '').trim();
@@ -197,8 +196,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 title: 'Trip reminders',
                 children: [
                   Text(
-                    'A trip or transfer still open at midnight (GST) after the day it started is overdue. From then the '
-                    'driver is reminded and admins are alerted every ${settings.reminderRepeatMinutes} min until it ends.',
+                    'A trip still open at midnight (GST) after the day it started is overdue. From then admins are '
+                    'alerted every ${settings.reminderRepeatMinutes} min until it ends.',
                     style: context.text.bodyMedium,
                   ),
                 ],
@@ -213,16 +212,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String?>(
-                    key: const Key('minStaffAppVersion'),
-                    initialValue: _minStaff,
+                    key: const Key('minGuardAppVersion'),
+                    initialValue: _minGuard,
                     isExpanded: true,
-                    items: _versionItems(versions.staff, settings.minStaffAppVersion, _staff),
-                    onChanged: (v) => setState(() => _minStaff = v),
+                    items: _versionItems(versions.guard, settings.minGuardAppVersion, _guards),
+                    onChanged: (v) => setState(() => _minGuard = v),
                     decoration: InputDecoration(
-                      labelText: 'Oldest DM Staff version allowed',
-                      errorText: _error?.fieldError('minStaffAppVersion'),
+                      labelText: 'Oldest DM Guard version allowed',
+                      errorText: _error?.fieldError('minGuardAppVersion'),
                       helperMaxLines: 3,
-                      helperText: _versionHelp(versions.staff, versions.staffNotSeen, _minStaff, 'DM Staff', _staff),
+                      helperText: _versionHelp(versions.guard, versions.guardNotSeen, _minGuard, 'DM Guard', _guards),
                     ),
                   ),
                   const SizedBox(height: 14),

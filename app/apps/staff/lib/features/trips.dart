@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 
-/// S-16 My trips: Today / This week / Month, grouped by day, the running trip pinned at the top (TRP-12).
+enum _View { open, today }
+
+/// G-05 My trips: vehicles this guard sent out that haven't come back yet (overdue first), and today's ended trips.
 class TripsScreen extends ConsumerStatefulWidget {
   const TripsScreen({super.key});
 
@@ -14,91 +16,57 @@ class TripsScreen extends ConsumerStatefulWidget {
 }
 
 class _TripsScreenState extends ConsumerState<TripsScreen> {
-  TripRange _range = TripRange.today;
+  _View _view = _View.open;
 
   @override
   Widget build(BuildContext context) {
-    final trips = ref.watch(tripsProvider(_range));
-    final active = ref.watch(activeTripProvider).valueOrNull;
-    final me = ref.watch(meProvider);
+    final trips = ref.watch(myTripsProvider);
+    final counts = trips.valueOrNull;
     return RefreshIndicator(
       onRefresh: () async {
-        ref.invalidate(tripsProvider(_range));
-        await ref.read(tripsProvider(_range).future);
+        ref.invalidate(myTripsProvider);
+        await ref.read(myTripsProvider.future).then((_) {}, onError: (_) {});
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(DmSize.gutter, 12, DmSize.gutter, 24),
         children: [
           Text('My trips', style: context.text.headlineMedium),
           const SizedBox(height: 12),
-          SegmentedButton<TripRange>(
+          SegmentedButton<_View>(
             showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: TripRange.today, label: Text('Today')),
-              ButtonSegment(value: TripRange.week, label: Text('This week')),
-              ButtonSegment(value: TripRange.month, label: Text('Month')),
+            segments: [
+              ButtonSegment(value: _View.open, label: Text(counts == null ? 'Open' : 'Open · ${counts.open.length}')),
+              ButtonSegment(
+                value: _View.today,
+                label: Text(counts == null ? 'Today' : 'Today · ${counts.endedToday.length}'),
+              ),
             ],
-            selected: {_range},
-            onSelectionChanged: (value) => setState(() => _range = value.first),
+            selected: {_view},
+            onSelectionChanged: (value) => setState(() => _view = value.first),
           ),
           const SizedBox(height: 14),
-          if (active != null) ...[
-            AppCard(
-              onTap: () => context.push('/trip'),
-              child: Row(
-                children: [
-                  const IconTile(Icons.radio_button_checked_rounded, tone: Tone.live),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Running now', style: context.text.titleSmall),
-                        Text(
-                          '${active.currentVehicle.registrationNumber} → ${active.destination.location}',
-                          style: context.text.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Ticker(
-                    builder: (_, now) => Text(
-                      formatClock(now.difference(active.startedAtUtc)),
-                      style: dmStyle(15, FontWeight.w800, color: context.dm.text, tabular: true),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
           AsyncBody(
             value: trips,
-            onRetry: () => ref.invalidate(tripsProvider(_range)),
-            data: (items) {
-              // Your own running trip is pinned above; a trip you handed over keeps running under someone else
-              // and is listed here with "Handed over".
-              final done = items.where((t) => !(t.status == TripStatus.active && t.currentStaff.id == me.id)).toList();
-              if (done.isEmpty) {
-                return const EmptyView(
+            onRetry: () => ref.invalidate(myTripsProvider),
+            data: (data) => switch (_view) {
+              _View.open => _List(
+                caption: "Vehicles you sent out that haven't come back yet.",
+                trips: data.open,
+                empty: const EmptyView(
                   icon: Icons.route_rounded,
-                  title: 'No trips yet',
-                  message: 'Trips you take part in show here.',
-                );
-              }
-              final groups = <String, List<TripSummary>>{};
-              for (final trip in done) {
-                groups.putIfAbsent(Gst.dayLabel(trip.startedAtUtc), () => []).add(trip);
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final group in groups.entries) ...[
-                    SectionLabel(group.key),
-                    for (final trip in group.value) ...[_TripRow(trip: trip), const SizedBox(height: 8)],
-                  ],
-                ],
-              );
+                  title: 'Nothing out',
+                  message: 'Every vehicle you sent out has come back.',
+                ),
+              ),
+              _View.today => _List(
+                caption: 'Vehicles you sent out that came back today.',
+                trips: data.endedToday,
+                empty: const EmptyView(
+                  icon: Icons.route_rounded,
+                  title: 'None ended today',
+                  message: 'Trips you started show here once they end.',
+                ),
+              ),
             },
           ),
         ],
@@ -107,61 +75,87 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
   }
 }
 
-class _TripRow extends ConsumerWidget {
-  const _TripRow({required this.trip});
+class _List extends StatelessWidget {
+  const _List({required this.caption, required this.trips, required this.empty});
+
+  final String caption;
+  final List<TripSummary> trips;
+  final Widget empty;
+
+  @override
+  Widget build(BuildContext context) => trips.isEmpty
+      ? empty
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(caption, style: context.text.bodySmall),
+            const SizedBox(height: 10),
+            for (final trip in trips) ...[TripRow(trip: trip), const SizedBox(height: 8)],
+          ],
+        );
+}
+
+/// One trip: open ("Out today · 08:14", Overdue) or ended ("Out 06:02 · in 08:12 at Karama Lot", time out).
+class TripRow extends StatelessWidget {
+  const TripRow({super.key, required this.trip});
 
   final TripSummary trip;
 
+  String get _line {
+    final out = Gst.time(trip.startedAtUtc);
+    if (trip.isActive) {
+      final day = Gst.dayLabel(trip.startedAtUtc);
+      final when = day == 'Today' || day == 'Yesterday' ? day.toLowerCase() : day;
+      return 'Out $when · $out · from ${trip.originLot.name}';
+    }
+    final at = trip.endedAtUtc == null ? '' : ' ${Gst.time(trip.endedAtUtc!)}';
+    if (trip.endedByAdmin) {
+      return 'Out $out · ended by admin$at';
+    }
+    return 'Out $out · in$at at ${trip.returnLot?.name ?? 'Not at a lot'}';
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final me = ref.watch(meProvider);
-    final handedOver = trip.currentStaff.id != me.id;
-    return AppCard(
-      padding: const EdgeInsets.all(12),
-      onTap: () => context.push('/trips/${trip.id}'),
-      child: Row(
-        children: [
-          IconTile(trip.status == TripStatus.cancelled ? Icons.cancel_rounded : Icons.local_shipping_rounded, tone: Tone.neutral, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(trip.currentVehicle.registrationNumber, style: context.text.titleSmall),
-                Text(
-                  '${Gst.time(trip.startedAtUtc)} · ${trip.originLot.name} → ${trip.destination.location}',
-                  style: context.text.bodySmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) => AppCard(
+    padding: const EdgeInsets.all(12),
+    onTap: () => context.push('/trips/${trip.id}'),
+    child: Row(
+      children: [
+        IconTile(trip.isActive ? Icons.local_shipping_rounded : Icons.flag_rounded, tone: Tone.neutral, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PlateBadge(trip.vehicle.registrationNumber),
+              const SizedBox(height: 4),
+              Text(_line, style: context.text.bodySmall, overflow: TextOverflow.ellipsis, maxLines: 2),
+            ],
           ),
-          const SizedBox(width: 8),
+        ),
+        const SizedBox(width: 8),
+        if (trip.isActive)
+          trip.isOverdue
+              ? tripStatusBadge(trip.status, overdue: true)
+              : Icon(Icons.chevron_right_rounded, color: context.dm.text3)
+        else
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (handedOver)
-                const StatusBadge('Handed over', tone: Tone.info, icon: Icons.swap_horiz_rounded)
-              else if (trip.endedByAdmin)
-                StatusBadge(
-                  trip.status == TripStatus.cancelled ? 'Cancelled by admin' : 'Ended by admin',
-                  tone: Tone.info,
-                  icon: Icons.admin_panel_settings_rounded,
-                )
-              else
-                tripStatusBadge(trip.status),
-              const SizedBox(height: 4),
               if (trip.totalSeconds != null)
-                Text(formatDuration(Duration(seconds: trip.totalSeconds!)), style: context.text.bodySmall),
+                Text(formatDuration(Duration(seconds: trip.totalSeconds!)), style: context.text.titleSmall),
+              const SizedBox(height: 4),
+              trip.endedByAdmin
+                  ? const StatusBadge('Admin', tone: Tone.info, icon: Icons.admin_panel_settings_rounded)
+                  : tripStatusBadge(trip.status),
             ],
           ),
-        ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }
 
-/// S-17: read-only trip with its segment timeline.
+/// A trip's facts: out from where and by whom, in to where, times, signature.
 class TripDetailScreen extends ConsumerWidget {
   const TripDetailScreen({super.key, required this.id});
 
@@ -172,19 +166,19 @@ class TripDetailScreen extends ConsumerWidget {
     final trip = ref.watch(tripDetailProvider(id));
     return Scaffold(
       appBar: AppBar(title: Text('Trip #$id')),
-      body: AsyncBody(
-        value: trip,
-        onRetry: () => ref.invalidate(tripDetailProvider(id)),
-        data: (detail) => ListView(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(tripDetailProvider(id));
+          await ref.read(tripDetailProvider(id).future).then((_) {}, onError: (_) {});
+        },
+        child: ListView(
           padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
           children: [
-            TripFactsCard(trip: detail),
-            const SizedBox(height: 14),
-            AppCard(child: SegmentTimeline(segments: detail.segments)),
-            if (detail.requests.isNotEmpty) ...[
-              const SectionLabel('Emergency requests'),
-              for (final request in detail.requests) ...[TripRequestCard(request: request), const SizedBox(height: 10)],
-            ],
+            AsyncBody(
+              value: trip,
+              onRetry: () => ref.invalidate(tripDetailProvider(id)),
+              data: (detail) => TripFactsCard(trip: detail),
+            ),
           ],
         ),
       ),

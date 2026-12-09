@@ -18,13 +18,9 @@ internal static class UniqueIndexMessages
         [VehicleConfiguration.RegistrationIndex] = Duplicate("registrationNumber", "A vehicle with this registration number already exists."),
         [VehicleConfiguration.QrTokenIndex] = Duplicate(null, "Could not create a unique QR code. Try again."),
         [ParkingLotConfiguration.CodeIndex] = Duplicate("code", "A parking lot with this code already exists."),
-        [AreaConfiguration.NameIndex] = Duplicate("name", "An area with this name already exists."),
-        [LocationConfiguration.NameIndex] = Duplicate("name", "This area already has a location with this name."),
 
-        // Last-line guards for races between two phones (BR-02); services normally catch these first.
-        [TripConfiguration.ActiveStaffIndex] = new(ErrorCodes.StaffHasActiveTrip, "Trip already running", null, "This staff member already has an active trip."),
-        [TripConfiguration.ActiveVehicleIndex] = new(ErrorCodes.VehicleNotAvailable, "Vehicle not available", null, "This vehicle was just taken on another trip."),
-        [TransferConfiguration.OpenVehicleIndex] = new(ErrorCodes.VehicleInTransfer, "Vehicle in transfer", null, "This vehicle already has an open transfer."),
+        // Last-line guard for two phones sending one vehicle out at once (BR-02); the service normally catches it first.
+        [TripConfiguration.ActiveVehicleIndex] = new(ErrorCodes.VehicleNotAvailable, "Vehicle not available", null, "This vehicle was just sent out on another trip."),
     };
 
     public static Entry For(string? indexName) =>

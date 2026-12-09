@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../state.dart';
-import 'common.dart';
-import 'start_trip.dart';
+import 'vehicle.dart';
 
-/// What the scanner returns: the QR token from the sticker, or a registration number typed by hand.
+/// What was scanned: the QR token from the sticker, or a registration number typed by hand.
 class ScanResult {
   const ScanResult.qr(String value) : qr = value, registration = null;
 
@@ -18,271 +18,396 @@ class ScanResult {
 
   final String? qr;
   final String? registration;
-
-  String get display => qr ?? registration!;
 }
 
-/// Opens the scanner and returns the result (null if closed).
-Future<ScanResult?> scanVehicle(BuildContext context, {String purpose = 'Scan vehicle'}) =>
-    context.push<ScanResult>('/scan', extra: purpose);
+/// G-01 Scan tab: the camera is the home screen (D-072). A vehicle with no open trip is going Out, one with an open
+/// trip is coming In; the next screen says which. G-01b when the guard has no lot yet.
+class ScanScreen extends ConsumerWidget {
+  const ScanScreen({super.key});
 
-/// What the centre Scan button does, by context (UX_ARCHITECTURE.md C-09).
-abstract final class ScanFlow {
-  static Future<void> fromTabBar(BuildContext context, WidgetRef ref) async {
-    final active = ref.read(activeTripProvider).valueOrNull;
-    if (active != null) {
-      await context.push('/trip/end');
-      return;
-    }
-
-    final result = await scanVehicle(context, purpose: 'Scan to start a trip');
-    if (result == null || !context.mounted) {
-      return;
-    }
-    await openScanned(context, ref, result);
-  }
-
-  /// Looks the vehicle up and goes to the right place: start a trip, a transfer task, or explain the block.
-  static Future<void> openScanned(BuildContext context, WidgetRef ref, ScanResult result) async {
-    final repos = ref.read(reposProvider);
-    try {
-      final lookup = await repos.lookupVehicle(qr: result.qr, registration: result.registration);
-      if (!context.mounted) {
-        return;
-      }
-      if (lookup.canStart) {
-        await context.push('/start', extra: StartTripArgs(lookup: lookup, scan: result));
-        return;
-      }
-
-      final reason = lookup.blockReason;
-      if (reason?.code == 'VEHICLE_IN_TRANSFER') {
-        // Only the chosen driver can act on a transfer (D-062): open it if it's mine, otherwise explain the block.
-        final tasks = await repos.transferTasks();
-        final mine = [
-          ...tasks.awaitingDeparture,
-          ...tasks.inTransit,
-        ].where((t) => t.vehicle.id == lookup.vehicle.id).firstOrNull;
-        if (mine != null) {
-          if (context.mounted) {
-            await context.push('/transfers/${mine.id}');
-          }
-          return;
-        }
-      }
-      if (!context.mounted) {
-        return;
-      }
-      if (reason?.code == 'STAFF_HAS_ACTIVE_TRIP') {
-        await ref.read(activeTripProvider.notifier).refresh();
-        if (context.mounted) {
-          await context.push('/trip');
-        }
-        return;
-      }
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (_) => _BlockedSheet(lookup: lookup),
-      );
-    } on ApiException catch (error) {
-      if (context.mounted) {
-        showError(context, error);
-      }
-    }
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lot = ref.watch(meProvider.select((me) => me.lot));
+    return lot == null ? const _NoLot() : _Scanner(lot: lot);
   }
 }
 
-class _BlockedSheet extends StatelessWidget {
-  const _BlockedSheet({required this.lookup});
+class _Scanner extends ConsumerStatefulWidget {
+  const _Scanner({required this.lot});
 
-  final VehicleLookup lookup;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(DmSize.gutter, 0, DmSize.gutter, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text("Can't start with this vehicle", style: context.text.titleLarge),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: context.dm.dSoft, borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              children: [
-                Icon(Icons.block_rounded, color: context.dm.dText),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    lookup.blockReason?.message ?? 'This vehicle is not available.',
-                    style: dmStyle(14, FontWeight.w600, color: context.dm.dText),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          VehicleCardView(vehicle: lookup.vehicle),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK')),
-        ],
-      ),
-    ),
-  );
-}
-
-/// C-09: camera viewfinder for the QR sticker, torch, and "Type registration number" instead.
-class ScannerScreen extends StatefulWidget {
-  const ScannerScreen({super.key, required this.purpose});
-
-  final String purpose;
+  final LotRef lot;
 
   @override
-  State<ScannerScreen> createState() => _ScannerScreenState();
+  ConsumerState<_Scanner> createState() => _ScannerState();
 }
 
-class _ScannerScreenState extends State<ScannerScreen> {
-  final _controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
-  bool _done = false;
+class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver {
+  final _controller = MobileScannerController(formats: const [BarcodeFormat.qrCode], autoStart: false);
 
-  /// Set when the camera still isn't running after a few seconds (e.g. access denied earlier and Android no longer
-  /// asks), so the screen explains it instead of staying black.
+  GoRouter? _router;
+  bool _onScreen = false;
+  bool _appActive = true;
+  bool _busy = false;
+  bool _typing = false;
+
+  /// The camera runs only while this tab is the screen in front and the app is in use. Start and stop are run one
+  /// at a time, since the controller refuses a start while one is in progress.
+  bool _wantCamera = false;
+  Future<void>? _cameraJob;
+
+  /// The code just handled is ignored for a moment after coming back, so the sticker still in view doesn't reopen it.
+  String? _lastValue;
+  DateTime _ignoreUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Set when the camera still isn't running a few seconds after it should have (e.g. access denied earlier and
+  /// Android no longer asks), so the screen explains it instead of staying black.
   bool _cameraLate = false;
   Timer? _cameraCheck;
 
   @override
   void initState() {
     super.initState();
-    _cameraCheck = Timer(const Duration(seconds: 4), () {
-      if (mounted && !_controller.value.isRunning) {
-        setState(() => _cameraLate = true);
-      }
-    });
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (router != _router) {
+      _router?.routerDelegate.removeListener(_onRouteChanged);
+      _router = router..routerDelegate.addListener(_onRouteChanged);
+      _onRouteChanged();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _router?.routerDelegate.removeListener(_onRouteChanged);
     _cameraCheck?.cancel();
-    _controller.dispose();
+    unawaited(_controller.dispose());
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The first start shows the camera permission prompt, which makes the app inactive: don't stop the camera
+    // before access is granted, or it would ask again. Coming back (e.g. from Settings) always tries again.
+    final active = state == AppLifecycleState.resumed;
+    if (!active && !_controller.value.hasCameraPermission) {
+      return;
+    }
+    _appActive = active;
+    _updateCamera();
+  }
+
+  void _onRouteChanged() {
+    final onScreen = _router!.routerDelegate.currentConfiguration.uri.path == '/scan';
+    if (onScreen == _onScreen) {
+      return;
+    }
+    _onScreen = onScreen;
+    if (onScreen) {
+      _ignoreUntil = DateTime.now().add(const Duration(milliseconds: 2500));
+    }
+    _updateCamera();
+  }
+
+  void _updateCamera() {
+    _wantCamera = _onScreen && _appActive;
+    _cameraCheck?.cancel();
+    if (_wantCamera) {
+      _cameraCheck = Timer(const Duration(seconds: 4), () {
+        if (mounted && !_controller.value.isRunning) {
+          setState(() => _cameraLate = true);
+        }
+      });
+    }
+    _cameraJob ??= _applyCamera();
+  }
+
+  Future<void> _applyCamera() async {
+    try {
+      while (mounted) {
+        final want = _wantCamera;
+        if (want != _controller.value.isRunning) {
+          try {
+            await (want ? _controller.start() : _controller.stop());
+          } on MobileScannerException {
+            // Shown from the controller's error state (below).
+          }
+        }
+        if (want == _wantCamera) {
+          return;
+        }
+      }
+    } finally {
+      _cameraJob = null;
+    }
   }
 
   void _onDetect(BarcodeCapture capture) {
     final value = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull?.trim();
-    if (_done || value == null || value.isEmpty) {
+    if (value == null || value.isEmpty || _busy || _typing || !_onScreen) {
       return;
     }
-    _done = true;
-    context.pop(ScanResult.qr(value));
+    if (value == _lastValue && DateTime.now().isBefore(_ignoreUntil)) {
+      return;
+    }
+    unawaited(_open(ScanResult.qr(value)));
   }
 
   Future<void> _typeRegistration() async {
+    _typing = true;
     final value = await showDialog<String>(context: context, builder: (_) => const _RegistrationDialog());
+    _typing = false;
     if (value != null && value.trim().isNotEmpty && mounted) {
-      _done = true;
-      context.pop(ScanResult.registration(value.trim()));
+      await _open(ScanResult.registration(value.trim()));
+    }
+  }
+
+  /// Looks the vehicle up and opens Vehicle details (G-02 Out / G-04 In).
+  Future<void> _open(ScanResult scan) async {
+    setState(() => _busy = true);
+    _lastValue = scan.qr;
+    try {
+      final lookup = await ref.read(reposProvider).lookupVehicle(qr: scan.qr, registration: scan.registration);
+      if (mounted) {
+        await HapticFeedback.mediumImpact();
+        if (mounted) {
+          unawaited(context.push('/vehicle', extra: VehicleArgs(lookup: lookup, scan: scan)));
+        }
+      }
+    } on ApiException catch (error) {
+      // An unknown sticker stays in view: don't repeat the same error for it straight away.
+      _ignoreUntil = DateTime.now().add(const Duration(seconds: 3));
+      if (error.code == 'GUARD_HAS_NO_LOT' || error.code == 'LOT_INACTIVE') {
+        unawaited(ref.read(sessionProvider.notifier).refreshMe());
+      }
+      if (mounted) {
+        showError(context, error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.dm;
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B1112),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: _onDetect,
-            // The message for camera problems is drawn above the viewfinder (below), so it is never hidden.
-            errorBuilder: (context, error) => const SizedBox.shrink(),
-          ),
-          ValueListenableBuilder<MobileScannerState>(
-            valueListenable: _controller,
-            builder: (context, state, _) {
-              final error = state.error;
-              if (error == null && (state.isRunning || !_cameraLate)) {
-                return const SizedBox.shrink();
-              }
-              return Align(
-                alignment: const Alignment(0, -0.62),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Text(
-                    error == null || error.errorCode == MobileScannerErrorCode.permissionDenied
-                        ? 'Camera access is off. Allow it for DM Staff in Settings, or type the registration number below.'
-                        : 'The camera could not start. Type the registration number below.',
-                    textAlign: TextAlign.center,
-                    style: dmStyle(15, FontWeight.w600, color: Colors.white),
+    final last = ref.watch(lastActionProvider);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: ColoredBox(
+        color: const Color(0xFF0B1112),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(
+              controller: _controller,
+              onDetect: _onDetect,
+              // Camera problems are explained above the viewfinder (below), so the message is never hidden.
+              errorBuilder: (context, error) => const SizedBox.shrink(),
+            ),
+            ValueListenableBuilder<MobileScannerState>(
+              valueListenable: _controller,
+              builder: (context, state, _) {
+                final error = state.error;
+                if (error == null && (state.isRunning || !_cameraLate)) {
+                  return const SizedBox.shrink();
+                }
+                return Align(
+                  alignment: const Alignment(0, -0.2),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Text(
+                      error == null || error.errorCode == MobileScannerErrorCode.permissionDenied
+                          ? 'Camera access is off. Allow it for DM Guard in Settings, or type the registration number below.'
+                          : 'The camera could not start. Type the registration number below.',
+                      textAlign: TextAlign.center,
+                      style: dmStyle(15, FontWeight.w600, color: Colors.white),
+                    ),
                   ),
+                );
+              },
+            ),
+            Center(
+              child: Container(
+                width: 250,
+                height: 250,
+                decoration: BoxDecoration(
+                  border: Border.all(color: c.primary, width: 3),
+                  borderRadius: BorderRadius.circular(28),
                 ),
-              );
-            },
-          ),
-          Center(
-            child: Container(
-              width: 250,
-              height: 250,
-              decoration: BoxDecoration(
-                border: Border.all(color: c.primary, width: 3),
-                borderRadius: BorderRadius.circular(28),
+                child: _busy ? const Center(child: CircularProgressIndicator(color: Colors.white)) : null,
               ),
             ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: SafeArea(
+            SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _GlassButton(icon: Icons.close_rounded, tooltip: 'Close', onPressed: () => context.pop()),
-                    Expanded(
-                      child: Text(
-                        widget.purpose,
-                        textAlign: TextAlign.center,
-                        style: dmStyle(16, FontWeight.w700, color: Colors.white),
+                    Row(
+                      children: [
+                        _LotChip(name: widget.lot.name),
+                        Expanded(
+                          child: Text(
+                            'Scan vehicle',
+                            textAlign: TextAlign.center,
+                            style: dmStyle(16, FontWeight.w700, color: Colors.white),
+                          ),
+                        ),
+                        _GlassButton(
+                          icon: Icons.flashlight_on_rounded,
+                          tooltip: 'Torch',
+                          onPressed: () => unawaited(_controller.toggleTorch()),
+                        ),
+                      ],
+                    ),
+                    if (last != null) ...[const SizedBox(height: 10), _LastActionBanner(action: last)],
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: Colors.white.withValues(alpha: .2)),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Scan a vehicle going out or coming in',
+                            textAlign: TextAlign.center,
+                            style: dmStyle(16, FontWeight.w700, color: Colors.white),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'The app knows which: out starts a trip, in ends it.',
+                            textAlign: TextAlign.center,
+                            style: dmStyle(13, FontWeight.w500, color: Colors.white.withValues(alpha: .75)),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: BorderSide(color: Colors.white.withValues(alpha: .5)),
+                            ),
+                            onPressed: _busy ? null : _typeRegistration,
+                            icon: const Icon(Icons.keyboard_rounded),
+                            label: const Text('Type registration number'),
+                          ),
+                        ],
                       ),
                     ),
-                    _GlassButton(icon: Icons.flashlight_on_rounded, tooltip: 'Torch', onPressed: () => _controller.toggleTorch()),
                   ],
                 ),
               ),
             ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: Container(
-                margin: const EdgeInsets.all(DmSize.gutter),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: Colors.white.withValues(alpha: .2)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Point at the QR sticker', style: dmStyle(16, FontWeight.w700, color: Colors.white)),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _typeRegistration,
-                      icon: const Icon(Icons.keyboard_rounded),
-                      label: const Text('Type registration number'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _LotChip extends StatelessWidget {
+  const _LotChip({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(maxWidth: 150),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .16),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.local_parking_rounded, size: 16, color: Colors.white),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            name,
+            overflow: TextOverflow.ellipsis,
+            style: dmStyle(13, FontWeight.w700, color: Colors.white),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _LastActionBanner extends StatelessWidget {
+  const _LastActionBanner({required this.action});
+
+  final LastAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dm;
+    final warning = action.warnings.firstOrNull;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: warning == null ? c.pSoft : c.wSoft,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              warning == null ? Icons.check_circle_rounded : Icons.warning_rounded,
+              size: 20,
+              color: warning == null ? c.onPSoft : c.warn,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(action.text, style: dmStyle(14, FontWeight.w700, color: c.text)),
+                  if (warning != null) Text(warning.message, style: dmStyle(12.5, FontWeight.w500, color: c.text2)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// G-01b: every Out and In is recorded at the guard's lot, so there is nothing to scan until an admin sets it.
+class _NoLot extends ConsumerWidget {
+  const _NoLot();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SafeArea(
+    child: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(DmSize.gutter),
+        child: EmptyView(
+          icon: Icons.local_parking_rounded,
+          title: 'No lot set for you yet',
+          message: 'Every Out and In is recorded at your lot. Ask an admin to set it, then tap Check again.',
+          action: BusyButton(
+            label: 'Check again',
+            icon: Icons.refresh_rounded,
+            onPressed: () => ref.read(sessionProvider.notifier).refreshMe(),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _GlassButton extends StatelessWidget {

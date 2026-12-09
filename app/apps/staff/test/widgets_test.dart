@@ -1,19 +1,24 @@
-import 'dart:async';
-
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:staff/features/home.dart';
+import 'package:go_router/go_router.dart';
+import 'package:staff/features/lots.dart';
 import 'package:staff/features/profile.dart';
+import 'package:staff/features/scan.dart';
+import 'package:staff/features/sign.dart';
 import 'package:staff/features/trips.dart';
+import 'package:staff/features/vehicle.dart';
 import 'package:staff/state.dart';
 
 class _FakeSession extends SessionController {
-  _FakeSession(this.initial, {this.loginError});
+  _FakeSession(this.initial, {this.loginError, this.refreshed});
 
   final SessionState initial;
   final ApiException? loginError;
+
+  /// What refreshMe() signs in as (e.g. the guard after an admin set their lot).
+  final Me? refreshed;
 
   @override
   SessionState build() => initial;
@@ -24,74 +29,109 @@ class _FakeSession extends SessionController {
       throw loginError!;
     }
   }
-}
-
-class _FakeActiveTrip extends ActiveTripController {
-  _FakeActiveTrip(this.trip);
-
-  final TripDetail? trip;
 
   @override
-  Future<TripDetail?> build() async => trip;
+  Future<void> refreshMe() async {
+    if (refreshed != null) {
+      state = SignedIn(refreshed!);
+    }
+  }
 }
+
+// JSON shaped as the API returns it (API_DOCUMENTATION.md v2.0).
+const _lotA = {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'};
+const _lotB = {'id': 2, 'code': 'TEST-B', 'name': 'Test Lot B'};
+const _guard = {'id': 7, 'loginId': 'DM2600001', 'fullName': 'Test Guard One', 'photoUrl': null};
+const _otherGuard = {'id': 8, 'loginId': 'DM2600002', 'fullName': 'Test Guard Two', 'photoUrl': null};
+const _admin = {'id': 1, 'loginId': 'ADM2600001', 'fullName': 'Test Admin', 'photoUrl': null};
+const _vehicleRef = {'id': 3, 'registrationNumber': 'TEST-1001', 'category': 'Test Car', 'type': 'Test Sedan'};
+const _vehicleCard = {
+  ..._vehicleRef,
+  'brand': 'Toyota',
+  'model': 'Camry',
+  'colour': 'White',
+  'photoUrl': null,
+  'status': 'Available',
+  'currentLot': _lotA,
+};
 
 const _me = Me(
   id: 7,
   loginId: 'DM2600001',
-  role: UserRole.staff,
-  fullName: 'Test Driver One',
+  role: UserRole.guard,
+  fullName: 'Test Guard One',
   mobile: '+971500000011',
-  thisMonth: MonthStats(trips: 3, totalSeconds: 5400),
+  lot: LotRef(id: 1, code: 'TEST-A', name: 'Test Lot A'),
 );
 
-TripDetail _trip({required bool overdue}) => TripDetail.fromJson({
-  'id': 42,
-  'status': 'Active',
-  'startedAtUtc': DateTime.now().toUtc().subtract(const Duration(hours: 3)).toIso8601String(),
+const _meNoLot = Me(id: 7, loginId: 'DM2600001', role: UserRole.guard, fullName: 'Test Guard One', mobile: '+971500000011');
+
+Map<String, Object?> _summary({
+  int id = 42,
+  bool open = true,
+  bool overdue = false,
+  bool byAdmin = false,
+  Map<String, Object?> startedBy = _guard,
+}) => {
+  'id': id,
+  'status': open ? 'Active' : 'Ended',
+  'startedAtUtc': DateTime.now().toUtc().subtract(const Duration(hours: 2, minutes: 10)).toIso8601String(),
+  'endedAtUtc': open ? null : DateTime.now().toUtc().toIso8601String(),
+  'totalSeconds': open ? null : 7800,
   'isOverdue': overdue,
-  'nextReminderAtUtc': DateTime.now().toUtc().add(const Duration(minutes: 30)).toIso8601String(),
-  'originLot': {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'},
-  'destination': {'locationId': 5, 'area': 'Test Downtown', 'location': 'Test Mall Entrance'},
-  'currentStaff': {'id': 7, 'loginId': 'DM2600001', 'fullName': 'Test Driver One'},
-  'currentVehicle': {
-    'id': 3,
-    'registrationNumber': 'TEST-1001',
-    'category': 'Test Car',
-    'type': 'Test Sedan',
-    'brand': 'Toyota',
-    'model': 'Camry',
-    'colour': 'White',
-    'status': 'Active',
-  },
-  'segments': <Object>[],
+  'originLot': _lotB,
+  'returnLot': open || byAdmin ? null : _lotA,
+  'startedBy': startedBy,
+  'endedBy': open ? null : (byAdmin ? _admin : _guard),
+  'endedByAdmin': byAdmin,
+  'vehicle': _vehicleRef,
+};
+
+VehicleLookup _lookup({
+  String direction = 'Out',
+  Map<String, Object?>? block,
+  Map<String, Object?>? currentLot = _lotA,
+  bool moves = false,
+  Map<String, Object?>? space,
+}) => VehicleLookup.fromJson({
+  'vehicle': {..._vehicleCard, 'currentLot': direction == 'In' ? null : currentLot, 'status': direction == 'In' ? 'Active' : 'Available'},
+  'direction': direction,
+  'blockReason': block,
+  'movesToYourLot': moves,
+  'openTrip': direction == 'In' ? _summary(startedBy: _otherGuard) : null,
+  'yourLot': _lotA,
+  'space': space,
 });
 
-Future<void> _pumpHome(WidgetTester tester, TripDetail? trip) async {
+/// Pumps [home] signed in as [me], inside a router so push/go work.
+Future<void> _pump(WidgetTester tester, Widget home, {Me me = _me, List<Override> overrides = const []}) async {
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => Scaffold(body: home)),
+      GoRoute(path: '/scan', builder: (_, _) => const Scaffold(body: Text('scanner'))),
+      GoRoute(path: '/sign', builder: (_, _) => const Scaffold(body: Text('sign'))),
+      GoRoute(path: '/trips/:id', builder: (_, state) => Scaffold(body: Text('trip ${state.pathParameters['id']}'))),
+    ],
+  );
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
-        activeTripProvider.overrideWith(() => _FakeActiveTrip(trip)),
-        transferTasksProvider.overrideWith((ref) async => const TransferTasks(awaitingDeparture: [], inTransit: [])),
-        lotsProvider.overrideWith((ref) async => const <Lot>[]),
-        unreadCountProvider.overrideWith((ref) async => 0),
-      ],
-      child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: HomeScreen())),
+      overrides: [sessionProvider.overrideWith(() => _FakeSession(SignedIn(me))), ...overrides],
+      child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
     ),
   );
   await tester.pump();
   await tester.pump();
 }
 
-/// Removes the tree so the per-second timers stop before the test ends.
+/// Removes the tree so per-second timers stop before the test ends.
 Future<void> _unmount(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
-  testWidgets('login asks for ID and password before calling the server', (tester) async {
+  testWidgets('login asks for the Guard ID and password before calling the server', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          appRoleProvider.overrideWithValue(UserRole.staff),
+          appRoleProvider.overrideWithValue(UserRole.guard),
           sessionProvider.overrideWith(() => _FakeSession(const SignedOut())),
         ],
         child: MaterialApp(theme: AppTheme.light(), home: const LoginScreen()),
@@ -102,7 +142,7 @@ void main() {
     await tester.tap(find.byKey(const Key('signIn')));
     await tester.pump();
 
-    expect(find.text('Enter your Staff ID.'), findsOneWidget);
+    expect(find.text('Enter your Guard ID.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
   });
 
@@ -110,7 +150,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          appRoleProvider.overrideWithValue(UserRole.staff),
+          appRoleProvider.overrideWithValue(UserRole.guard),
           sessionProvider.overrideWith(
             () => _FakeSession(
               const SignedOut(),
@@ -137,125 +177,254 @@ void main() {
     expect(find.text('The ID or password is incorrect.'), findsOneWidget);
   });
 
-  testWidgets('home without a trip offers to scan and shows this month', (tester) async {
-    await _pumpHome(tester, null);
-
-    expect(find.text('Ready for the next vehicle'), findsOneWidget);
-    expect(find.text('Scan to start trip'), findsOneWidget);
-    expect(find.text('1h 30m'), findsOneWidget);
-    await _unmount(tester);
-  });
-
-  testWidgets('home with a running trip shows the timer hero and trip actions', (tester) async {
-    await _pumpHome(tester, _trip(overdue: false));
-
-    expect(find.text('Live'), findsOneWidget);
-    expect(find.text('TEST-1001'), findsOneWidget);
-    expect(find.text('End trip'), findsOneWidget);
-    expect(find.text('Swap'), findsOneWidget);
-    expect(find.textContaining('Reminder at'), findsOneWidget);
-    await _unmount(tester);
-  });
-
-  testWidgets('home marks an overdue trip', (tester) async {
-    await _pumpHome(tester, _trip(overdue: true));
-
-    expect(find.text('Overdue'), findsOneWidget);
-    expect(find.textContaining('Past the reminder time'), findsOneWidget);
-    await _unmount(tester);
-  });
-
-  testWidgets('my trips lists a trip I handed over (still running under someone else)', (tester) async {
-    final handedOver = TripSummary.fromJson({
-      'id': 4,
-      'status': 'Active',
-      'startedAtUtc': DateTime.now().toUtc().subtract(const Duration(minutes: 5)).toIso8601String(),
-      'originLot': {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'},
-      'destination': {'locationId': 5, 'area': 'Test Downtown', 'location': 'Test Mall Entrance'},
-      'currentStaff': {'id': 8, 'loginId': 'DM2600002', 'fullName': 'Test Driver Two'},
-      'currentVehicle': {'id': 5, 'registrationNumber': 'TEST-1003', 'category': 'Test Car', 'type': 'Test Sedan'},
-      'segmentCount': 2,
-    });
+  testWidgets('G-01b: a guard with no lot is asked to get one, and Check again picks it up', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
-          activeTripProvider.overrideWith(() => _FakeActiveTrip(null)),
-          tripsProvider(TripRange.today).overrideWith((ref) async => [handedOver]),
-        ],
-        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: TripsScreen())),
+        overrides: [sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_meNoLot), refreshed: _meNoLot))],
+        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ScanScreen())),
       ),
     );
     await tester.pump();
-    await tester.pump();
 
-    expect(find.text('TEST-1003'), findsOneWidget);
-    expect(find.text('Handed over'), findsOneWidget);
+    expect(find.text('No lot set for you yet'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
+    await tester.tap(find.text('Check again'));
+    await tester.pump();
+    expect(find.text('No lot set for you yet'), findsOneWidget); // still none
   });
 
-  testWidgets('profile shows status, app version and activity this month and all time', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
-          myProfileProvider.overrideWith(
-            (ref) async => Profile.fromJson({
-              'id': 7,
-              'loginId': 'DM2600001',
-              'role': 'Staff',
-              'fullName': 'Test Driver One',
-              'mobile': '+971500000011',
-              'licenceNumber': 'LIC-1',
-              'isActive': true,
-              'isBusy': false,
-              'memberSinceUtc': '2026-11-01T08:00:00Z',
-              'lastSeenAtUtc': '2026-12-05T06:00:00Z',
-              'appVersion': '1.1.0',
-              'thisMonth': {'trips': 3, 'transfers': 1, 'seconds': 5400, 'requests': 0},
-              'allTime': {'trips': 12, 'transfers': 4, 'seconds': 36000, 'requests': 2},
-              'recentTrips': <Object>[],
-              'recentTransfers': <Object>[],
-            }),
+  testWidgets('G-02: a vehicle at your lot goes out with Start trip', (tester) async {
+    await _pump(tester, VehicleScreen(args: VehicleArgs(lookup: _lookup(), scan: const ScanResult.qr('t'))));
+
+    expect(find.text('Out'), findsOneWidget);
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('Test Lot A'), findsOneWidget); // parked at
+    expect(find.textContaining('not yours'), findsNothing);
+    expect(find.text('Scan a different vehicle'), findsOneWidget);
+
+    await tester.tap(find.text('Start trip'));
+    await tester.pumpAndSettle();
+    expect(find.text('sign'), findsOneWidget);
+  });
+
+  testWidgets('G-02b: a vehicle recorded at another lot says it moves to yours first', (tester) async {
+    await _pump(
+      tester,
+      VehicleScreen(args: VehicleArgs(lookup: _lookup(currentLot: _lotB, moves: true), scan: const ScanResult.qr('t'))),
+    );
+
+    expect(
+      find.text('Recorded at Test Lot B, not yours. Starting moves it to Test Lot A first, and that move is logged.'),
+      findsOneWidget,
+    );
+    expect(find.text('Start trip'), findsOneWidget);
+  });
+
+  testWidgets('G-02c: a vehicle under maintenance cannot go out', (tester) async {
+    await _pump(
+      tester,
+      VehicleScreen(
+        args: VehicleArgs(
+          lookup: _lookup(
+            block: {
+              'code': 'VEHICLE_NOT_AVAILABLE',
+              'message': 'TEST-1001 is under maintenance. Only an admin can change its status.',
+            },
           ),
-        ],
-        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ProfileScreen())),
+          scan: const ScanResult.qr('t'),
+        ),
       ),
     );
-    await tester.pumpAndSettle();
 
-    expect(find.text('Free'), findsOneWidget);
-    expect(find.text('1.1.0'), findsOneWidget);
-    expect(find.text('Last seen'), findsNothing); // it's you, now
-    expect(find.text('12'), findsOneWidget);
-    expect(find.text('10h 00m'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('No transfers given yet.'), 200);
-    expect(find.text('No trips yet.'), findsOneWidget);
+    expect(find.text('TEST-1001 is under maintenance. Only an admin can change its status.'), findsOneWidget);
+    expect(find.text('Start trip'), findsNothing);
+    expect(find.text('Scan another vehicle'), findsOneWidget);
   });
 
-  testWidgets('profile header: round photo with a pencil badge, name and role, centred (D-071)', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
-          myProfileProvider.overrideWith((ref) => Completer<Profile>().future),
-        ],
-        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ProfileScreen())),
+  testWidgets('G-04: a vehicle on a trip comes in: open trip, free spaces, End trip', (tester) async {
+    final ended = <int>[];
+    await _pump(
+      tester,
+      VehicleScreen(
+        args: VehicleArgs(
+          lookup: _lookup(
+            direction: 'In',
+            space: {'vehicleTypeId': 1, 'type': 'Test Sedan', 'category': 'Test Car', 'capacity': 15, 'baselineOccupied': 0, 'occupied': 3, 'available': 12},
+          ),
+          scan: const ScanResult.qr('t'),
+        ),
       ),
+      overrides: [reposProvider.overrideWithValue(_Repos(onEnd: ended.add))],
     );
+
+    expect(find.text('In'), findsOneWidget);
+    expect(find.text('On trip'), findsOneWidget);
+    expect(find.text('Open trip'), findsOneWidget);
+    expect(find.text('2h 10m out'), findsOneWidget);
+    expect(find.text('Test Guard Two'), findsOneWidget); // started by another guard: any guard can end it
+    expect(find.text('Test Lot A (your lot)'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Test Lot A: 12 test sedan spaces free'), 200);
+
+    await tester.tap(find.text('End trip'));
+    await tester.pumpAndSettle();
+    expect(ended, [42]);
+    expect(find.text('scanner'), findsOneWidget);
+  });
+
+  testWidgets('G-03: Start trip waits for the signature', (tester) async {
+    await _pump(tester, SignScreen(args: VehicleArgs(lookup: _lookup(), scan: const ScanResult.qr('t'))));
+
+    expect(find.text('Sign to confirm this vehicle is leaving Test Lot A.'), findsOneWidget);
+    expect(find.text('DM2600001 · Test Lot A'), findsOneWidget);
+    final start = find.bySubtype<FilledButton>();
+    expect(find.descendant(of: start, matching: find.text('Start trip')), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+  });
+
+  testWidgets('G-05: open trips first, overdue marked; Today lists ended ones, admin ends labelled', (tester) async {
+    await _pump(
+      tester,
+      const TripsScreen(),
+      overrides: [
+        myTripsProvider.overrideWith(
+          (ref) async => GuardTrips.fromJson({
+            'open': [_summary(overdue: true)],
+            'endedToday': [
+              _summary(id: 43, open: false),
+              _summary(id: 44, open: false, byAdmin: true),
+            ],
+          }),
+        ),
+      ],
+    );
+
+    expect(find.text('Open · 1'), findsOneWidget);
+    expect(find.text('Today · 2'), findsOneWidget);
+    expect(find.text('Overdue'), findsOneWidget);
+    expect(find.textContaining('from Test Lot B'), findsOneWidget);
+
+    await tester.tap(find.text('Today · 2'));
     await tester.pump();
+    expect(find.textContaining('at Test Lot A'), findsOneWidget);
+    expect(find.textContaining('ended by admin'), findsOneWidget);
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('2h 10m'), findsNWidgets(2));
 
-    expect(find.text(_me.fullName), findsOneWidget);
-    expect(find.text('Staff · driver · ${_me.loginId}'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Add photo')), findsOneWidget);
-    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
-    expect(find.byType(ClipOval), findsWidgets);
-
-    await tester.tap(find.byIcon(Icons.edit_rounded));
+    await tester.tap(find.textContaining('at Test Lot A'));
     await tester.pumpAndSettle();
-    expect(find.text('Take a photo'), findsOneWidget);
-    expect(find.text('Choose from gallery'), findsOneWidget);
-    expect(find.text('Remove photo'), findsNothing); // nothing to remove yet
-    semantics.dispose();
+    expect(find.text('trip 43'), findsOneWidget);
   });
+
+  testWidgets('G-06: your lot is listed first and marked', (tester) async {
+    Map<String, Object?> lot(Map<String, Object?> ref) => {
+      ...ref,
+      'address': 'Somewhere',
+      'contactName': 'Test Contact',
+      'contactNumber': '+971500000001',
+      'opensAt': null,
+      'closesAt': null,
+      'lotType': 'Open',
+      'isActive': true,
+      'baselineOccupied': 0,
+      'total': {'capacity': 30, 'occupied': 10, 'available': 20, 'isFull': false, 'isOverCapacity': false},
+      'byType': <Object>[],
+      'rowVersion': 'AAAAAAAAB9E=',
+    };
+    await _pump(
+      tester,
+      const LotsScreen(),
+      overrides: [lotsProvider.overrideWith((ref) async => [Lot.fromJson(lot(_lotB)), Lot.fromJson(lot(_lotA))])],
+    );
+
+    expect(find.text('Your lot'), findsOneWidget);
+    final a = tester.getTopLeft(find.text('Test Lot A'));
+    final b = tester.getTopLeft(find.text('Test Lot B'));
+    expect(a.dy, lessThan(b.dy));
+  });
+
+  testWidgets('G-07: profile header, lot and activity', (tester) async {
+    await _pump(
+      tester,
+      const ProfileScreen(),
+      overrides: [
+        myProfileProvider.overrideWith(
+          (ref) async => Profile.fromJson({
+            'id': 7,
+            'loginId': 'DM2600001',
+            'role': 'Guard',
+            'fullName': 'Test Guard One',
+            'mobile': '+971500000011',
+            'email': null,
+            'photoUrl': null,
+            'lot': _lotA,
+            'isActive': true,
+            'memberSinceUtc': '2026-11-01T08:00:00Z',
+            'lastSeenAtUtc': '2026-12-05T06:00:00Z',
+            'appVersion': '2.0.0',
+            'lockout': null,
+            'thisMonth': {'started': 3, 'ended': 2},
+            'allTime': {'started': 12, 'ended': 10},
+            'recentTrips': <Object>[],
+          }),
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Guard · DM2600001'), findsOneWidget);
+    expect(find.text('Test Lot A'), findsOneWidget);
+    expect(find.text('Trips started'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('Last seen'), findsNothing); // it's you, now
+  });
+
+  testWidgets('trip detail shows who ended it and why', (tester) async {
+    final trip = TripDetail.fromJson({
+      ..._summary(id: 44, open: false, byAdmin: true),
+      'nextReminderAtUtc': null,
+      'movedToOrigin': false,
+      'movedFromLot': null,
+      'vehicle': _vehicleCard,
+      'signatureUrl': null,
+      'endNote': 'Left at the workshop',
+      'warnings': <Object>[],
+      'reminders': <Object>[],
+    });
+    await _pump(
+      tester,
+      const TripDetailScreen(id: 44),
+      overrides: [tripDetailProvider(44).overrideWith((ref) async => trip)],
+    );
+
+    expect(find.text('Test Admin (admin)'), findsOneWidget);
+    expect(find.text('Left at the workshop'), findsOneWidget);
+    expect(find.text('Not at a lot'), findsOneWidget);
+    await _unmount(tester);
+  });
+}
+
+/// Only what End trip needs; anything else fails the test.
+class _Repos implements Repos {
+  _Repos({required this.onEnd});
+
+  final void Function(int tripId) onEnd;
+
+  @override
+  Future<TripDetail> endTrip(int tripId) async {
+    onEnd(tripId);
+    return TripDetail.fromJson({
+      ..._summary(id: tripId, open: false),
+      'nextReminderAtUtc': null,
+      'movedToOrigin': false,
+      'movedFromLot': null,
+      'vehicle': {..._vehicleCard, 'currentLot': _lotA},
+      'signatureUrl': null,
+      'endNote': null,
+      'warnings': <Object>[],
+      'reminders': <Object>[],
+    });
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError(invocation.memberName.toString());
 }

@@ -13,7 +13,7 @@ internal sealed class IdSequenceConfiguration : IEntityTypeConfiguration<IdSeque
         builder.HasKey(s => s.Role);
 
         builder.HasData(
-            new IdSequence { Role = UserRole.Staff, LastNumber = 0 },
+            new IdSequence { Role = UserRole.Guard, LastNumber = 0 },
             new IdSequence { Role = UserRole.Admin, LastNumber = 0 });
     }
 }

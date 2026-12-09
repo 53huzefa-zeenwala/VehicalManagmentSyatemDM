@@ -95,31 +95,6 @@ internal sealed class LotTypeCapacityConfiguration : IEntityTypeConfiguration<Lo
     }
 }
 
-internal sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
-{
-    public const string NameIndex = "UX_Areas_Name";
-
-    public void Configure(EntityTypeBuilder<Area> builder)
-    {
-        builder.ToTable("Areas");
-        builder.Property(a => a.Name).HasMaxLength(100);
-        builder.HasIndex(a => a.Name).IsUnique().HasDatabaseName(NameIndex);
-        builder.HasMany(a => a.Locations).WithOne(l => l.Area).HasForeignKey(l => l.AreaId).OnDelete(DeleteBehavior.NoAction);
-    }
-}
-
-internal sealed class LocationConfiguration : IEntityTypeConfiguration<Location>
-{
-    public const string NameIndex = "UX_Locations_AreaId_Name";
-
-    public void Configure(EntityTypeBuilder<Location> builder)
-    {
-        builder.ToTable("Locations");
-        builder.Property(l => l.Name).HasMaxLength(150);
-        builder.HasIndex(l => new { l.AreaId, l.Name }).IsUnique().HasDatabaseName(NameIndex);
-    }
-}
-
 internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 {
     public void Configure(EntityTypeBuilder<AuditLog> builder)

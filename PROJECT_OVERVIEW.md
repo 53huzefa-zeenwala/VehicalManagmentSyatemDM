@@ -1,82 +1,78 @@
 # Project Overview — Vehicle & Parking Management System
 
-> **2026-11-22:** this is the early understanding, kept for history. The current spec is `REQUIREMENTS.md`, and the source of truth is `PROJECT_DECISIONS.md`.
+> **Updated 2026-12-08 for the Guard rework (D-072 to D-075).** §1–§8 describe the product as it is now, in plain language. §9–§11 are the Phase 0 notes (2026-11-15 to 2026-11-18), kept for history. Full spec: `REQUIREMENTS.md`. Screens: `docs/ux/UX_ARCHITECTURE.md`. Source of truth: `PROJECT_DECISIONS.md`.
 
-Status: **Phase 0: requirement clarification.** Based on `docs/source/requirements-v1-revised.pdf` (3 pages, read in full) and the palette references in `docs/source/palette/`.
-Legend: **[C]** confirmed by the document · **[A]** my assumption, not yet confirmed · **[?]** unknown; see `OPEN_QUESTIONS.md`.
+Status: see `DEVELOPMENT_ROADMAP.md`.
 
 ## 1. What we are building
 
-- [C] ~~Two mobile apps, Admin App and Staff App~~. Superseded by **D-007**: **one app** for Android and iOS, with features decided by the account's role (Admin or Staff).
-- [C] Confirmed business rules: see D-006 (client) and D-009 (owner) in `PROJECT_DECISIONS.md`. Where they differ from sections 3–7 below, the decisions win.
-- [C] One centralized backend, database and API shared by both apps, so admins and staff see the same data.
-- [C] Mobile only. No web portal or website.
+- Two mobile apps for Android and iOS: **DM Guard** for gate guards and **DM Admin** for admins. They share one core package (D-053) and run on one central API and SQL Server database (D-001), so everyone sees the same data.
+- They record a municipal fleet (garbage trucks, ambulances, cars and so on) going out of and coming back into parking lots, and show how full each lot is.
+- Mobile only. No web portal or website.
+- Online only: every action goes straight to the server (D-009).
 
 ## 2. Problem it solves
 
-- [C] Admins need one place to manage staff, vehicles, parking locations, vehicle QR codes, transfers between lots, lot utilization and vehicle operating hours.
-- [C] Staff need a quick way to identify a vehicle (by scanning its QR code) and record when its operation starts and ends.
-- [A] Today this is probably tracked manually (paper or spreadsheets), so hours, locations and lot occupancy are unreliable. The document does not say this.
-- [?] What industry this is, whose vehicles they are, and what "operating" a vehicle means (A1).
+- Admins need one place to see which vehicles are out, since when, from which lot and who sent them out; how full each lot is; and how many hours each vehicle runs. They also manage the vehicles, their QR stickers, the lots and the guards.
+- Guards at each lot's gate need a fast, reliable way to record every vehicle going out and coming back: scan its QR sticker, tap once (and sign when it goes out).
 
 ## 3. Users
 
 | User | App | What they do |
 |---|---|---|
-| Admin [C] | Admin App | Manages staff, vehicle catalogue, QR codes, lots and transfers; views dashboard and reports |
-| Staff [C] | Staff App | Scans vehicle QR, views vehicle and parking info, starts and ends vehicle operation, views activity |
-| Super Admin [?] | Admin App | Implied by "Admin account management" but never defined (B1) |
-| Driver [mockup] | None (identified by scan) | Takes a vehicle out to a work location and signs at Start. Not in the requirements PDF (N2) |
+| Guard | DM Guard | Works at the gate of **one lot**, set by an admin. Scans vehicles going **Out** (starts a trip and signs) and coming **In** (ends the trip). Sees the trips they started, free spaces in every lot, and their profile. Called "Staff" before D-072 |
+| Admin | DM Admin | Manages guards (and each guard's lot), admins, vehicles, QR labels and lots; watches open trips and lot fill live; gets overdue reminders; ends a forgotten trip with a reason; runs reports; settings and audit log. Every admin has full access |
+
+**Drivers are not recorded.** A trip records the vehicle, the guard who started it (and signed) and the guard who ended it, nothing more (D-072). Nobody besides guards and admins uses the apps.
 
 ## 4. Modules
 
-**Admin App** [C]
-1. Login & authentication, admin account management
-2. Dashboard & reporting: totals, active and completed records, staff overview, lot utilization, occupied and available capacity, running-hours reports, staff activity reports
-3. Staff management: add, view, edit, delete; login credentials and access
-4. Vehicle category & type management, vehicle records
-5. QR code management: one unique QR per vehicle, linked automatically, individual download, identification by scan
-6. Parking lot management: multiple lots, details, capacity, occupancy, utilization
-7. Vehicle transfer management: move between lots, update location, transfer history, current location
-8. Vehicle time management: start and end times, automatic hours, usage history, time reports
+**DM Guard** (tabs Scan · Trips · Lots · Profile)
+1. Login, profile (photo, lot, activity this month and all time), theme, change password, log out
+2. **Scan** (opens first): camera scanner, or type the registration number. The guard's lot is shown on top
+3. Vehicle details after a scan: **Out** (Start trip, then the guard signs) or **In** (End trip)
+4. **Trips**: the trips this guard started that are still open (overdue first), and those that ended today
+5. **Lots**: free spaces per lot and vehicle type, the guard's own lot first
 
-**Staff App** [C]
-1. Login, profile view, logout
-2. QR scanner: scan, fetch vehicle info automatically
-3. Vehicle details: info, category and type, identification details, current status
-4. Parking details: assigned lot details, vehicle's current location
-5. Vehicle start & end: automatic start and end time recording, automatic hours
-6. Activity tracking: running duration, hours per staff member, activity records, all start and end transactions
+**DM Admin** (tabs Dashboard · Live · Manage · Reports)
+1. Login, profile, notifications
+2. Dashboard: today's figures, how full each lot is, and what needs attention (overdue trips, vehicles not at a lot, lots over capacity, guards with no lot)
+3. Live: open trips (overdue first) and parking (each lot and the vehicles in it); reloads every 30 s
+4. Manage: vehicles, categories and types, QR labels (single or bulk), guards (with their lot), admins, parking lots, settings, audit log
+5. Reports on screen: vehicle running hours, lot utilisation, trip log
 
 ## 5. How it works (major journeys)
 
-1. **Setup (Admin)** [C]: create categories and types → add lots with capacity → add vehicles (each gets a QR automatically) → download and print QR → add staff with credentials. [?] Assign staff to lots (B2).
-2. **Daily operation (Staff)** [C]: log in → scan vehicle QR → see vehicle, status and location → **Start** (time recorded) → … → scan again → **End** (time recorded, hours calculated).
-3. **Transfer (Admin)** [C]: choose vehicle → choose destination lot → location updated, history recorded. [?] Whether staff confirm the physical move (D2).
-4. **Monitoring (Admin)** [C]: dashboard for totals, occupancy and active vehicles; reports for running hours and staff activity.
+1. **Setup (Admin):** create categories and types → add lots with capacity → add vehicles (each gets a QR code automatically) → print the QR labels and stick them on → add guards, each with their lot.
+2. **Out (Guard):** scan the vehicle → it has no open trip, so the app shows its details → **Start trip** → the guard signs → the trip starts at the guard's lot and the scanner opens for the next vehicle. A vehicle recorded at another lot, or at none, is moved to the guard's lot first, and the trip notes where it was. Inactive or under-maintenance vehicles can't go out.
+3. **In (Guard):** scan the vehicle → it has an open trip, so the app shows that trip → **End trip** (one confirm) → the trip ends and the vehicle is back at this guard's lot. Any guard can end any trip, whoever started it. A full lot is only a warning.
+4. **Forgotten trip:** a trip still open at midnight after the day it started is overdue; every admin gets a reminder then and every 30 minutes after. An admin can end it with a reason and say where the vehicle is; the guard who started it gets a push with the reason.
+5. **Monitoring (Admin):** dashboard → live trips and parking → reports.
 
 ## 6. What happens behind the scenes
 
-- [C] The central API authenticates admins and staff separately and serves both apps from one database.
-- [C] A scan resolves the QR code to a vehicle record.
-- [C] Start creates an activity record. End closes it and calculates the duration automatically.
-- [C] Each vehicle has one current lot. Transfers change it and add an entry to the transfer history.
-- [C] Lot occupied and available counts are derived from vehicles and lot capacity.
-- [A] Times come from the server clock, not the phone, to prevent tampering.
-- [?] Whether a running vehicle still occupies its space (C1).
-- [?] What happens to sessions that are never ended (C4).
-- [?] Offline behaviour (G1).
+- One API serves both apps. The account's role decides what each person can do, and the server checks it on every request.
+- A QR sticker holds only a random code; the API turns it into the vehicle.
+- The server decides Out or In: Out if the vehicle has no open trip, In if it has one.
+- A trip has exactly one vehicle (D-073). A vehicle has at most one open trip; a guard can have any number open.
+- Each vehicle is at one lot, or "Not at a lot". While on a trip it is at no lot, so it doesn't take a space. A lot's occupied spaces = vehicles parked there + a baseline count the admin sets for vehicles outside the system.
+- Times come from the server clock, are stored in UTC and shown in Gulf Standard Time.
+- Push notifications go through Firebase (D-061): overdue reminders to admins, "trip ended by an admin" to the guard who started it.
+- Admin changes are written to an audit log.
 
-## 7. Information to store (high level, not a database design)
+## 7. Information stored (high level, not a database design)
 
-- [C] Admin accounts; staff accounts (profile, credentials, access); vehicle categories and types; vehicles (identification, category and type, status, current lot, QR); parking lots (details, capacity); start and end activity records (vehicle, staff, times, duration); transfer history (vehicle, from, to, when, by whom).
-- [A] Audit trail of admin changes (who changed what and when), recommended for production.
-- [?] Staff-to-lot assignments (B2); extra Start/End data such as meter readings or photos (C5); vehicle documents (E1).
+- Accounts: admins and guards (profile, photo, credentials, each guard's lot).
+- Vehicle categories and types; vehicles (registration, details, photo, status, current lot, QR code).
+- Parking lots (details, capacity per vehicle type, baseline counts).
+- Trips: vehicle, origin lot, the guard who started it with their signature and time, return lot, who ended it (a guard, or an admin with a reason) and when.
+- Notifications and the phones they are pushed to; app settings; audit log.
 
 ## 8. Integrations & external dependencies
 
-- [C] Device camera (QR scanning); file save and share (QR download); Apple App Store and Google Play distribution (Android and iOS).
-- [?] Email or SMS (password reset, OTP), push notifications (FCM/APNs), report export (PDF/Excel). None are mentioned in the document.
+- Device camera (QR scanning, photos); file save and share (QR labels); Firebase Cloud Messaging (push, D-061); Sentry (crash reports, D-060).
+- Not used: maps or GPS (D-056), email or SMS, report exports (D-012).
+- Distribution and deployment: `DEPLOYMENT.md`.
 
 ## 9. Environment check (2026-11-15, this Mac: Apple Silicon, macOS 15.5)
 
@@ -123,7 +119,7 @@ Observations:
 
 ## 11. Staff UI mockup (2026-11-18, reference only)
 
-Source: `docs/source/staff-ui-mockup.pdf`, 31 rough screens in a dark theme (navy + yellow). The user does not want this UI copied; it shows how the workflow is meant to go.
+Source: `docs/source/staff-ui-mockup.pdf`, 31 rough screens in a dark theme (navy + yellow). The user does not want this UI copied; it shows how the workflow was meant to go at the time. It describes the old driver workflow (driver scan, destination, swap, cancel); the product no longer records drivers (D-072, see §3).
 
 - **Login:** User ID + password, "Remember me", and a Staff/Admin toggle (conflicts with two apps, N1).
 - **Home ("Action"):** Start Vehicle · End Vehicle · Active Vehicle · Report · Attendance. Bottom navigation: Home · Profile · Settings.

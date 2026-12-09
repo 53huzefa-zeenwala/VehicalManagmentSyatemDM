@@ -127,37 +127,3 @@ public class LotTypeCapacity : IAuditable
 
     public int BaselineOccupied { get; set; }
 }
-
-/// <summary>A destination area, e.g. "Deira" (DST-01).</summary>
-public class Area : IHasTimestamps, IAuditable
-{
-    public int Id { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    public bool IsActive { get; set; } = true;
-
-    public DateTime CreatedAtUtc { get; set; }
-
-    public DateTime UpdatedAtUtc { get; set; }
-
-    public List<Location> Locations { get; set; } = [];
-}
-
-/// <summary>A destination location within an area (DST-01).</summary>
-public class Location : IHasTimestamps, IAuditable
-{
-    public int Id { get; set; }
-
-    public int AreaId { get; set; }
-
-    public Area Area { get; set; } = null!;
-
-    public string Name { get; set; } = string.Empty;
-
-    public bool IsActive { get; set; } = true;
-
-    public DateTime CreatedAtUtc { get; set; }
-
-    public DateTime UpdatedAtUtc { get; set; }
-}

@@ -34,12 +34,12 @@ class AdminRepos {
     parse: (json) => asList(json, TripSummary.fromJson),
   );
 
-  /// R-4 and admin trip lists; [fromGst]/[toGst] are GST dates of the trip start.
+  /// R-4 and admin trip lists; [fromGst]/[toGst] are GST dates of the trip start. [guardId]: started or ended by.
   Future<PagedResult<TripSummary>> tripLog({
     DateTime? fromGst,
     DateTime? toGst,
     TripStatus? status,
-    int? staffId,
+    int? guardId,
     int? vehicleId,
     int? lotId,
     int page = 1,
@@ -49,7 +49,7 @@ class AdminRepos {
       'from': _date(fromGst),
       'to': _date(toGst),
       'status': _enum(status),
-      'staffId': staffId,
+      'guardId': guardId,
       'vehicleId': vehicleId,
       'lotId': lotId,
       'page': page,
@@ -58,92 +58,13 @@ class AdminRepos {
     parse: (json) => PagedResult.fromJson(asJson(json), TripSummary.fromJson),
   );
 
-  /// Ends a trip the driver forgot (D-063): now, with the reason the driver is sent. [vehicleLotId] null = not at a lot.
+  /// Ends a forgotten trip (D-063): now, with the reason the guard who started it is sent. [vehicleLotId] null = not
+  /// at a lot.
   Future<TripDetail> adminEndTrip(int id, {required String note, int? vehicleLotId}) => _api.post(
     'trips/$id/admin-end',
     body: {'note': note.trim(), 'vehicleLotId': vehicleLotId},
     parse: (json) => TripDetail.fromJson(asJson(json)),
   );
-
-  // Emergency requests (D-064) ---------------------------------------------------------------------------
-
-  /// Newest first; [status] null = all.
-  Future<PagedResult<TripRequestInfo>> tripRequests({TripRequestStatus? status, int page = 1, int pageSize = 50}) => _api.get(
-    'trip-requests',
-    query: {'status': status == null ? null : apiName(status), 'page': page, 'pageSize': pageSize},
-    parse: (json) => PagedResult.fromJson(asJson(json), TripRequestInfo.fromJson),
-  );
-
-  /// Cancels the trip as the driver asked. [vehicleLotId] null = not at a lot.
-  Future<TripDetail> cancelTripByRequest(
-    int requestId, {
-    required CancelCategory category,
-    required String note,
-    required int? vehicleLotId,
-  }) => _api.post(
-    'trip-requests/$requestId/cancel-trip',
-    body: {'category': apiName(category), 'note': note.trim(), 'vehicleLotId': vehicleLotId},
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  /// Gives the trip to [newDriverId] (active, not busy) as the driver asked.
-  Future<TripDetail> changeTripDriver(int requestId, {required int newDriverId, String? note}) => _api.post(
-    'trip-requests/$requestId/change-driver',
-    body: {'newDriverId': newDriverId, 'note': (note?.trim().isEmpty ?? true) ? null : note!.trim()},
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  /// Declines the request; the driver is sent [note].
-  Future<TripDetail> dismissTripRequest(int requestId, {required String note}) => _api.post(
-    'trip-requests/$requestId/dismiss',
-    body: {'note': note.trim()},
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  // Transfers -----------------------------------------------------------------------------------------
-
-  /// Only [driverId] sees and drives it (D-062). Warnings: the driver is busy right now.
-  Future<Transfer> createTransfer({
-    required int vehicleId,
-    required int toLotId,
-    required int driverId,
-    String? note,
-  }) => _api.post(
-    'transfers',
-    body: {'vehicleId': vehicleId, 'toLotId': toLotId, 'driverId': driverId, 'note': _blank(note)},
-    parse: (json) => Transfer.fromJson(asJson(json)),
-  );
-
-  /// Only before departure (D-062); both drivers are notified.
-  Future<Transfer> changeTransferDriver(int id, int driverId) =>
-      _api.put('transfers/$id/driver', body: {'driverId': driverId}, parse: (json) => Transfer.fromJson(asJson(json)));
-
-  Future<PagedResult<Transfer>> transfers({
-    TransferStatus? status,
-    int? lotId,
-    int? vehicleId,
-    int? driverId,
-    DateTime? fromGst,
-    DateTime? toGst,
-    int page = 1,
-  }) => _api.get(
-    'transfers',
-    query: {
-      'status': _enum(status),
-      'lotId': lotId,
-      'vehicleId': vehicleId,
-      'driverId': driverId,
-      'from': _date(fromGst),
-      'to': _date(toGst),
-      'page': page,
-      'pageSize': 50,
-    },
-    parse: (json) => PagedResult.fromJson(asJson(json), Transfer.fromJson),
-  );
-
-  /// Only before departure (TRF-06).
-  Future<Transfer> cancelTransfer(int id) =>
-      _api.post('transfers/$id/cancel', parse: (json) => Transfer.fromJson(asJson(json)));
 
   // Vehicles ------------------------------------------------------------------------------------------
 
@@ -298,105 +219,80 @@ class AdminRepos {
     parse: (json) => Lot.fromJson(asJson(json)),
   );
 
-  // Destinations --------------------------------------------------------------------------------------
+  // Guards ---------------------------------------------------------------------------------------------
 
-  Future<List<Area>> areas({bool includeInactive = true}) => _api.get(
-    'areas',
-    query: {'includeInactive': includeInactive ? true : null},
-    parse: (json) => asList(json, Area.fromJson),
+  /// [lotId]: guards working at that lot.
+  Future<PagedResult<Guard>> guards({String? search, bool? isActive, int? lotId, int page = 1}) => _api.get(
+    'guards',
+    query: {'search': _blank(search), 'isActive': isActive, 'lotId': lotId, 'page': page, 'pageSize': 50},
+    parse: (json) => PagedResult.fromJson(asJson(json), Guard.fromJson),
   );
 
-  Future<void> createArea(String name) => _api.post('areas', body: {'name': name.trim()}, parse: (_) {});
+  Future<Guard> guard(int id) => _api.get('guards/$id', parse: (json) => Guard.fromJson(asJson(json)));
 
-  Future<void> updateArea(int id, {required String name, required bool isActive}) =>
-      _api.put('areas/$id', body: {'name': name.trim(), 'isActive': isActive}, parse: (_) {});
-
-  Future<void> createLocation(int areaId, String name) =>
-      _api.post('areas/$areaId/locations', body: {'name': name.trim()}, parse: (_) {});
-
-  Future<void> updateLocation(int id, {required String name, required bool isActive}) =>
-      _api.put('locations/$id', body: {'name': name.trim(), 'isActive': isActive}, parse: (_) {});
-
-  // Staff ---------------------------------------------------------------------------------------------
-
-  Future<PagedResult<StaffMember>> staffList({String? search, bool? isActive, int page = 1}) => _api.get(
-    'staff',
-    query: {'search': _blank(search), 'isActive': isActive, 'page': page, 'pageSize': 50},
-    parse: (json) => PagedResult.fromJson(asJson(json), StaffMember.fromJson),
-  );
-
-  Future<StaffMember> staffMember(int id) =>
-      _api.get('staff/$id', parse: (json) => StaffMember.fromJson(asJson(json)));
-
-  /// The server generates the Staff ID (prefix + YY + 5 digits).
-  Future<StaffMember> createStaff({
+  /// The server generates the Guard ID (prefix + YY + 5 digits). [lotId] must be an active lot (D-072).
+  Future<Guard> createGuard({
     required String fullName,
     required String mobile,
     required String? email,
-    required String licenceNumber,
+    required int lotId,
     required String password,
   }) => _api.post(
-    'staff',
+    'guards',
     body: {
       'fullName': fullName.trim(),
       'mobile': mobile.trim(),
       'email': _blank(email),
-      'licenceNumber': licenceNumber.trim(),
+      'lotId': lotId,
       'password': password,
     },
-    parse: (json) => StaffMember.fromJson(asJson(json)),
+    parse: (json) => Guard.fromJson(asJson(json)),
   );
 
-  Future<StaffMember> updateStaff(
+  Future<Guard> updateGuard(
     int id, {
     required String fullName,
     required String mobile,
     required String? email,
-    required String licenceNumber,
+    required int lotId,
     required String rowVersion,
   }) => _api.put(
-    'staff/$id',
+    'guards/$id',
     body: {
       'fullName': fullName.trim(),
       'mobile': mobile.trim(),
       'email': _blank(email),
-      'licenceNumber': licenceNumber.trim(),
+      'lotId': lotId,
       'rowVersion': rowVersion,
     },
-    parse: (json) => StaffMember.fromJson(asJson(json)),
+    parse: (json) => Guard.fromJson(asJson(json)),
   );
 
   /// Deactivating ends the person's sessions at once (AUTH-07).
-  Future<StaffMember> setStaffActive(int id, {required bool isActive, required String rowVersion}) => _api.put(
-    'staff/$id/status',
+  Future<Guard> setGuardActive(int id, {required bool isActive, required String rowVersion}) => _api.put(
+    'guards/$id/status',
     body: {'isActive': isActive, 'rowVersion': rowVersion},
-    parse: (json) => StaffMember.fromJson(asJson(json)),
+    parse: (json) => Guard.fromJson(asJson(json)),
   );
 
   /// Also unlocks the account and ends its sessions.
-  Future<void> resetStaffPassword(int id, String newPassword) =>
-      _api.postNoContent('staff/$id/reset-password', body: {'newPassword': newPassword});
+  Future<void> resetGuardPassword(int id, String newPassword) =>
+      _api.postNoContent('guards/$id/reset-password', body: {'newPassword': newPassword});
 
-  Future<StaffMember> uploadStaffPhoto(int id, List<int> jpegBytes) => _api.upload(
-    'staff/$id/photo',
+  Future<Guard> uploadGuardPhoto(int id, List<int> jpegBytes) => _api.upload(
+    'guards/$id/photo',
     bytes: jpegBytes,
-    fileName: 'staff-$id.jpg',
+    fileName: 'guard-$id.jpg',
     mimeType: 'image/jpeg',
-    parse: (json) => StaffMember.fromJson(asJson(json)),
+    parse: (json) => Guard.fromJson(asJson(json)),
   );
 
-  Future<StaffMember> removeStaffPhoto(int id) =>
-      _api.delete('staff/$id/photo', parse: (json) => StaffMember.fromJson(asJson(json)));
+  Future<Guard> removeGuardPhoto(int id) =>
+      _api.delete('guards/$id/photo', parse: (json) => Guard.fromJson(asJson(json)));
 
-  /// Last seen, app version, lock-out, activity, latest trips and transfers.
-  Future<Profile> staffProfile(int id) =>
-      _api.get('staff/$id/profile', parse: (json) => Profile.fromJson(asJson(json)));
-
-  Future<StaffTrips> staffTrips(int id, {required DateTime fromGst, required DateTime toGst, int page = 1}) => _api.get(
-    'staff/$id/trips',
-    query: {'from': _date(fromGst), 'to': _date(toGst), 'page': page, 'pageSize': 50},
-    parse: (json) => StaffTrips.fromJson(asJson(json)),
-  );
+  /// Last seen, app version, lock-out, activity, latest trips.
+  Future<Profile> guardProfile(int id) =>
+      _api.get('guards/$id/profile', parse: (json) => Profile.fromJson(asJson(json)));
 
   // Admins --------------------------------------------------------------------------------------------
 
@@ -460,15 +356,15 @@ class AdminRepos {
       _api.get('settings/app-versions', parse: (json) => AppVersions.fromJson(asJson(json)));
 
   Future<AppSettings> updateSettings({
-    required String staffIdPrefix,
-    required String? minStaffAppVersion,
+    required String guardIdPrefix,
+    required String? minGuardAppVersion,
     required String? minAdminAppVersion,
     required String rowVersion,
   }) => _api.put(
     'settings',
     body: {
-      'staffIdPrefix': staffIdPrefix.trim().toUpperCase(),
-      'minStaffAppVersion': minStaffAppVersion,
+      'guardIdPrefix': guardIdPrefix.trim().toUpperCase(),
+      'minGuardAppVersion': minGuardAppVersion,
       'minAdminAppVersion': minAdminAppVersion,
       'rowVersion': rowVersion,
     },
@@ -519,40 +415,11 @@ class AdminRepos {
     parse: (json) => VehicleHoursReport.fromJson(asJson(json)),
   );
 
-  /// R-2; the range is required and at most 366 days.
-  Future<StaffHoursReport> staffHours({required DateTime fromGst, required DateTime toGst, int? staffId}) => _api.get(
-    'reports/staff-hours',
-    query: {'from': _date(fromGst), 'to': _date(toGst), 'staffId': staffId},
-    parse: (json) => StaffHoursReport.fromJson(asJson(json)),
-  );
-
   /// R-3; without dates the period is today.
   Future<LotUtilizationReport> lotUtilization({DateTime? fromGst, DateTime? toGst, int? lotId}) => _api.get(
     'reports/lot-utilization',
     query: {'from': _date(fromGst), 'to': _date(toGst), 'lotId': lotId},
     parse: (json) => LotUtilizationReport.fromJson(asJson(json)),
-  );
-
-  /// R-5.
-  Future<PagedResult<Transfer>> transferLog({
-    TransferStatus? status,
-    int? lotId,
-    int? vehicleId,
-    DateTime? fromGst,
-    DateTime? toGst,
-    int page = 1,
-  }) => _api.get(
-    'reports/transfers',
-    query: {
-      'status': _enum(status),
-      'lotId': lotId,
-      'vehicleId': vehicleId,
-      'from': _date(fromGst),
-      'to': _date(toGst),
-      'page': page,
-      'pageSize': 50,
-    },
-    parse: (json) => PagedResult.fromJson(asJson(json), Transfer.fromJson),
   );
 }
 

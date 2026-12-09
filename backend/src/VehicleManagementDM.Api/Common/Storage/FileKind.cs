@@ -4,6 +4,9 @@ namespace VehicleManagementDM.Api.Common.Storage;
 public enum FileKind
 {
     VehiclePhoto,
-    StaffPhoto,
+
+    /// <summary>A guard's or admin's photo.</summary>
+    PersonPhoto,
+
     Signature,
 }

@@ -6,7 +6,6 @@ import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
-import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -503,6 +502,3 @@ class _BulkQrScreenState extends ConsumerState<BulkQrScreen> {
     );
   }
 }
-
-/// Opens the single-label screen for a vehicle (used from lists).
-void openVehicleLabel(BuildContext context, int vehicleId) => context.push('/vehicles/$vehicleId/label');

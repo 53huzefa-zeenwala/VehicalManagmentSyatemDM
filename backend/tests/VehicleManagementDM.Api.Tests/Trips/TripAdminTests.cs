@@ -16,40 +16,39 @@ namespace VehicleManagementDM.Api.Tests.Trips;
 public sealed class TripAdminTests(ApiFactory factory)
 {
     [Fact]
-    public async Task An_admin_ends_a_forgotten_trip_now_and_the_driver_is_told_why()
+    public async Task An_admin_ends_a_forgotten_trip_now_and_the_guard_who_started_it_is_told_why()
     {
         var world = await TripWorld.CreateAsync(factory);
         var returnLot = await world.Admin.CreateLotAsync();
         var trip = await world.StartedTripAsync();
         var admin = await ApiAssert.OkAsync<MeResponse>(await world.Admin.GetAsync("/api/v1/auth/me"));
 
-        var ended = await ApiAssert.OkAsync<TripDetailResponse>(await AdminEndAsync(world, trip.Id, "Driver forgot to end it", returnLot.Id));
+        var ended = await ApiAssert.OkAsync<TripDetailResponse>(await AdminEndAsync(world, trip.Id, "Never scanned back in", returnLot.Id));
 
         Assert.Equal(TripStatus.Ended, ended.Status);
-        Assert.Equal((admin.Id, "Driver forgot to end it"), (ended.EndedBy!.Id, ended.EndNote));
+        Assert.Equal((admin.Id, "Never scanned back in"), (ended.EndedBy!.Id, ended.EndNote));
         Assert.Equal(returnLot.Id, ended.ReturnLot!.Id);
         Assert.NotNull(ended.EndedAtUtc);
-        Assert.All(ended.Segments, s => Assert.NotNull(s.EndedAtUtc));
+        Assert.True(ended.EndedByAdmin);
         var vehicle = await world.AdminVehicleAsync(world.Vehicle.Id);
         Assert.Equal((VehicleStatus.Available, returnLot.Id), (vehicle.Status, vehicle.CurrentLot!.Id));
 
         var notice = Assert.Single(
-            (await ApiAssert.OkAsync<NotificationPage>(await world.Staff.GetAsync("/api/v1/notifications"))).Items,
+            (await ApiAssert.OkAsync<NotificationPage>(await world.Guard.GetAsync("/api/v1/notifications"))).Items,
             n => n.Type == NotificationType.TripEndedByAdmin);
         Assert.Equal(trip.Id, notice.TargetId);
-        Assert.Contains("Driver forgot to end it", notice.Body);
+        Assert.Contains("Never scanned back in", notice.Body);
         Assert.Contains(returnLot.Name, notice.Body);
 
-        // The driver sees who ended it; lists flag it; the audit log has it; the driver is free again.
-        var asDriver = await ApiAssert.OkAsync<TripDetailResponse>(await world.Staff.GetAsync($"/api/v1/trips/{trip.Id}"));
-        Assert.Equal(admin.Id, asDriver.EndedBy!.Id);
-        var list = await ApiAssert.OkAsync<PagedResult<TripSummaryResponse>>(await world.Admin.GetAsync($"/api/v1/trips?staffId={world.StaffUser.Id}"));
+        // The guard sees who ended it; lists flag it; the audit log has it; the vehicle can go out again.
+        var asGuard = await ApiAssert.OkAsync<TripDetailResponse>(await world.Guard.GetAsync($"/api/v1/trips/{trip.Id}"));
+        Assert.Equal(admin.Id, asGuard.EndedBy!.Id);
+        var list = await ApiAssert.OkAsync<PagedResult<TripSummaryResponse>>(await world.Admin.GetAsync($"/api/v1/trips?guardId={world.GuardUser.Id}"));
         Assert.True(Assert.Single(list.Items, t => t.Id == trip.Id).EndedByAdmin);
         var audit = await factory.WithDbAsync((db, _) =>
             db.AuditLogs.AsNoTracking().SingleAsync(a => a.EntityType == "Trip" && a.EntityId == trip.Id));
         Assert.Equal(("TripEnd", admin.Id), (audit.Action, audit.UserId));
-        Assert.Contains("Driver forgot to end it", audit.AfterJson);
-        Assert.Equal(HttpStatusCode.NoContent, (await world.Staff.GetAsync("/api/v1/trips/active")).StatusCode);
+        Assert.Contains("Never scanned back in", audit.AfterJson);
         (await world.StartAsync()).EnsureSuccessStatusCode();
     }
 
@@ -64,7 +63,7 @@ public sealed class TripAdminTests(ApiFactory factory)
         await ApiAssert.ErrorAsync(await AdminEndAsync(world, trip.Id, "", null), HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
         await ApiAssert.ErrorAsync(await AdminEndAsync(world, trip.Id, "Closed lot", closedLot.Id), HttpStatusCode.Conflict, ErrorCodes.LotInactive);
         await ApiAssert.ErrorAsync(
-            await world.Staff.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/admin-end", new { note = "Not mine to end" }),
+            await world.Guard.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/admin-end", new { note = "Not mine to end" }),
             HttpStatusCode.Forbidden,
             ErrorCodes.Forbidden);
         await ApiAssert.ErrorAsync(await AdminEndAsync(world, int.MaxValue, "No such trip", null), HttpStatusCode.NotFound, ErrorCodes.NotFound);

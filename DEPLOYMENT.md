@@ -139,6 +139,13 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release v2.0.0, Guard rework (D-072, D-073, D-075), DM Guard 2.0.0 (+2008) and DM Admin 2.0.0 (+7):** the API adds migration `GuardRework` (applied on start). It **deletes data and can't be undone**, so:
+1. Back up the database and the files folder first (§5), and keep that backup.
+2. Deploy the API (§4 steps 1–4). The migration turns staff into guards with no lot (everyone is signed out), deletes transfers, emergency requests, areas and locations, turns cancelled trips into "Ended by admin", keeps one vehicle per trip, and sets both minimum app versions to **2.0.0**. From then on DM Staff 1.x and DM Admin 1.x only show "Update required"; they can't work with this API.
+3. Hand out both APKs straight away. DM Guard installs over DM Staff (same app ID), so it keeps its place on the phone with the new name.
+4. In DM Admin → Manage → Guards, set each guard's lot. A guard with no lot can sign in but can't scan.
+5. If something goes wrong: restore the database and files backup and redeploy the v1.1.2 API (git tag `v1.1.2`); the old minimums come back with the database.
+
 **Release v1.1.2 (2026-12-08), DM Staff 1.1.2 (+2007) and DM Admin 1.1.2 (+6):** migration `RemindersAtEndOfDay` runs on start (data only: reschedules open trips and transfers to overdue-from-midnight, D-069). New photo endpoints (D-068). Deploy the API first; DM Admin 1.1.2 needs it (Settings and photos). Then hand out both APKs and set both minimums to 1.1.2.
 
 **Release v1.1.1 (2026-12-05), DM Staff 1.1.1 (+2006) and DM Admin 1.1.1 (+5):** no migration. The API fixes push times (Android showed pushes as years old); the apps write caught errors to the device log. Deploy the API (§4 steps 1–4), hand out both APKs, then set both minimums to 1.1.1 when everyone has them.
@@ -169,7 +176,7 @@ After the first admin exists, run on any PC with PowerShell 7:
 pwsh -File tools/seed-test-data.ps1 -BaseUrl https://<server>:8445 -LoginId <admin ID>
 ```
 
-It asks for the admin password (never stored), checks the sign-in, and creates through the API: categories *Test Car* / *Test Bike* with 4 types, lots `TEST-A` and `TEST-B` with capacities, areas *Test Downtown* / *Test Marina* with 4 locations, vehicles `TEST-1001`…`TEST-1005` (one Under maintenance) and staff *Test Driver One/Two*. It skips anything that already exists, so it is safe to run again. The new staff IDs and their shared password are printed once at the end.
+It asks for the admin password (never stored), checks the sign-in, and creates through the API: categories *Test Car* / *Test Bike* with 4 types, lots `TEST-A` and `TEST-B` with capacities, vehicles `TEST-1001`…`TEST-1005` (one Under maintenance) and guards *Test Guard One* (at `TEST-A`) and *Test Guard Two* (at `TEST-B`). It skips anything that already exists, so it is safe to run again. The new guard IDs and their shared password are printed once at the end.
 
 ## 4b. Turn on push (once; again only to replace the key)
 
@@ -183,7 +190,7 @@ powershell -ExecutionPolicy Bypass -File .\setup-push.ps1 -KeyFile <path of the 
 
 The script checks the key belongs to `dm-vehicle-management`, puts it in `D:\VehicleManagementDM\data\secrets\` (only Administrators, SYSTEM and the site's app pool can read that folder), sets `Firebase:ServiceAccountKeyPath` in `appsettings.Production.json` (backup of that file kept in the secrets folder), restarts the app pool, waits for `/health` and reads the API's start-up messages in the Application event log. It ends with **push is on** or says what is wrong. Other folders: `-SitePath`, `-DataRoot`; other port: `-Port`. Safe to run again.
 
-4. On each phone, open the app once (signed in, notifications allowed). Test: an admin creates a transfer for a driver → the driver's phone shows "Transfer for you" while DM Staff is closed or in the background (an open app shows a banner inside it instead).
+4. On each phone, open the app once (signed in, notifications allowed). Test: a guard starts a trip; an admin ends it in DM Admin (Live → the trip → End trip) → the guard's phone shows "Trip ended by an admin" while DM Guard is closed or in the background (an open app shows a banner inside it instead).
 
 ## 5. Backups (both are needed)
 

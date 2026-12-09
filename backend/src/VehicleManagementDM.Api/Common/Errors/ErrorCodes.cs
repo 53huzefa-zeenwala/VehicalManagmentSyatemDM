@@ -36,24 +36,14 @@ public static class ErrorCodes
     public const string VehicleNotAvailable = "VEHICLE_NOT_AVAILABLE";
     public const string CannotDeactivateSelf = "CANNOT_DEACTIVATE_SELF";
     public const string VehicleNotFound = "VEHICLE_NOT_FOUND";
-    public const string VehicleNotAtLot = "VEHICLE_NOT_AT_LOT";
-    public const string VehicleMismatch = "VEHICLE_MISMATCH";
-    public const string StaffHasActiveTrip = "STAFF_HAS_ACTIVE_TRIP";
     public const string LotInactive = "LOT_INACTIVE";
     public const string TripNotActive = "TRIP_NOT_ACTIVE";
-    public const string NotYourTrip = "NOT_YOUR_TRIP";
-    public const string EmergencyRequestRequired = "EMERGENCY_REQUEST_REQUIRED";
-    public const string RequestAlreadyOpen = "REQUEST_ALREADY_OPEN";
-    public const string RequestNotOpen = "REQUEST_NOT_OPEN";
-    public const string RequestKindMismatch = "REQUEST_KIND_MISMATCH";
+    public const string GuardHasNoLot = "GUARD_HAS_NO_LOT";
     public const string InvalidIdPrefix = "INVALID_ID_PREFIX";
-    public const string VehicleInTransfer = "VEHICLE_IN_TRANSFER";
-    public const string TransferInvalidState = "TRANSFER_INVALID_STATE";
     public const string UpdateRequired = "UPDATE_REQUIRED";
 
     // Warnings returned inside successful responses (never block, BR-09)
     public const string LotFull = "LOT_FULL";
-    public const string DriverBusy = "DRIVER_BUSY";
 
     // Server and database
     public const string InternalError = "INTERNAL_ERROR";

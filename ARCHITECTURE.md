@@ -1,8 +1,8 @@
 # Architecture — Backend API
 
-**Version:** 0.3 · **Date:** 2026-11-26 · **Status:** Approved (D-033); open points answered by the owner (D-034 to D-037, §12); implementation plan and 20 MB photo limit (D-038 to D-042). No code exists yet.
+**Version:** 2.0 · **Date:** 2026-12-08 · **Status:** Approved (D-033); open points answered by the owner (D-034 to D-037, §12); implementation plan and 20 MB photo limit (D-038 to D-042). Implemented (M1–M6, §13), including the Guard rework (D-072 to D-075).
 **Related:** data model in `DATABASE_DESIGN.md`; endpoints in `API_DOCUMENTATION.md`.
-**Scope of this version:** the API's structure, conventions and cross-cutting behaviour (database migrations, authentication, errors, logging). The detailed data model goes into `DATABASE_DESIGN.md` and the endpoint contract into `API_DOCUMENTATION.md` when those are written.
+**Scope:** the API's structure, conventions and cross-cutting behaviour (database migrations, authentication, errors, logging, files), and the mobile apps' structure (§14). The data model is in `DATABASE_DESIGN.md` and the endpoint contract in `API_DOCUMENTATION.md`.
 
 **Inputs:** `REQUIREMENTS.md` v1.1 · decisions up to D-033 · owner instructions of 2026-11-26.
 
@@ -37,21 +37,19 @@ backend/
 │  ├─ Properties/launchSettings.json, PublishProfiles/
 │  │
 │  ├─ Controllers/                   all API controllers, one per file, HTTP only (D-049)
-│  │     Auth, Staff, Admins, Vehicles, VehicleCategories, Lots, Destinations, Trips,
-│  │     Transfers, Notifications, Reports (dashboard, R-1..R-5, audit log), Settings,
+│  │     Auth, Guards, Admins, Vehicles, VehicleCategories, Lots, Trips, Notifications,
+│  │     Devices (push tokens), Reports (dashboard, parking, R-1, R-3, R-4, audit log), Settings,
 │  │     Files (authenticated download of photos and signatures, §11)
 │  │
 │  ├─ Features/                      business logic, one folder per business area
 │  │  ├─ Auth/                       login, logout, me, change password
-│  │  ├─ Accounts/                   staff and admin accounts, reset password
+│  │  ├─ Accounts/                   guard and admin accounts, photos, reset password, profiles
 │  │  ├─ Vehicles/                   vehicles, QR labels, vehicle history
 │  │  ├─ VehicleCategories/          categories and types (DTOs only; logic in the controller)
 │  │  ├─ Lots/                       lots, capacity, baseline, occupancy
-│  │  ├─ Destinations/               areas, locations (DTOs only)
-│  │  ├─ Trips/                      start, swap, hand-over, cancel, end, history, duty rules
-│  │  ├─ Transfers/
-│  │  ├─ Notifications/
-│  │  ├─ Reports/                    dashboard, reports, audit log
+│  │  ├─ Trips/                      lookup (Out/In), start, end, admin end (TripService); detail, lists, live (TripQueries)
+│  │  ├─ Notifications/              in-app notifications, push (Firebase), device tokens
+│  │  ├─ Reports/                    dashboard, parking, reports, audit log
 │  │  └─ Settings/                   (DTOs only)
 │  │     (each folder holds: <X>Service.cs and its requests/responses)
 │  │
@@ -71,9 +69,11 @@ backend/
 │  │  │                              global exception handler, SQL error translator (§5)
 │  │  ├─ Logging/                    error-log writer: database, file fallback (§6)
 │  │  ├─ Auth/                       cookie setup, session validation, current user, roles (§4)
+│  │  ├─ Database/                   application locks, database-ready gate, health check
 │  │  ├─ Storage/                    file store: unique names, validation, save/read/delete (§11)
-│  │  ├─ Time/                       IClock (server UTC), GST helpers for report day-splits
-│  │  └─ Paging/                     PageRequest / PagedResult<T>
+│  │  ├─ Time/                       GST helpers and report day-splits (server time from TimeProvider)
+│  │  ├─ Validation/                 shared DataAnnotations rules, text clean-up, rowVersion check
+│  │  └─ Paging/                     PageQuery / PagedResult<T>
 │  │
 │  └─ BackgroundJobs/                reminder job, log-retention job (BackgroundService)
 │
@@ -81,7 +81,7 @@ backend/
 ```
 
 **Why this shape**
-- **`Controllers/` + feature folders** (D-049): every endpoint is listed in one `Controllers/` folder (13 files), so the API surface is easy to read; the business rules for an area sit together in `Features/<Area>`.
+- **`Controllers/` + feature folders** (D-049): every endpoint is listed in one `Controllers/` folder (12 files), so the API surface is easy to read; the business rules for an area sit together in `Features/<Area>`.
 - **Controllers → services → `AppDbContext`**: controllers stay thin (HTTP only); services hold business rules; EF Core's `DbContext` is already a unit of work, so no repository layer on top.
 - **One API project**: a separate Domain/Application/Infrastructure project split adds ceremony without benefit at this size. The folders keep the same boundaries, so splitting later stays possible.
 - **Template**: same SDK and target framework as the reference. API controllers only (`AddControllers`), without the MVC `Views/` part, because this API serves no pages.
@@ -95,6 +95,7 @@ All NuGet packages ship inside the publish folder, so nothing is installed on th
 | `Microsoft.EntityFrameworkCore.SqlServer` 8.0.x | ORM + SQL Server provider |
 | `Microsoft.EntityFrameworkCore.Design` 8.0.x (dev-only asset) | Creating migrations |
 | `Swashbuckle.AspNetCore` | Swagger UI for development |
+| `FirebaseAdmin` | Push notifications through Firebase Cloud Messaging (D-061) |
 | Tests: `xunit`, `Microsoft.NET.Test.Sdk`, `Microsoft.AspNetCore.Mvc.Testing` 8.0.x | Tests |
 
 **Deliberately not used** (built into .NET 8 instead): Serilog, AutoMapper, MediatR, FluentValidation, ASP.NET Core Identity tables, Hangfire. Passwords are plain text (D-051); validation uses DataAnnotations; mapping is written by hand; jobs use `BackgroundService`.
@@ -117,26 +118,26 @@ Developer changes an entity / configuration
 - EF Core can't change the database without a migration file; the `migrations add` step is what turns a model change into a schema change. A test runs `dotnet ef migrations has-pending-model-changes` (available from EF Core 8) and **fails if a model change has no migration**, so nothing slips through.
 - **Startup never crashes because of the database.** If the database is unreachable at startup, the API still starts, logs the failure, and retries the migration in the background. Until it succeeds every request gets the JSON error `503 DATABASE_NOT_READY` (§5), after waiting up to `Database:StartupWaitSeconds` (default 15 s) in case startup finishes meanwhile; so the first request after IIS starts the app (cold start) is answered normally. Reason: a crashed .NET app on IIS shows IIS's own HTML error page, which D-032 forbids.
 - **First admin (AUTH-06):** when the Users table is empty after migrating, the initializer creates the first admin from configuration (`Seed:FirstAdmin:*`, set as server environment variables, never in git). With no seed configured it does nothing.
-- **Destructive changes** (dropping or renaming columns) are reviewed by hand in the generated migration before commit. Records are never deleted (BR-08), so most changes are additive.
+- **Destructive changes** (dropping or renaming columns) are reviewed by hand in the generated migration before commit. Records are never deleted (BR-08), so most changes are additive. The exception is `GuardRework` (D-075): it converts existing data and deletes removed features' rows, can't be undone (`Down` refuses), so a database backup is taken before deploying it (`DATABASE_DESIGN.md` §8).
 - **SQL login [Proposed]:** the app gets its own SQL login, `db_owner` of its own database only (needed to run migrations), never `sa`/sysadmin. The first database creation needs `dbcreator`, or our team creates the empty database once by hand.
-- **Concurrency:** `rowversion` columns on vehicles, trips, transfers and lots, plus filtered unique indexes (e.g. one Active trip per vehicle). Two people scanning the same vehicle at the same moment: one succeeds, the other gets `409`.
+- **Concurrency:** `rowversion` columns on accounts, vehicles, trips, lots and settings, plus a filtered unique index (one open trip per vehicle). Two guards scanning the same vehicle at the same moment: one succeeds, the other gets `409`.
 - **Times:** stored as UTC `datetime2`; the API returns ISO-8601 UTC (`...Z`); the app shows GST (BR-01). Reports split hours by GST calendar day on the server (RPT-04).
 
 ## 4. Authentication and authorization (D-031)
 
-**Mechanism:** ASP.NET Core cookie authentication (built-in), with users in the app's own `Users` table (staff and admins, a `Role` column). No ASP.NET Core Identity tables.
+**Mechanism:** ASP.NET Core cookie authentication (built-in), with users in the app's own `Users` table (guards and admins, a `Role` column). No ASP.NET Core Identity tables.
 
 | Concern | Design |
 |---|---|
 | Login | `POST /api/v1/auth/login` with ID + password + rememberMe. On success the API sets the auth cookie and returns the user profile and role. ID is case-insensitive (AUTH-03) |
-| Login IDs | Staff: `DM` + YY + 5 digits, e.g. `DM2600042` (D-011). Admin: **`ADM` + YY + 5 digits**, e.g. `ADM2600001` (D-037). Generated by the API, separate sequences, never reused. The staff-prefix setting may not be set to `ADM` |
+| Login IDs | Guard: `DM` + YY + 5 digits, e.g. `DM2600042` (D-011, D-072). Admin: **`ADM` + YY + 5 digits**, e.g. `ADM2600001` (D-037). Generated by the API, separate sequences, never reused. The guard-prefix setting may not be set to `ADM` |
 | Cookie | `HttpOnly`, `Secure` (HTTPS only), `SameSite=Strict`, its own name (e.g. `vms.auth`), encrypted by ASP.NET Core Data Protection |
 | Remember me (AUTH-02) [Proposed] | `rememberMe=true` → persistent cookie, 30 days sliding. Otherwise a 12-hour cookie |
 | Instant deactivation (AUTH-07) | Each user has a `SecurityStamp` copied into the cookie. On every request the API checks the user is still active and the stamp still matches. Deactivation, password reset or password change rotates the stamp, so every existing session ends immediately |
 | Lockout (AUTH-08) | 5 failed attempts → locked for 15 minutes (`FailedLoginCount`, `LockoutEndUtc`) |
 | Passwords | **Stored as plain text** by owner decision (D-051, risk accepted; replaces PBKDF2 hashing). Compared in code with a constant-time, case-sensitive check (`Passwords.Matches`), never in SQL (the collation is case-insensitive). Never returned by the API, logged or written to the audit log |
 | Login abuse | Built-in rate limiter on the login endpoint |
-| Roles | `[Authorize(Roles = "Admin")]` / `"Staff"` on every controller. The server checks every permission; the app only hides things (D-007). Ownership checks (e.g. "own trips only") live in the services |
+| Roles | `[Authorize(Roles = "Admin")]` / `"Guard"` on every controller or endpoint. The server checks every permission; the app only hides things (D-007). Ownership checks (e.g. a guard sees only trips they started or ended) live in the services |
 | No redirects | Cookie events are overridden: not logged in → `401` JSON, wrong role → `403` JSON. Never a redirect to a login page |
 | Data Protection keys [Proposed] | Persisted to a folder on the server outside the publish folder, encrypted with Windows DPAPI. Without this, every app restart or app-pool recycle would log everyone out |
 | CSRF | The only client is the native app (no web portal). `SameSite=Strict` + JSON-only request bodies cover it |
@@ -156,8 +157,8 @@ Every non-2xx response, from any source, has this body, with `Content-Type: appl
 {
   "status": 409,
   "code": "VEHICLE_NOT_AVAILABLE",
-  "title": "Vehicle not available",
-  "detail": "Vehicle D 01423 is on an active trip and can't be started.",
+  "title": "Already out",
+  "detail": "D 01423 is already out on a trip. Scan it again to end that trip.",
   "errors": null,
   "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 }
@@ -181,7 +182,7 @@ Success responses are the plain resource JSON (no wrapper); the HTTP status says
 | DTO validation failed (missing/invalid fields) | 400 | `VALIDATION_FAILED` | Real field messages in `errors` |
 | Malformed JSON / wrong data type in body | 400 | `MALFORMED_REQUEST` | Which field or position is wrong |
 | Not logged in / cookie expired / session ended | 401 | `UNAUTHENTICATED` | "Your session has ended. Please sign in again." |
-| Wrong ID or password | 401 | `INVALID_CREDENTIALS` | "Staff ID or password is incorrect." (never says which) |
+| Wrong ID or password | 401 | `INVALID_CREDENTIALS` | "The ID or password is incorrect." (never says which) |
 | Account locked | 401 | `ACCOUNT_LOCKED` | Includes when the lock ends |
 | Account deactivated | 401 | `ACCOUNT_DEACTIVATED` | Real message |
 | Logged in but wrong role / not your record | 403 | `FORBIDDEN` | Real message |
@@ -190,7 +191,8 @@ Success responses are the plain resource JSON (no wrapper); the HTTP status says
 | Wrong HTTP method | 405 | `METHOD_NOT_ALLOWED` | |
 | Duplicate value (unique index hit) | 409 | `DUPLICATE_VALUE` | Field-level: "Registration number already exists." |
 | Someone changed the record first (rowversion) | 409 | `CONCURRENCY_CONFLICT` | "This record was changed by someone else. Reload and try again." |
-| Business rule broken | 409 | Specific, e.g. `VEHICLE_NOT_AVAILABLE`, `STAFF_HAS_ACTIVE_TRIP`, `LOT_INACTIVE`, `VEHICLE_MISMATCH` | Real rule message |
+| Business rule broken | 409 | Specific, e.g. `VEHICLE_NOT_AVAILABLE`, `GUARD_HAS_NO_LOT`, `LOT_INACTIVE`, `TRIP_NOT_ACTIVE` (API_DOCUMENTATION §2) | Real rule message |
+| App older than the minimum for its role (D-058) | 426 | `UPDATE_REQUIRED` | Which version to install |
 | Body too large | 413 | `PAYLOAD_TOO_LARGE` | Size limit |
 | Wrong content type | 415 | `UNSUPPORTED_MEDIA_TYPE` | |
 | Too many login attempts (rate limit) | 429 | `TOO_MANY_REQUESTS` | Retry time |
@@ -241,14 +243,14 @@ Success responses are the plain resource JSON (no wrapper); the HTTP status says
 | Topic | Convention |
 |---|---|
 | Base path | `/api/v1/...` (version in the URL, no versioning package) |
-| Style | Resource-oriented REST; actions as sub-resources: `POST /api/v1/trips/{id}/end`, `/swap`, `/handover`, `/cancel` |
+| Style | Resource-oriented REST; actions as sub-resources: `POST /api/v1/trips/{id}/end`, `/admin-end` |
 | JSON | camelCase; enums as strings; dates ISO-8601 UTC |
 | Lists | `?page=1&pageSize=20` → `{ items, page, pageSize, totalCount }`; filters as query parameters |
 | IDs | `int` identity keys internally. QR codes carry a random, non-guessable token, never an ID (QR-01) |
 | Validation | DataAnnotations on request DTOs; cross-field rules via `IValidatableObject`; business rules in services |
 | Mapping | Hand-written entity ↔ DTO mapping; entities never leave the API |
-| Transactions | Multi-step actions (start trip, swap, end, transfer departure) run in one transaction |
-| Live data (D-035) | No push, polling or SignalR. Each screen loads data when opened and on manual pull-to-refresh. Trip timers tick in the app from the server's start time, so they stay correct without reloading |
+| Transactions | Multi-step actions (start trip with its signature, end trip, admin end) run in one transaction |
+| Live data (D-035) | No SignalR. Each screen loads data when opened and on manual pull-to-refresh; the admin Live and Parking views reload every 30 s while on screen (D-065). Alerts reach phones as push notifications (D-061) |
 | Health | `GET /health` → app + database status (built-in health checks) |
 | Swagger | On in Development; off in Production unless a setting enables it |
 | Config and secrets | Connection string, first-admin seed, key paths come from environment variables on the server and `dotnet user-secrets` on the dev machine. Nothing secret in git (public repo) |
@@ -266,7 +268,7 @@ Exception handler (JSON)  →  Status-code pages (JSON)  →  HTTPS redirection 
 | Job | What | Interval |
 |---|---|---|
 | Startup migrator | Applies migrations, retries while the database is down (§3) | Startup, then retry |
-| Reminders (TRP-06, TRF-07) | Finds trips/transfers past the reminder delay, sends push notifications every 30 min, writes the reminder log | Every minute |
+| Reminders (TRP-06) | Finds open trips whose next reminder is due (first at 00:00 GST after the start day, D-069), notifies every active admin (D-072), writes the reminder log, schedules the next one 30 min later. A conditional update sends each reminder once | Every minute |
 | Log retention | Deletes error logs and fallback files older than 30 days (§6) | Daily |
 
 Push (D-061): `IPushSender` is `QueuedPushSender` (in-memory channel, so Firebase never slows a request) → `PushDispatcher` (background service) → each recipient's phones (`DeviceTokens`) through Firebase Admin; tokens Firebase rejects are deleted. Off (in-app list only) without `Firebase:ServiceAccountKeyPath`. Android only; iPhones need an Apple account (APNs).
@@ -275,24 +277,24 @@ QR images and PDF labels are built in the Flutter app; the API only returns labe
 
 ## 10. Testing
 
-- **Unit tests:** business rules in services (start checks, swap, hours by segment, midnight split, occupancy formula).
-- **Integration tests:** the real API in memory (`WebApplicationFactory`) against a throwaway database on the local SQL Server Express. Covers auth (cookie, lockout, deactivation), every error code in §5.2 and its JSON shape, and migrations from an empty database.
+- **Unit tests:** helpers with no database (file store, vehicle history text).
+- **Integration tests:** the real API in memory (`WebApplicationFactory`) against a throwaway database on the local SQL Server Express. Covers auth (cookie, lockout, deactivation, app versions), every error code in §5.2 and its JSON shape, trip rules (Out/In, moves to the guard's lot, admin end, reminders), occupancy, reports (incl. the GST midnight split), push, migrations from an empty database, and the `GuardRework` data conversion against old-shape data (D-075).
 - **Migration check:** fails the build when the model has changes without a migration (§3).
 
 ## 11. Files: photos and signatures (D-034)
 
 | Topic | Design |
 |---|---|
-| Where | A folder on the server, set by `Storage:RootPath`. **Outside the publish folder**, so a deploy never overwrites or deletes files. Subfolders: `vehicles/`, `staff/`, `signatures/`. The app-pool / service account needs write access |
+| Where | A folder on the server, set by `Storage:RootPath`. **Outside the publish folder**, so a deploy never overwrites or deletes files. Subfolders: `vehicles/`, `staff/` (people's photos, guards and admins; name kept so existing files and URLs stay valid, D-072), `signatures/`. The app-pool / service account needs write access |
 | Name | The API generates every name: a new GUID + the extension of the **detected** type, e.g. `3f2a9c0e1b7d4e6f9a8b2c4d6e8f0a1b.jpg`. The client's file name is ignored |
-| Database | Stores **only the file name** (e.g. `Vehicle.PhotoFileName`, `TripSegment.SignatureFileName`). The folder comes from configuration, so the storage can move without touching data |
-| Upload | Photos: `multipart/form-data` to the owning record (e.g. `PUT /api/v1/vehicles/{id}/photo`). Signature: a base64 PNG inside the start-trip / hand-over request, so the trip and its signature are saved in one call |
+| Database | Stores **only the file name** (e.g. `Vehicle.PhotoFileName`, `Trip.SignatureFileName`). The folder comes from configuration, so the storage can move without touching data |
+| Upload | Photos: `multipart/form-data` to the owning record (e.g. `PUT /api/v1/vehicles/{id}/photo`). Signature: a base64 PNG inside the start-trip request, so the trip and its signature are saved in one call |
 | Validation | JPEG or PNG only (signatures PNG only), checked by the file's content (magic bytes), not its name. Limits (settings): **photo 20 MB** (D-042), signature 512 KB. Otherwise `INVALID_FILE` / `PAYLOAD_TOO_LARGE` |
 | Request size | Photo endpoints accept 21 MB (`[RequestSizeLimit]` + multipart limit); every other endpoint 1 MB. 20 MB is under Kestrel's 30 MB and IIS's ~28.6 MB defaults; `web.config` sets it explicitly. Uploads stream to disk, never fully into memory |
-| Who can view | Vehicle photos: everyone logged in. Staff photos: admins, the staff member, and staff in the hand-over picker. Signatures: admins and the staff member on their own trips |
+| Who can view | Vehicle and people's photos: everyone logged in. Signatures: admins, and the guards who can see the trip: the one who started and signed it, and the one who ended it |
 | Consistency | Save to a temporary name → commit the database → rename to the final name. If the database step fails, the file is deleted, so there are no orphan files and no records pointing at missing files |
 | Replacing a photo | New file and name; the old file is deleted after the database commit. Signatures are never replaced (they are trip history) |
-| Access | Only through the API: `GET /api/v1/files/{kind}/{name}`, **logged in only**, with the same permission checks as the record (staff see their own signatures and all vehicle photos; admins see all). Never a public static folder: photos, signatures and licence data are personal data (REQUIREMENTS §8). The name must match the GUID pattern, so paths like `../` are impossible |
+| Access | Only through the API: `GET /api/v1/files/{kind}/{name}`, **logged in only**, with the permission checks above (anyone else gets `403 FORBIDDEN`). Never a public static folder: photos and signatures are personal data (REQUIREMENTS §8). The name must match the GUID pattern, so paths like `../` are impossible |
 | Caching | Names never change, so responses are `Cache-Control: private, max-age=31536000, immutable`; the app caches images |
 | Backups | A database backup doesn't include these files. The storage folder must be backed up with the database (Phase 10) |
 
@@ -319,27 +321,31 @@ QR images and PDF labels are built in the Flutter app; the API only returns labe
 | M4 ✅ (2026-11-27) | Transfers | Create, cancel, tasks, depart, arrive |
 | M5 ✅ (2026-11-27) | Notifications + admin views | Reminder job, notifications, dashboard, live trips, 5 reports, audit log |
 | M6 ✅ (2026-11-27) | Release readiness | Publish profile, `web.config`, deployment notes, final docs, pre-deploy checks (OI-12, OI-13) |
+| Guard rework ✅ (2026-12-08) | D-072 to D-075 | Staff → Guard with one lot each; scan Out (start, signature) and In (end, any guard); one vehicle per trip; admin end kept. Removed: transfers, swap, hand-over, cancel, emergency requests, destinations, the staff hours report. Migration `GuardRework`; API 2.0, both apps 2.0.0 |
 
 The owner reviews after each milestone. Dev and test databases are on the server (D-038).
 
 **Implementation notes (M1):**
 - Settings are read through the options system when first used, never while services are registered, so every configuration source (environment variables, user-secrets, test overrides) applies.
 - HTTPS redirection is not used: the session cookie is `Secure`, so it is simply never sent over plain HTTP.
-- **M2:** edits of shared records use `rowVersion` (optimistic concurrency); the audit interceptor writes `AuditLogs` rows for every admin change in the same transaction as the change; vehicle history moves to M4 and staff trips / hand-over picker to M3 (D-045).
-- **M3:** every trip action runs in one transaction under SQL Server application locks (`sp_getapplock`) on the staff member(s), vehicle(s) and trip involved, taken in a fixed order so actions can't deadlock; the filtered unique indexes (one active trip per staff member and per vehicle) are the final guard. Tested with two phones starting the same vehicle at once.
-- **M4–M6:** transfers use the same app-lock pattern as trips (`Common/Database/AppLocks`); "busy" (BR-02, D-026) is one shared rule for trips and transfers (`DutyRules`); the reminder job (`BackgroundJobs/ReminderJob`) claims each due reminder with a conditional update so it is sent once; push goes through `IPushSender`: a bounded queue (`QueuedPushSender`) drained by `PushDispatcher`, which looks up each recipient's `DeviceTokens` (active accounts only) and sends through Firebase Admin (`FirebasePushTransport`), or does nothing when no usable key is configured (`DisabledPushTransport`) (D-061, superseding the no-op of D-039). Release: `Properties/PublishProfiles/FolderProfile.pubxml` (framework-dependent), `web.config` (JSON errors pass through IIS, 21 MB request filter), `appsettings.Development.json` excluded from publish; runbook in `DEPLOYMENT.md`.
+- **M2:** edits of shared records use `rowVersion` (optimistic concurrency); the audit interceptor writes `AuditLogs` rows for every admin change in the same transaction as the change.
+- **Trips (M3, as reworked by D-072):** every trip action (start, end, admin end, and each reminder claim) runs in one transaction under SQL Server application locks (`sp_getapplock`, `Common/Database/AppLocks`) on the vehicle and trip involved, taken in a fixed order so actions can't deadlock; the filtered unique index (one open trip per vehicle) is the final guard. Tested with two phones starting the same vehicle at once.
+- **M5–M6:** the reminder job (`BackgroundJobs/ReminderJob`) claims each due reminder with a conditional update so it is sent once; push goes through `IPushSender`: a bounded queue (`QueuedPushSender`) drained by `PushDispatcher`, which looks up each recipient's `DeviceTokens` (active accounts only) and sends through Firebase Admin (`FirebasePushTransport`), or does nothing when no usable key is configured (`DisabledPushTransport`) (D-061, superseding the no-op of D-039). Release: `Properties/PublishProfiles/FolderProfile.pubxml` (framework-dependent), `web.config` (JSON errors pass through IIS, 21 MB request filter), `appsettings.Development.json` excluded from publish; runbook in `DEPLOYMENT.md`.
 - The ASP.NET Core exception-middleware log is silenced in `appsettings.json` because `ErrorLogWriter` already logs every error once.
 
-## 14. Mobile apps (D-053, D-054, D-055, D-057, D-058)
+## 14. Mobile apps (D-053, D-054, D-055, D-057, D-058, D-072)
 
 ```
 app/                         pub workspace (one pubspec.lock)
   packages/dm_core/          shared: AppConfig, ApiClient (dio + persistent cookie jar), ApiException,
-                             SessionController, models, Repos + AdminRepos (one method per endpoint), Emerald Ops
-                             theme (tokens light/dark, Plus Jakarta Sans), GST helpers, shared widgets and the
-                             screens both apps use (sign-in, notifications, change password, trip/transfer cards)
-  apps/staff/                DM Staff: go_router (tabs Home · Trips · [Scan] · Lots · Profile + pushed flows),
-                             Riverpod state, screens in lib/features/
+                             SessionController, models, Repos + AdminRepos (one method per endpoint), push,
+                             Emerald Ops theme (tokens light/dark, Plus Jakarta Sans), GST helpers, shared widgets
+                             (trip cards, photos, profile) and the screens both apps use (sign-in, notifications,
+                             change password, Update required)
+  apps/staff/                DM Guard (folder and package name kept, same app ID, D-072): go_router (tabs
+                             Scan · Trips · Lots · Profile + pushed vehicle, signature and trip detail screens),
+                             camera scanning (mobile_scanner), signature pad (signature), Riverpod state,
+                             screens in lib/features/
   apps/admin/                DM Admin: go_router (tabs Dashboard · Live · Manage · Reports + pushed details and
                              forms), QR labels drawn in the app (qr + Canvas → PNG; print via printing/pdf, share
                              via share_plus, save via gal), photos via image_picker (resized on the phone)
@@ -352,10 +358,10 @@ app/                         pub workspace (one pubspec.lock)
 - **Errors:** every failure is an `ApiException` built from the API's error envelope (or a network/timeout case); screens show `detail`, field errors inline, and the `traceId` as "Ref".
 - **Certificate:** the self-signed certificate (D-036) is accepted for the configured API host only, for API calls and images (`HttpOverrides`).
 - **Images:** photo and signature URLs need the session, so `AuthImage` sends the cookie.
-- **Refresh (D-035):** data loads when a screen opens and on pull-to-refresh; only timers tick on the device.
+- **Refresh (D-035):** data loads when a screen opens and on pull-to-refresh; the admin Live and Parking views reload every 30 s while on screen (D-065). The Guard app has no live timer (D-072).
 - **Times:** UTC from the API, shown in GST (UTC+4); date filters sent as GST dates.
 - **Edits (admin):** every edit sends the record's `rowVersion`; a `409 CONCURRENCY_CONFLICT` shows "Changed by someone else — Reload".
 - **Lists (admin):** paged endpoints load page by page as the list scrolls (`PagedListView`); filters restart from page 1.
 - **No map (D-056):** lots have no coordinates; there is no map in either app.
-- **Tests:** `dm_core` unit tests (error envelope, model parsing from API-shaped JSON incl. admin shapes, time formatting); staff widget tests (sign-in validation and errors, Home in its three states, handed-over trips); admin widget tests (sign-in wording, dashboard, vehicle form validation, conflict dialog, QR label PNG size, app-version picker and blocking confirm, Update required screen).
+- **Tests:** `dm_core` unit tests (error envelope, model parsing from API-shaped JSON incl. admin shapes, profiles, push, error reporting, time formatting); Guard widget tests (sign-in validation and errors, no lot set, scan results Out / moved from another lot / blocked / In, signature step, trips, lots, profile, trip ended by an admin); admin widget tests (sign-in wording, dashboard and lot fill, parking and 30 s reloads, vehicle form validation, conflict dialog, QR label PNG size, app-version picker and blocking confirm, Update required screen, admin end trip, guard list and form with lot, admin detail, photos).
 

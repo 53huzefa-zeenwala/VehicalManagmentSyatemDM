@@ -124,9 +124,9 @@ class SessionController extends Notifier<SessionState> {
     await _repos.logout().catchError((Object _) {});
     await ref.read(apiClientProvider).clearSession();
     return SignedOut(
-      message: role == UserRole.staff
-          ? 'This app is for staff. Admins use the DM Admin app.'
-          : 'This app is for admins. Staff use the DM Staff app.',
+      message: role == UserRole.guard
+          ? 'This app is for guards. Admins use the DM Admin app.'
+          : 'This app is for admins. Guards use the DM Guard app.',
     );
   }
 

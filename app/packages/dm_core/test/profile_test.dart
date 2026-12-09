@@ -5,26 +5,25 @@ import 'package:flutter_test/flutter_test.dart';
 // JSON shaped as the API's ProfileResponse returns it (API_DOCUMENTATION.md, profiles).
 const _lot = {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'};
 const _lotB = {'id': 2, 'code': 'TEST-B', 'name': 'Test Lot B'};
-const _driver = {'id': 7, 'loginId': 'DM2600001', 'fullName': 'Test Driver One'};
+const _guard = {'id': 7, 'loginId': 'DM2600001', 'fullName': 'Test Guard One'};
 const _vehicle = {'id': 3, 'registrationNumber': 'TEST-1001', 'category': 'Test Car', 'type': 'Test Sedan'};
 
-Map<String, Object?> _profile({String role = 'Staff', Map<String, Object?>? lockout, String? lastSeen = '2026-12-05T06:00:00Z'}) => {
+Map<String, Object?> _profile({String role = 'Guard', Map<String, Object?>? lockout, String? lastSeen = '2026-12-05T06:00:00Z'}) => {
   'id': 7,
   'loginId': 'DM2600001',
   'role': role,
-  'fullName': 'Test Driver One',
+  'fullName': 'Test Guard One',
   'mobile': '+971500000011',
   'email': null,
-  'licenceNumber': role == 'Staff' ? 'LIC-1' : null,
   'photoUrl': null,
+  'lot': role == 'Guard' ? _lot : null,
   'isActive': true,
-  'isBusy': true,
   'memberSinceUtc': '2026-11-01T08:00:00Z',
   'lastSeenAtUtc': lastSeen,
-  'appVersion': '1.1.0',
+  'appVersion': '2.0.0',
   'lockout': lockout,
-  'thisMonth': {'trips': 3, 'transfers': 1, 'seconds': 5400, 'requests': 1},
-  'allTime': {'trips': 12, 'transfers': 4, 'seconds': 36000, 'requests': 2},
+  'thisMonth': {'started': 3, 'ended': 2},
+  'allTime': {'started': 12, 'ended': 10},
   'recentTrips': [
     {
       'id': 42,
@@ -34,30 +33,11 @@ Map<String, Object?> _profile({String role = 'Staff', Map<String, Object?>? lock
       'totalSeconds': 5400,
       'isOverdue': false,
       'originLot': _lot,
-      'returnLot': _lot,
-      'destination': {'locationId': 5, 'area': 'Test Downtown', 'location': 'Test Mall'},
-      'currentStaff': _driver,
-      'currentVehicle': _vehicle,
-      'segmentCount': 1,
+      'returnLot': _lotB,
+      'startedBy': _guard,
+      'endedBy': _guard,
       'endedByAdmin': false,
-      'hasOpenRequest': false,
-    },
-  ],
-  'recentTransfers': [
-    {
-      'id': 8,
-      'status': 'InTransit',
       'vehicle': _vehicle,
-      'fromLot': _lot,
-      'toLot': _lotB,
-      'note': null,
-      'createdBy': {'id': 1, 'loginId': 'ADM2600001', 'fullName': 'Test Admin'},
-      'createdAtUtc': '2026-12-05T06:00:00Z',
-      'driver': _driver,
-      'departedAtUtc': '2026-12-05T06:10:00Z',
-      'drivingSeconds': 600,
-      'isOverdue': false,
-      'warnings': <Object>[],
     },
   ],
 };
@@ -67,28 +47,22 @@ Future<void> _show(WidgetTester tester, Profile profile, {bool own = false, List
     theme: AppTheme.light(),
     home: Scaffold(
       body: SingleChildScrollView(
-        child: ProfileSections(
-          profile: profile,
-          own: own,
-          onOpenTrip: (id) => opened?.add(id),
-          onOpenTransfer: (id) => opened?.add(-id),
-        ),
+        child: ProfileSections(profile: profile, own: own, onOpenTrip: (id) => opened?.add(id)),
       ),
     ),
   ),
 );
 
 void main() {
-  test('a profile parses its account, activity and latest items', () {
+  test('a profile parses its account, lot, activity and latest trips', () {
     final p = Profile.fromJson(_profile(lockout: {'failedSignIns': 2, 'lockedUntilUtc': '2026-12-05T07:00:00Z'}));
 
-    expect((p.role, p.isStaff, p.isBusy, p.appVersion), (UserRole.staff, true, true, '1.1.0'));
+    expect((p.role, p.isGuard, p.lot!.name, p.appVersion), (UserRole.guard, true, 'Test Lot A', '2.0.0'));
     expect(p.memberSinceUtc, DateTime.utc(2026, 11, 1, 8));
     expect(p.lastSeenAtUtc, DateTime.utc(2026, 12, 5, 6));
     expect((p.lockout!.failedSignIns, p.lockout!.lockedUntilUtc), (2, DateTime.utc(2026, 12, 5, 7)));
-    expect((p.thisMonth.trips, p.thisMonth.seconds, p.allTime.transfers, p.allTime.requests), (3, 5400, 4, 2));
+    expect((p.thisMonth.started, p.thisMonth.ended, p.allTime.started, p.allTime.ended), (3, 2, 12, 10));
     expect(p.recentTrips.single.id, 42);
-    expect((p.recentTransfers.single.id, p.recentTransfers.single.status), (8, TransferStatus.inTransit));
     expect(Profile.fromJson(_profile(lastSeen: null)).lastSeenAtUtc, isNull);
   });
 
@@ -101,36 +75,33 @@ void main() {
     expect(lastSeenLabel(DateTime.utc(2026, 12, 1, 14, 2), now), '1 Dec, 18:02');
   });
 
-  testWidgets('a staff member seen by an admin: status, last seen, sign-in, activity, latest items', (tester) async {
+  testWidgets('a guard seen by an admin: status, lot, last seen, sign-in, activity, latest trips', (tester) async {
     final opened = <int>[];
     await _show(tester, Profile.fromJson(_profile(lockout: {'failedSignIns': 2, 'lockedUntilUtc': null})), opened: opened);
 
-    expect(find.text('Driving now'), findsOneWidget);
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Test Lot A'), findsOneWidget);
     expect(find.text('Last seen'), findsOneWidget);
-    expect(find.text('1.1.0'), findsOneWidget);
+    expect(find.text('2.0.0'), findsOneWidget);
     expect(find.text('2 failed tries'), findsOneWidget);
-    expect(find.text('Transfers driven'), findsOneWidget);
-    expect(find.text('Time driving'), findsOneWidget);
-    expect(find.text('1h 30m'), findsNWidgets(2)); // this month, and the trip's total
+    expect(find.text('Trips started'), findsOneWidget);
+    expect(find.text('Trips ended'), findsOneWidget);
     expect(find.text('Latest trips'), findsOneWidget);
-    expect(find.text('Test Lot A → Test Lot B'), findsOneWidget);
+    expect(find.text('1h 30m'), findsOneWidget);
 
-    await tester.tap(find.text('Test Lot A → Test Mall · Test Downtown'));
-    await tester.ensureVisible(find.text('Test Lot A → Test Lot B'));
     await tester.tap(find.text('Test Lot A → Test Lot B'));
-    expect(opened, [42, -8]);
+    expect(opened, [42]);
   });
 
-  testWidgets('long totals fit a 360 dp phone with large text', (tester) async {
+  testWidgets('large counts fit a 360 dp phone with large text', (tester) async {
     tester.view
       ..physicalSize = const Size(360, 640)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final json = _profile();
     final profile = Profile.fromJson({
-      ...json,
-      'thisMonth': {'trips': 1234, 'transfers': 456, 'seconds': 635400, 'requests': 12}, // 176h 30m
-      'allTime': {'trips': 98765, 'transfers': 4321, 'seconds': 4464300, 'requests': 345}, // 1240h
+      ..._profile(),
+      'thisMonth': {'started': 1234, 'ended': 1230},
+      'allTime': {'started': 98765, 'ended': 98760},
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -140,7 +111,7 @@ void main() {
           child: Scaffold(
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: ProfileSections(profile: profile, onOpenTrip: (_) {}, onOpenTransfer: (_) {}),
+              child: ProfileSections(profile: profile, onOpenTrip: (_) {}),
             ),
           ),
         ),
@@ -148,20 +119,16 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.text('176h'), findsOneWidget); // whole hours from 100 h
-    expect(find.text('1240h'), findsOneWidget);
     expect(find.text('98765'), findsOneWidget);
   });
 
-  testWidgets('own profile hides last seen and sign-in; an admin sees what they closed and created', (tester) async {
-    await _show(tester, Profile.fromJson({..._profile(role: 'Admin'), 'isBusy': false}), own: true);
+  testWidgets('own profile hides last seen and sign-in; an admin sees only the trips they ended', (tester) async {
+    await _show(tester, Profile.fromJson(_profile(role: 'Admin')), own: true);
 
     expect(find.text('Last seen'), findsNothing);
     expect(find.text('Sign-in'), findsNothing);
-    expect(find.text('Driving now'), findsNothing);
-    expect(find.text('Trips closed'), findsNWidgets(2)); // activity row and section
-    expect(find.text('Transfers created'), findsNWidgets(2));
-    expect(find.text('Requests answered'), findsOneWidget);
-    expect(find.text('Time driving'), findsNothing);
+    expect(find.text('Lot'), findsNothing);
+    expect(find.text('Trips started'), findsNothing);
+    expect(find.text('Trips ended'), findsNWidgets(2)); // activity row and section
   });
 }

@@ -14,7 +14,7 @@ public static class Gst
         new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToOffset(Offset);
 
     /// <summary>
-    /// The end of the GST day <paramref name="utc"/> falls on (00:00 GST of the next day), in UTC. A trip or transfer
+    /// The end of the GST day <paramref name="utc"/> falls on (00:00 GST of the next day), in UTC. A trip
     /// still open then is overdue (D-069).
     /// </summary>
     public static DateTime EndOfDayUtc(DateTime utc) =>

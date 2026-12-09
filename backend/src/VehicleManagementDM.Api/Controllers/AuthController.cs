@@ -33,13 +33,13 @@ public sealed class AuthController(AuthService authService, ProfileService profi
     public Task<MeResponse> Me(CancellationToken cancellationToken) =>
         authService.GetMeAsync(User.GetUserId(), cancellationToken);
 
-    /// <summary>The signed-in user's profile: app version, activity this month and all time, latest trips and transfers.</summary>
+    /// <summary>The signed-in user's profile: app version, lot, activity this month and all time, latest trips.</summary>
     [HttpGet("me/profile")]
     public Task<ProfileResponse> Profile(CancellationToken cancellationToken) =>
         profiles.GetOwnAsync(User.GetUserId(), cancellationToken);
 
     /// <summary>
-    /// Sets the caller's own photo from their profile, staff or admin (D-068): multipart form field "file", JPEG or
+    /// Sets the caller's own photo from their profile, guard or admin (D-068): multipart form field "file", JPEG or
     /// PNG, up to 20 MB.
     /// </summary>
     [HttpPut("me/photo")]

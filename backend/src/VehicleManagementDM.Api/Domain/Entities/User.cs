@@ -2,12 +2,12 @@ using VehicleManagementDM.Api.Domain.Enums;
 
 namespace VehicleManagementDM.Api.Domain.Entities;
 
-/// <summary>An admin or staff account (DATABASE_DESIGN.md §3.1).</summary>
+/// <summary>An admin or guard account (DATABASE_DESIGN.md §3.1).</summary>
 public class User : IHasTimestamps, IAuditable
 {
     public int Id { get; set; }
 
-    /// <summary>Generated login ID, stored upper-case: DM2600042 (staff) or ADM2600001 (admin).</summary>
+    /// <summary>Generated login ID, stored upper-case: DM2600042 (guard) or ADM2600001 (admin).</summary>
     public string LoginId { get; set; } = string.Empty;
 
     public UserRole Role { get; set; }
@@ -18,8 +18,13 @@ public class User : IHasTimestamps, IAuditable
 
     public string? Email { get; set; }
 
-    /// <summary>Driving licence number; required for staff (D-020), null for admins.</summary>
-    public string? LicenceNumber { get; set; }
+    /// <summary>
+    /// The guard's lot, set by an admin (D-072): every Out and In they record happens there. Null for admins, and for a
+    /// guard whose lot isn't set yet (they can sign in but not scan).
+    /// </summary>
+    public int? LotId { get; set; }
+
+    public ParkingLot? Lot { get; set; }
 
     /// <summary>API-generated file name only (D-034).</summary>
     public string? PhotoFileName { get; set; }

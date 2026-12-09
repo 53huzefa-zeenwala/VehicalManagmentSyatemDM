@@ -1,10 +1,10 @@
 # Database Design
 
-**Version:** 0.3 · **Date:** 2026-11-27 · **Status:** Approved (D-043). **Implemented:** all tables (migrations `InitialCreate`, `MasterData`, `Trips`, `RemoveStaffLots`, `TransfersAndNotifications`). StaffLots was removed by D-047.
+**Version:** 2.0 · **Date:** 2026-12-08 · **Status:** Approved (D-043); Guard rework D-072, D-073, D-075. **Implemented:** all tables below, built by the EF Core migrations in `backend/src/VehicleManagementDM.Api/Data/Migrations`; latest `GuardRework` (§8).
 **Database:** a new SQL Server database for this app only (D-029), SQL Server 2019 Express on the server (10 GB limit). Schema created and changed only by EF Core code-first migrations, applied at API startup (D-030).
-**Sources:** `REQUIREMENTS.md` v1.1, `PROJECT_DECISIONS.md` up to D-042, `ARCHITECTURE.md` v0.3.
+**Sources:** `REQUIREMENTS.md` v1.1, `PROJECT_DECISIONS.md` up to D-075, `ARCHITECTURE.md`.
 
-Every item is approved: from a requirement or decision, or proposed by me and accepted by the owner on 2026-11-26 (D-043).
+Every item is approved: from a requirement or decision, or proposed by me and accepted by the owner (D-043, later decisions as cited). Section numbers stay stable (code comments cite them); gaps are tables removed by D-047 and D-072/D-073.
 
 ---
 
@@ -12,13 +12,13 @@ Every item is approved: from a requirement or decision, or proposed by me and ac
 
 | Topic | Rule |
 |---|---|
-| Names | Tables plural PascalCase (`Vehicles`); columns PascalCase; keys `Id`; foreign keys `<Entity>Id` |
-| Keys | `int IDENTITY` primary keys. External references (QR codes, file names) never expose them |
+| Names | Tables plural PascalCase (`Vehicles`); columns PascalCase; keys `Id`; foreign keys `<Entity>Id` or `<Role>UserId` |
+| Keys | `int IDENTITY` primary keys (`bigint` for log-style tables). External references (QR codes, file names) never expose them |
 | Times | `datetime2(3)`, always UTC, column names end in `Utc` (BR-01). Lot opening hours: `time(0)`, local GST |
 | Enums | Stored as strings (`varchar(30)`) so the data reads clearly in SQL and reports |
 | Text | `nvarchar` for names and free text (Arabic-ready); `varchar` for codes, tokens and file names |
-| Deletion | Nothing is ever deleted (BR-08). Rows are deactivated (`IsActive = 0`). Every foreign key is `ON DELETE NO ACTION`. Exception: `ErrorLogs` (30-day retention) |
-| Concurrency | `RowVersion rowversion` on Users, Vehicles, ParkingLots, Trips, Transfers, AppSettings. A lost race returns `409 CONCURRENCY_CONFLICT` |
+| Deletion | Business records are never deleted (BR-08): they are deactivated (`IsActive = 0`), and foreign keys are `ON DELETE NO ACTION`. Exceptions: `ErrorLogs` (30-day retention), `DeviceTokens`, per-type lot capacities removed on a lot edit, and the one-off `GuardRework` migration (§8) |
+| Concurrency | `RowVersion rowversion` on Users, Vehicles, ParkingLots, Trips, AppSettings. A lost race returns `409 CONCURRENCY_CONFLICT` |
 | Timestamps | Master-data tables have `CreatedAtUtc` and `UpdatedAtUtc`, set by an EF interceptor. Who changed what is in `AuditLogs` |
 | Collation | Server default, case-insensitive. Login IDs and registration keys are additionally stored upper-case |
 
@@ -31,19 +31,11 @@ erDiagram
     ParkingLots ||--o{ Vehicles : "current lot"
     ParkingLots ||--o{ LotTypeCapacities : ""
     VehicleTypes ||--o{ LotTypeCapacities : ""
-    Areas ||--o{ Locations : ""
-    Trips ||--|{ TripSegments : ""
-    Users ||--o{ TripSegments : "driver"
-    Vehicles ||--o{ TripSegments : ""
-    ParkingLots ||--o{ Trips : "origin / return"
-    Locations ||--o{ Trips : "destination"
-    Vehicles ||--o{ Transfers : ""
-    ParkingLots ||--o{ Transfers : "from / to"
-    Users ||--o{ Transfers : "created / driver / departed / arrived"
-    Trips ||--o{ TripRequests : "emergency requests"
-    Users ||--o{ TripRequests : "requested / handled"
+    ParkingLots ||--o{ Users : "guard's lot"
+    Vehicles ||--o{ Trips : ""
+    ParkingLots ||--o{ Trips : "origin / moved from / return"
+    Users ||--o{ Trips : "started by / ended by"
     Trips ||--o{ ReminderLogs : ""
-    Transfers ||--o{ ReminderLogs : ""
     Users ||--o{ Notifications : ""
     Users ||--o{ AuditLogs : ""
     Users ||--o| UserAppVersions : ""
@@ -52,19 +44,19 @@ erDiagram
 
 ## 3. Tables
 
-### 3.1 Users (admins and staff, D-007, D-020)
+### 3.1 Users (admins and guards, D-053, D-072)
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | Id | int identity | | PK |
-| LoginId | varchar(20) | | Unique. `DM2600042` (staff, D-011) or `ADM2600001` (admin, D-037). Stored upper-case |
-| Role | varchar(30) | | `Admin` or `Staff` |
+| LoginId | varchar(20) | | Unique (`UX_Users_LoginId`). `DM2600042` (guard, D-011) or `ADM2600001` (admin, D-037). Stored upper-case |
+| Role | varchar(30) | | `Admin` or `Guard` |
 | FullName | nvarchar(100) | | |
 | Mobile | varchar(20) | | E.164 style, e.g. `+971501234567` |
 | Email | nvarchar(256) | ✓ | Optional (P-01) |
-| LicenceNumber | nvarchar(50) | ✓ | Driving licence. Required for staff, null for admins (D-020) |
+| LotId | int | ✓ | FK ParkingLots. The guard's lot, set by an admin; every Out and In they record happens there (D-072). Null for admins, and for a guard whose lot isn't set yet (can sign in, can't scan) |
 | PhotoFileName | varchar(40) | ✓ | API-generated name only (D-034) |
-| Password | nvarchar(128) | | Plain text, by owner decision (D-051). Compared in code, case-sensitive. Was `PasswordHash` (PBKDF2) until migration `PlainTextPasswords` |
+| Password | nvarchar(128) | | Plain text, by owner decision (D-051). Compared in code, case-sensitive |
 | SecurityStamp | char(32) | | Rotated on deactivate, password reset or change; every session checks it (AUTH-07) |
 | FailedLoginCount | int | | Reset on success |
 | LockoutEndUtc | datetime2(3) | ✓ | 5 failures → now + 15 min (AUTH-08) |
@@ -72,25 +64,17 @@ erDiagram
 | CreatedAtUtc, UpdatedAtUtc | datetime2(3) | | |
 | RowVersion | rowversion | | |
 
-Check: `Role = 'Staff'` ⇒ `LicenceNumber IS NOT NULL`.
+- Checks: `CK_Users_Role` (`Role IN ('Admin', 'Guard')`); `CK_Users_GuardLot` (`Role = 'Guard' OR LotId IS NULL`: only guards have a lot).
+- Index on `LotId` (guards of a lot).
 
 ### 3.2 IdSequences (ID generation, D-011, D-037)
 
 | Column | Type | Notes |
 |---|---|---|
-| Role | varchar(30) | PK: `Staff`, `Admin` |
-| LastNumber | int | Incremented inside the create-user transaction with `UPDLOCK`. Never reset, never reused |
+| Role | varchar(30) | PK: `Guard`, `Admin` |
+| LastNumber | int | Incremented atomically (`UPDATE … OUTPUT`) inside the create-user transaction. Never reset, never reused |
 
-ID = prefix + last two digits of the **GST** year at creation + `LastNumber` padded to 5 digits. Staff prefix from `AppSettings.StaffIdPrefix`; admin prefix fixed `ADM`. Seeded rows: both roles at 0. A full 5-digit range (99,999) per role is ample.
-
-### 3.3 ~~StaffLots~~: removed (D-047, migration `RemoveStaffLots`). Kept below for history only
-
-| Column | Type | Notes |
-|---|---|---|
-| UserId | int | PK part, FK Users (staff only) |
-| LotId | int | PK part, FK ParkingLots |
-
-A staff member needs at least one lot (checked by the API).
+ID = prefix + last two digits of the **GST** year at creation + `LastNumber` padded to 5 digits. Guard prefix from `AppSettings.GuardIdPrefix`; admin prefix fixed `ADM`. A full 5-digit range (99,999) per role is ample; beyond it → `409 ID_SEQUENCE_EXHAUSTED`.
 
 ### 3.4 VehicleCategories and VehicleTypes (VEH-01)
 
@@ -112,9 +96,11 @@ A staff member needs at least one lot (checked by the API).
 | Colour | nvarchar(30) | | |
 | PhotoFileName | varchar(40) | ✓ | D-034 |
 | QrToken | char(22) | | **Unique.** 16 random bytes, base64url. Holds no data (QR-01); reprints reuse it (QR-04) |
-| Status | varchar(30) | | `Available`, `Active`, `Inactive`, `UnderMaintenance` (VEH-03) |
+| Status | varchar(30) | | `Available`, `Active` (out on a trip; set only by trips), `Inactive`, `UnderMaintenance` (VEH-03) |
 | CurrentLotId | int | ✓ | FK ParkingLots. See §4 |
 | CreatedAtUtc, UpdatedAtUtc, RowVersion | | | |
+
+Indexes: `Status`; `(CurrentLotId, VehicleTypeId)` for occupancy.
 
 ### 3.6 ParkingLots and LotTypeCapacities (LOT-01..07)
 
@@ -124,15 +110,16 @@ A staff member needs at least one lot (checked by the API).
 | Code | varchar(20) | | **Unique** |
 | Name | nvarchar(100) | | |
 | Address | nvarchar(300) | | |
-| ~~Latitude, Longitude~~ | — | | **Removed** by migration `RemoveLotCoordinates` (D-056: no map in v1) |
 | ContactName | nvarchar(100) | | |
 | ContactNumber | varchar(20) | | |
 | OpensAt, ClosesAt | time(0) | ✓ | Information only (LOT-05) |
 | LotType | varchar(30) | | `Open`, `Underground`, `Other` |
 | TotalCapacity | int | | ≥ 0 |
 | BaselineOccupied | int | | Spaces taken by vehicles outside the system (LOT-02), ≥ 0 |
-| IsActive | bit | | Inactive lots can't start, receive returns or transfers (LOT-07) |
+| IsActive | bit | | Inactive lots can't be used: their guards can't scan, admins can't place vehicles there or give them to a guard (LOT-07) |
 | CreatedAtUtc, UpdatedAtUtc, RowVersion | | | |
+
+No coordinates (D-056: no map in v1).
 
 | Column (LotTypeCapacities) | Type | Notes |
 |---|---|---|
@@ -140,125 +127,56 @@ A staff member needs at least one lot (checked by the API).
 | Capacity | int | ≥ 0 |
 | BaselineOccupied | int | ≥ 0 (P-09) |
 
-### 3.7 Areas and Locations (DST-01)
+### 3.8 Trips (TRP, D-072, D-073)
 
-| Table | Columns |
-|---|---|
-| Areas | Id, Name nvarchar(100) **unique**, IsActive, timestamps |
-| Locations | Id, AreaId (FK), Name nvarchar(150), IsActive, timestamps. **Unique** (AreaId, Name) |
-
-### 3.8 Trips (TRP)
+One vehicle's time outside a lot: a guard scans it Out at their lot and signs; a guard at any lot scans it In, or an admin ends it (D-063). One vehicle and one starting guard per trip; no driver is recorded.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | Id | int identity | | |
-| Status | varchar(30) | | `Active`, `Ended`, `Cancelled` (BR-10) |
-| OriginLotId | int | | FK |
-| DestinationLocationId | int | | FK (DST-02) |
-| CurrentStaffId | int | | FK Users. Changes on hand-over |
-| CurrentVehicleId | int | | FK Vehicles. Changes on vehicle swap |
+| Status | varchar(30) | | `Active`, `Ended` |
+| VehicleId | int | | FK Vehicles. Never changes |
+| OriginLotId | int | | FK ParkingLots. The starting guard's lot |
+| MovedToOrigin | bit | | The vehicle wasn't recorded at the origin lot at the start, so it was moved there first (D-072) |
+| MovedFromLotId | int | ✓ | FK ParkingLots. Where it was recorded before the move; null = not at a lot (or not moved) |
+| StartedByUserId | int | | FK Users. The guard who scanned it Out and signed |
+| SignatureFileName | varchar(40) | ✓ | The starting guard's signature (TRP-01, D-034); null only on trips migrated without one |
 | StartedAtUtc | datetime2(3) | | Server time |
-| EndedAtUtc | datetime2(3) | ✓ | Set on end or cancel |
-| ReturnLotId | int | ✓ | End: the return lot. Cancel: the lot where the vehicle was left, or null = Not at a lot |
-| CancelCategory | varchar(30) | ✓ | `Driver`, `Vehicle`, `Technical`, `Other` (TRP-08) |
-| CancelNote | nvarchar(500) | ✓ | |
-| EndedByUserId | int | ✓ | FK Users. The admin who ended or cancelled the trip (D-063, D-064); null when the driver did |
-| EndNote | nvarchar(500) | ✓ | The admin's reason for ending it, sent to the driver (D-063) |
-| NextReminderAtUtc | datetime2(3) | ✓ | Midnight GST after the start day (D-069); then +30 min per reminder; null once closed |
+| EndedAtUtc | datetime2(3) | ✓ | |
+| EndedByUserId | int | ✓ | FK Users. The guard who scanned it In, or the admin who ended it (D-063) |
+| ReturnLotId | int | ✓ | FK ParkingLots. Where it came back: the ending guard's lot, or the lot an admin chose; null = not at a lot |
+| EndNote | nvarchar(500) | ✓ | The admin's reason for ending it, sent to the starting guard (D-063); on migrated cancelled trips "Cancelled (category): note" (D-075) |
+| NextReminderAtUtc | datetime2(3) | ✓ | 00:00 GST after the start day (D-069); then +30 min per reminder; null once ended |
 | ReminderCount | int | | |
 | RowVersion | rowversion | | |
 
-Indexes:
-- **Unique filtered** `(CurrentStaffId) WHERE Status = 'Active'`: one active trip per staff (BR-02).
-- **Unique filtered** `(CurrentVehicleId) WHERE Status = 'Active'`: one active trip per vehicle.
-- `(Status, NextReminderAtUtc)` for the reminder job; `(StartedAtUtc)` for reports.
-
-### 3.9 TripSegments (D-012, D-020)
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| Id | int identity | | |
-| TripId | int | | FK |
-| Seq | int | | 1, 2, 3…; **unique** (TripId, Seq) |
-| Kind | varchar(30) | | `Start`, `VehicleSwap`, `HandOver` (since D-064: an admin gave the trip to another driver; the reason is the driver's request reason) |
-| StaffId | int | | FK Users, the driver for this segment |
-| VehicleId | int | | FK Vehicles |
-| StartedAtUtc | datetime2(3) | | |
-| EndedAtUtc | datetime2(3) | ✓ | Null on the open segment |
-| Reason | nvarchar(500) | ✓ | Required for swap and hand-over (P-03) |
-| SignatureFileName | varchar(40) | ✓ | Start segment only (TRP-01; none on hand-over, D-041) |
-| OutgoingVehicleLotId | int | ✓ | Vehicle swap: where the previous vehicle was left; null = Not at a lot |
-
-Exactly one open segment (`EndedAtUtc IS NULL`) per active trip; enforced by the API inside the trip transaction. Staff and vehicle hours = sum of their segment durations (BR-06).
-
-### 3.9a TripRequests (D-064)
-
-A driver's emergency request on a running trip. Migration `TripRequests`.
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| Id | int identity | | |
-| TripId | int | | FK Trips |
-| Kind | varchar(30) | | `CancelRide`, `ChangeDriver` |
-| Reason | nvarchar(500) | | The driver's reason (3–500 chars after trimming) |
-| Status | varchar(30) | | `Open`, `Done` (an admin acted), `Dismissed` (declined), `Closed` (the trip ended first) |
-| RequestedByUserId | int | | FK Users, the driver who asked |
-| CreatedAtUtc | datetime2(3) | | |
-| HandledByUserId | int | ✓ | FK Users: the admin who acted, declined or ended the trip; null while open or when the driver ended the trip |
-| HandledAtUtc | datetime2(3) | ✓ | When it stopped being open |
-| OutcomeNote | nvarchar(500) | ✓ | Admin's note: cancel note, change-driver note (optional) or why declined |
-| RowVersion | rowversion | | |
-
-- **Unique** `TripId` filtered `[Status] = 'Open'` (`UX_TripRequests_OpenPerTrip`): one open request per trip. Index on `TripId` (all of a trip's requests) and `(Status, CreatedAtUtc)` (the admin list).
-- Check `CK_TripRequests_Handled`: `HandledAtUtc` is null exactly while `Open`; `Done` and `Dismissed` always name the admin (`HandledByUserId`). `Closed` by the driver ending the trip has no admin.
-- FKs `NoAction`. Admin changes are audited (`RequestDone`, `RequestDismissed`, `RequestClosed`).
-
-### 3.10 Transfers (TRF)
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| Id | int identity | | |
-| Status | varchar(30) | | `PendingDeparture`, `InTransit`, `Completed`, `Cancelled` |
-| VehicleId | int | | FK |
-| FromLotId, ToLotId | int | | FK; must differ |
-| Note | nvarchar(500) | ✓ | |
-| CreatedByUserId, CreatedAtUtc | | | Admin |
-| DriverId | int | ✓ | FK Users. The staff member the admin chose (D-062); can change until departure. Null only on transfers cancelled before drivers existed (check `CK_Transfers_Driver`: not null unless `Cancelled`) |
-| DepartedByUserId, DepartedAtUtc | | ✓ | The driver, when they confirm departure |
-| ArrivedByUserId, ArrivedAtUtc | | ✓ | The driver, when they confirm arrival |
-| CancelledByUserId, CancelledAtUtc | | ✓ | Admin, only before departure (TRF-06) |
-| NextReminderAtUtc, ReminderCount | | | Same rule as trips while InTransit (TRF-07) |
-| RowVersion | rowversion | | |
-
-Indexes:
-- **Unique filtered** `(VehicleId) WHERE Status IN ('PendingDeparture','InTransit')`: one open transfer per vehicle.
-- `(DepartedByUserId) WHERE Status = 'InTransit'`: used for the D-026 check.
-- `(DriverId) WHERE Status IN ('PendingDeparture','InTransit')`: a driver's open transfers.
-
-Migration `TransferDrivers` (2026-12-05): departed transfers get `DriverId = DepartedByUserId`; transfers still waiting for departure had no driver and are cancelled (by the admin who created them), so admins create them again with a driver.
-
-Transfer hours (TRF-05) = `ArrivedAtUtc − DepartedAtUtc`, for the driver (DepartedBy) and the vehicle.
+- **Unique filtered** `(VehicleId) WHERE Status = 'Active'` (`UX_Trips_ActiveVehicle`): one open trip per vehicle (BR-02). A guard can have any number of open trips (D-072).
+- Indexes: `(VehicleId, StartedAtUtc)` (vehicle history, hours); `(StartedByUserId, StartedAtUtc)` (a guard's trips); `(Status, NextReminderAtUtc)` (reminder job); `(StartedAtUtc)` (lists, reports); `(SignatureFileName) WHERE SignatureFileName IS NOT NULL` (signature access check); plus one per other foreign key.
+- Checks: `CK_Trips_EndedAfterStart` (`EndedAtUtc ≥ StartedAtUtc`); `CK_Trips_Ended` (`Active` ⇔ no end time and no `EndedByUserId`; `Ended` ⇔ both set); `CK_Trips_MovedFrom` (`MovedFromLotId` only when `MovedToOrigin = 1`).
+- Vehicle running hours = trip durations (`EndedAtUtc − StartedAtUtc`, open trips up to now), split by GST day for reports.
 
 ### 3.11 ReminderLogs (TRP-06, A-04)
 
 | Column | Type | Notes |
 |---|---|---|
-| Id | int identity | |
-| TripId / TransferId | int, null | Exactly one is set (check constraint) |
-| RecipientUserId | int | Staff member or admin |
+| Id | bigint identity | |
+| TripId | int | FK Trips |
+| RecipientUserId | int | FK Users. An admin (reminders go to admins only, D-072) |
 | ReminderNumber | int | 1, 2, 3… |
 | SentAtUtc | datetime2(3) | |
+
+Indexes `(TripId, ReminderNumber)`, `(RecipientUserId)`.
 
 ### 3.12 Notifications (NTF-03, D-039)
 
 | Column | Type | Notes |
 |---|---|---|
-| Id | int identity | |
-| UserId | int | Recipient |
-| Type | varchar(40) | e.g. `TripReminder`, `TripOverdueAdmin`, `TransferAwaitingDeparture`, `TransferAwaitingArrival`, `TripCancelled` |
+| Id | bigint identity | |
+| UserId | int | FK Users. Recipient |
+| Type | varchar(40) | `TripOverdue` (admins), `TripEndedByAdmin` (the guard who started the trip) |
 | Title | nvarchar(120) | |
 | Body | nvarchar(500) | |
-| TargetType, TargetId | varchar(30), int | What tapping opens (`Trip`, `Transfer`) |
+| TargetType, TargetId | varchar(30), int | What tapping opens (`Trip`) |
 | CreatedAtUtc | datetime2(3) | |
 | ReadAtUtc | datetime2(3), null | |
 
@@ -275,7 +193,7 @@ Phones that receive a person's push notifications. Migration `DeviceTokens`.
 | Token | varchar(512) | FCM registration token, **unique** (`UX_DeviceTokens_Token`): one phone belongs to whoever signed in on it last |
 | CreatedAtUtc, LastSeenAtUtc | datetime2(3) | First registration; latest registration (each sign-in and app start) |
 
-Deleted at sign-out and when Firebase says the token is no longer valid. Index on `UserId`.
+Deleted at sign-out, when Firebase says the token is no longer valid, and when the account is deactivated or its password reset or changed. Index on `UserId`.
 
 ### 3.13 AuditLogs (AUD-01)
 
@@ -284,12 +202,12 @@ Deleted at sign-out and when Firebase says the token is no longer valid. Index o
 | Id | bigint identity | |
 | AtUtc | datetime2(3) | |
 | UserId | int | Admin who acted |
-| Action | varchar(40) | `Create`, `Update`, `Delete` (join rows, e.g. a removed per-type lot capacity), `Deactivate`, `Reactivate`, `StatusChange`, `LocationResolve`, `PasswordReset` (another account), `PasswordChange` (own); trips: `TripEnd` (D-063), `TripCancel`, `DriverChange` (D-064); emergency requests: `RequestDone`, `RequestDismissed`, `RequestClosed` |
+| Action | varchar(40) | `Create`, `Update`, `Delete` (join rows, e.g. a removed per-type lot capacity), `Deactivate`, `Reactivate`, `StatusChange`, `LocationResolve`, `PasswordReset` (another account), `PasswordChange` (own), `TripEnd` (an admin ended a trip, D-063) |
 | EntityType | varchar(40) | e.g. `Vehicle` |
 | EntityId | int | |
 | BeforeJson, AfterJson | nvarchar(max), null | Changed fields only. Passwords and security stamps are never written |
 
-Written by an EF `SaveChanges` interceptor for admin changes. Indexes on `(AtUtc)`, `(UserId)`, `(EntityType, EntityId)`. Kept forever (small).
+Written by an EF `SaveChanges` interceptor for admin changes, in the same transaction. Indexes on `(AtUtc)`, `(UserId)`, `(EntityType, EntityId)`. Kept forever (small); rows written before the Guard rework stay as written (D-075).
 
 ### 3.14 AppSettings (SET-01)
 
@@ -297,10 +215,9 @@ One row (`Id = 1`, check constraint).
 
 | Column | Type | Notes |
 |---|---|---|
-| StaffIdPrefix | varchar(5) | Default `DM`; letters only; never `ADM` (D-037) |
-| ReminderDelayMinutes | int | **No longer used** (D-069: first reminder at midnight GST). Kept for DM Admin before 1.1.2; drop once all admin apps are 1.1.2+ |
-| ReminderRepeatMinutes | int | 30 (D-009) |
-| MinStaffAppVersion | varchar(20) null | Oldest DM Staff version allowed, `major.minor.patch`; null = none (D-058) |
+| GuardIdPrefix | varchar(5) | Default `DM`; letters only; never `ADM` (D-037, D-072) |
+| ReminderRepeatMinutes | int | 30 (D-009); > 0 (check). The first reminder is at 00:00 GST after the start day (D-069) |
+| MinGuardAppVersion | varchar(20) null | Oldest DM Guard version allowed, `major.minor.patch`; null = none (D-058) |
 | MinAdminAppVersion | varchar(20) null | Same for DM Admin (D-058) |
 | RowVersion | rowversion | |
 
@@ -332,7 +249,7 @@ The app version each person last used, so admins pick minimums from versions in 
 | ClientIp | varchar(45) | |
 | AppVersion | varchar(30) null | From the app's request header |
 
-Index `(AtUtc)` for the 30-day retention job and filtering.
+Indexes `(AtUtc)` for the 30-day retention job and filtering, `(TraceId)`.
 
 ## 4. Vehicle location and occupancy rules
 
@@ -340,19 +257,15 @@ One column, `Vehicles.CurrentLotId`, drives both "where is it" and lot occupancy
 
 | Event | Status | CurrentLotId |
 |---|---|---|
-| Created | Available (or admin's choice) | The lot chosen on the form |
-| Trip start | `Active` | `null` (out of the lot) |
-| Vehicle swap: new vehicle | `Active` | `null` |
-| Vehicle swap: old vehicle | `Available` (D-043); admins notified | Lot picked by staff, or `null` = Not at a lot |
-| Trip end | `Available` | Return lot |
-| Trip cancel | `Available` (D-043); admins notified | Lot picked by staff, or `null` |
-| Transfer created | Unchanged | Unchanged |
-| Transfer departure | `Active` | **Unchanged** (still counted at the origin, TRF-03) |
-| Transfer arrival | `Available` | Destination lot |
-| Admin resolves "Not at a lot" | Admin's choice | Lot chosen by admin |
+| Created | Available (or admin's choice) | The lot chosen on the form, or `null` |
+| Trip start (Out, D-072) | `Active` | `null` (out of the lot). If it was recorded at another lot or none, the trip logs that (`MovedToOrigin`, `MovedFromLotId`); the origin is the guard's lot |
+| Trip end (In) | `Available` | The ending guard's lot |
+| Admin ends a trip (D-063) | `Available` | Lot chosen by the admin, or `null` = Not at a lot |
+| Admin places a vehicle | Unchanged | Lot chosen by the admin (not while `Active`) |
+| Admin status change | Admin's choice (not while `Active`, D-043 Q4) | Unchanged |
 
 - **Not at a lot** = `CurrentLotId IS NULL AND Status <> 'Active'`.
-- **Occupied** (BR-05) for a lot = `BaselineOccupied` + vehicles with `CurrentLotId = lot`. Per type: the type's baseline + its vehicles there. Includes Inactive and Under-maintenance vehicles parked there, and vehicles in an in-transit transfer from this lot.
+- **Occupied** (BR-05) for a lot = `BaselineOccupied` + vehicles with `CurrentLotId = lot`. Per type: the type's baseline + its vehicles there. Includes Inactive and Under-maintenance vehicles parked there.
 - **Available** = capacity − occupied (may go negative: full lots warn, never block, BR-09).
 - Types with no capacity row at a lot: occupied is shown, no per-type limit. Total capacity is independent of the per-type figures (no sum check, D-043).
 
@@ -360,26 +273,39 @@ One column, `Vehicles.CurrentLotId`, drives both "where is it" and lot occupancy
 
 | Rule | Where |
 |---|---|
-| One active trip per staff, per vehicle (BR-02) | Filtered unique indexes + API check |
-| Driving a transfer counts as the active trip (D-026) | API check inside the trip/transfer transaction, under `sp_getapplock` on the staff member |
-| Vehicle Available, at the origin lot, no open transfer (BR-04) | API check, vehicle row locked (`UPDLOCK`) in the transaction; RowVersion as the final guard |
-| One open transfer per vehicle | Filtered unique index |
-| Start only from active lots (BR-03 as changed by D-047, LOT-07) | API |
+| One open trip per vehicle (BR-02) | Filtered unique index `UX_Trips_ActiveVehicle` + API check, under an application lock on the vehicle |
+| A guard can have any number of open trips (D-072) | No constraint |
+| Only guards have a lot; scanning needs one (D-072) | `CK_Users_GuardLot`; API → `409 GUARD_HAS_NO_LOT` |
+| Vehicle can go out: not Inactive or Under maintenance; the guard's lot active (BR-04, LOT-07) | API, inside the trip transaction under application locks (`sp_getapplock`) on the vehicle and trip; RowVersion as the final guard |
+| Ended trips name who ended them and when | `CK_Trips_Ended` |
 | Unique registration, login ID, lot code, QR token, names | Unique indexes → `409 DUPLICATE_VALUE` with the field name |
 | Records never deleted (BR-08) | No delete endpoints; `NO ACTION` foreign keys |
-| Status change only when not on a trip or transfer (D-043 Q4) | API → `409 STATUS_CHANGE_NOT_ALLOWED` |
+| Status change and placing only when not on a trip (D-043 Q4) | API → `409 STATUS_CHANGE_NOT_ALLOWED` / `409 VEHICLE_NOT_AVAILABLE` |
 
-## 6. Seed data (first migration / startup)
+## 6. Seed data (migrations / startup)
 
-- `AppSettings` row 1 (`DM`, delay 120, repeat 30).
-- `IdSequences`: `Staff` = 0, `Admin` = 0.
+- `AppSettings` row 1: prefix `DM`, repeat 30. `GuardRework` sets both minimum app versions to `2.0.0` (on a new database too, as migrations run in order).
+- `IdSequences`: `Guard` = 0, `Admin` = 0 (an upgraded database keeps its numbers).
 - First admin, only when `Users` is empty, from server environment variables `Seed__FirstAdmin__FullName`, `...__Mobile`, `...__Password` (AUTH-06). Nothing secret in migrations.
 
 ## 7. Questions answered (D-043, owner accepted all)
 
 | # | Question | Answer |
 |---|---|---|
-| Q1 | On **cancel** (and for the old vehicle on a **vehicle swap**) the requirement says "the vehicle's status doesn't change; the admin decides". The vehicle was `Active` during the trip, so it must become something. | `Available` at the lot staff picked (or Not at a lot); the admin can then set Inactive / Under maintenance. Admins get a notification |
-| Q2 | Default first-reminder delay before the admin changes it | 120 minutes |
 | Q3 | Per-type capacities: must they add up to the total capacity? | No; both are entered freely |
-| Q4 | Can the admin set a vehicle Inactive / Under maintenance while it's on a trip or in transfer? | No: only when not `Active` |
+| Q4 | Can the admin set a vehicle Inactive / Under maintenance while it's on a trip? | No: only when not `Active` |
+
+Q1 and Q2 no longer apply (D-072, D-069).
+
+## 8. Migration `GuardRework` (D-073, D-075)
+
+Converts existing data in place; tested against old-shape data (`GuardReworkMigrationTests`). **Destructive:** take a database backup before deploying (`DEPLOYMENT.md`). `Down` refuses; going back means restoring the backup.
+
+| Data | Result |
+|---|---|
+| Accounts | Role `Staff` → `Guard` with no lot (an admin sets it); their sessions end (new security stamp). Licence number dropped. The ID sequence carries on (D-011) |
+| Trips | Keep their last vehicle. `StartedByUserId` and `SignatureFileName` come from the first segment. Trips that ended get `EndedByUserId` = their last driver when no admin was recorded. Cancelled trips become `Ended` with `EndNote` "Cancelled (category): note"; ended by the admin who cancelled, otherwise by that driver |
+| Vehicles | A vehicle in transit on a transfer becomes `Available`, not at a lot, for an admin to place |
+| Deleted | Trip segments, transfers, trip requests, areas, locations; reminder logs of transfers; notifications other than `TripOverdue` and `TripEndedByAdmin` |
+| Kept | Audit rows as written; reminder logs of trips; old swap signature files stay on disk, no longer linked to a trip |
+| Settings | `StaffIdPrefix` → `GuardIdPrefix`, `MinStaffAppVersion` → `MinGuardAppVersion`, `ReminderDelayMinutes` dropped; both minimum app versions set to `2.0.0` |

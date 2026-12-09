@@ -29,17 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<LotTypeCapacity> LotTypeCapacities => Set<LotTypeCapacity>();
 
-    public DbSet<Area> Areas => Set<Area>();
-
-    public DbSet<Location> Locations => Set<Location>();
-
     public DbSet<Trip> Trips => Set<Trip>();
-
-    public DbSet<TripSegment> TripSegments => Set<TripSegment>();
-
-    public DbSet<TripRequest> TripRequests => Set<TripRequest>();
-
-    public DbSet<Transfer> Transfers => Set<Transfer>();
 
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
 

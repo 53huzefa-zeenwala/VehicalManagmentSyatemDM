@@ -1,27 +1,24 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Paging;
-using VehicleManagementDM.Api.Common.Storage;
 using VehicleManagementDM.Api.Common.Time;
 using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Lots;
 using VehicleManagementDM.Api.Features.Lots.Dtos;
-using VehicleManagementDM.Api.Features.Transfers;
 using VehicleManagementDM.Api.Features.Trips;
 using VehicleManagementDM.Api.Features.Trips.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Reports;
 
 /// <summary>
-/// Admin dashboard, on-screen reports and the audit log (RPT-01..04, AUD-02). Hours come from trip segments
-/// and transfer driving time (BR-06, TRF-05) and are split by GST calendar day (RPT-04). No exports (RPT-03).
+/// Admin dashboard, on-screen reports and the audit log (RPT-01..04, AUD-02). Hours are the time vehicles spend out on
+/// trips, split by GST calendar day (RPT-04). No exports (RPT-03).
 /// </summary>
 public sealed class ReportService(
     AppDbContext db,
     LotService lots,
     TripQueries tripQueries,
-    TransferService transfers,
     TimeProvider timeProvider)
 {
     private const int AttentionListSize = 20;
@@ -51,7 +48,6 @@ public sealed class ReportService(
         var dayEnd = Hours.GstDayStartUtc(today.AddDays(1));
 
         var onTrip = await db.Trips.CountAsync(t => t.Status == TripStatus.Active, cancellationToken);
-        var inTransit = await db.Transfers.CountAsync(t => t.Status == TransferStatus.InTransit, cancellationToken);
 
         var startsToday = await db.Trips.AsNoTracking()
             .Where(t => t.StartedAtUtc >= dayStart && t.StartedAtUtc < dayEnd)
@@ -61,16 +57,11 @@ public sealed class ReportService(
             .Select(hour => new HourCount(hour, startsToday.Count(s => Gst.FromUtc(s).Hour == hour)))
             .ToList();
 
-        var segmentSeconds = (await db.TripSegments.AsNoTracking()
-                .Where(s => s.StartedAtUtc < dayEnd && (s.EndedAtUtc == null || s.EndedAtUtc > dayStart))
-                .Select(s => new { s.StartedAtUtc, s.EndedAtUtc })
+        var secondsOut = (await db.Trips.AsNoTracking()
+                .Where(t => t.StartedAtUtc < dayEnd && (t.EndedAtUtc == null || t.EndedAtUtc > dayStart))
+                .Select(t => new { t.StartedAtUtc, t.EndedAtUtc })
                 .ToListAsync(cancellationToken))
-            .Sum(s => Hours.Overlap(s.StartedAtUtc, s.EndedAtUtc ?? now, dayStart, dayEnd));
-        var transferSeconds = (await db.Transfers.AsNoTracking()
-                .Where(t => t.DepartedAtUtc != null && t.DepartedAtUtc < dayEnd && (t.ArrivedAtUtc == null || t.ArrivedAtUtc > dayStart))
-                .Select(t => new { Start = t.DepartedAtUtc!.Value, t.ArrivedAtUtc })
-                .ToListAsync(cancellationToken))
-            .Sum(t => Hours.Overlap(t.Start, t.ArrivedAtUtc ?? now, dayStart, dayEnd));
+            .Sum(t => Hours.Overlap(t.StartedAtUtc, t.EndedAtUtc ?? now, dayStart, dayEnd));
 
         var activeLots = await lots.ListAsync(includeInactive: false, cancellationToken);
         var freeSpaces = activeLots.Sum(l => Math.Max(l.Total.Available, 0));
@@ -78,8 +69,6 @@ public sealed class ReportService(
 
         var live = await tripQueries.LiveAsync(new LiveTripsQuery(), cancellationToken);
         var overdue = live.Where(t => t.IsOverdue).ToList();
-        var overdueTransfers = await db.Transfers.CountAsync(
-            t => t.Status == TransferStatus.InTransit && (t.ReminderCount > 0 || t.NextReminderAtUtc <= now), cancellationToken);
 
         var notAtLot = db.Vehicles.AsNoTracking().Where(v => v.CurrentLotId == null && v.Status != VehicleStatus.Active);
         var notAtLotCount = await notAtLot.CountAsync(cancellationToken);
@@ -89,27 +78,26 @@ public sealed class ReportService(
             .Select(v => new VehicleRef(v.Id, v.RegistrationNumber, v.VehicleType.Category.Name, v.VehicleType.Name))
             .ToListAsync(cancellationToken);
 
-        var waiting = await transfers.ListAsync(new TransferQuery { Status = TransferStatus.PendingDeparture, PageSize = AttentionListSize }, cancellationToken);
-        var requests = await tripQueries.OpenRequestsAsync(AttentionListSize, cancellationToken);
+        var noLot = db.Users.AsNoTracking().Where(u => u.Role == UserRole.Guard && u.IsActive && u.LotId == null);
+        var noLotCount = await noLot.CountAsync(cancellationToken);
+        var noLotList = (await noLot.OrderBy(u => u.FullName).Take(AttentionListSize).ToListAsync(cancellationToken))
+            .Select(TripQueries.Person)
+            .ToList();
 
         return new DashboardResponse(
             onTrip,
-            inTransit,
             startsToday.Count,
-            segmentSeconds + transferSeconds,
+            secondsOut,
             freeSpaces,
             perHour,
             new NeedsAttention(
                 overdue.Count,
                 overdue.Take(AttentionListSize).ToList(),
-                overdueTransfers,
                 notAtLotCount,
                 notAtLotList,
                 overCapacity,
-                waiting.TotalCount,
-                waiting.Items,
-                requests.Count,
-                requests.Items),
+                noLotCount,
+                noLotList),
             // Fullest first (lots with no spaces set last), so the lots that need attention lead (D-070).
             activeLots
                 .Select(l => new LotFill(l.Id, l.Name, l.Total.Occupied, l.Total.Capacity))
@@ -131,61 +119,22 @@ public sealed class ReportService(
             .Select(v => new { v.Id, v.RegistrationNumber, Category = v.VehicleType.Category.Name, Type = v.VehicleType.Name, v.Status, v.CurrentLotId })
             .ToListAsync(cancellationToken);
 
-        var activities = new Dictionary<int, ParkingActivity>();
         var trips = await db.Trips.AsNoTracking()
             .Where(t => t.Status == TripStatus.Active)
             .Select(t => new
             {
-                t.Id,
-                t.CurrentVehicleId,
-                Driver = t.CurrentStaff.FullName,
-                Area = t.DestinationLocation.Area.Name,
-                Location = t.DestinationLocation.Name,
-                t.StartedAtUtc,
-                t.ReminderCount,
-                t.NextReminderAtUtc,
-            })
-            .ToListAsync(cancellationToken);
-        foreach (var trip in trips)
-        {
-            activities[trip.CurrentVehicleId] = new ParkingActivity(
-                ParkingActivityKind.Trip,
-                trip.Id,
-                trip.Driver,
-                $"{trip.Area} · {trip.Location}",
-                trip.StartedAtUtc,
-                trip.ReminderCount > 0 || trip.NextReminderAtUtc <= now);
-        }
-
-        var openTransfers = await db.Transfers.AsNoTracking()
-            .Where(t => t.Status == TransferStatus.PendingDeparture || t.Status == TransferStatus.InTransit)
-            .Select(t => new
-            {
-                t.Id,
                 t.VehicleId,
-                t.Status,
-                Driver = t.Driver == null ? null : t.Driver.FullName,
-                ToLot = t.ToLot.Name,
-                t.CreatedAtUtc,
-                t.DepartedAtUtc,
-                t.ReminderCount,
-                t.NextReminderAtUtc,
+                Trip = new ParkingTrip(
+                    t.Id,
+                    t.StartedBy.FullName,
+                    t.OriginLot.Name,
+                    t.StartedAtUtc,
+                    t.ReminderCount > 0 || t.NextReminderAtUtc <= now),
             })
-            .ToListAsync(cancellationToken);
-        foreach (var transfer in openTransfers)
-        {
-            var onTheWay = transfer.Status == TransferStatus.InTransit;
-            activities[transfer.VehicleId] = new ParkingActivity(
-                onTheWay ? ParkingActivityKind.TransferOnTheWay : ParkingActivityKind.TransferWaiting,
-                transfer.Id,
-                transfer.Driver,
-                transfer.ToLot,
-                onTheWay ? transfer.DepartedAtUtc ?? transfer.CreatedAtUtc : transfer.CreatedAtUtc,
-                onTheWay && (transfer.ReminderCount > 0 || transfer.NextReminderAtUtc <= now));
-        }
+            .ToDictionaryAsync(t => t.VehicleId, t => t.Trip, cancellationToken);
 
         var views = vehicles
-            .Select(v => (v.CurrentLotId, v.Status, Vehicle: new ParkingVehicle(v.Id, v.RegistrationNumber, v.Category, v.Type, v.Status, activities.GetValueOrDefault(v.Id))))
+            .Select(v => (v.CurrentLotId, v.Status, Vehicle: new ParkingVehicle(v.Id, v.RegistrationNumber, v.Category, v.Type, v.Status, trips.GetValueOrDefault(v.Id))))
             .ToList();
         var byLot = views.Where(v => v.CurrentLotId != null).ToLookup(v => v.CurrentLotId!.Value, v => v.Vehicle);
         return new ParkingResponse(
@@ -197,117 +146,51 @@ public sealed class ReportService(
             views.Where(v => v.CurrentLotId == null && v.Status != VehicleStatus.Active).Select(v => v.Vehicle).ToList());
     }
 
-    /// <summary>R-1: running hours per vehicle (trip segments plus transfers), split by GST day.</summary>
+    /// <summary>R-1: running hours per vehicle (time out on trips), split by GST day.</summary>
     public async Task<VehicleHoursReport> VehicleHoursAsync(VehicleHoursQuery query, CancellationToken cancellationToken)
     {
         var (start, end) = Range(query);
         var now = Now;
 
-        var segments = db.TripSegments.AsNoTracking()
-            .Where(s => s.StartedAtUtc < end && (s.EndedAtUtc == null || s.EndedAtUtc > start));
-        var moves = db.Transfers.AsNoTracking()
-            .Where(t => t.DepartedAtUtc != null && t.DepartedAtUtc < end && (t.ArrivedAtUtc == null || t.ArrivedAtUtc > start));
+        var trips = db.Trips.AsNoTracking()
+            .Where(t => t.StartedAtUtc < end && (t.EndedAtUtc == null || t.EndedAtUtc > start));
         if (query.LotId is { } lotId)
         {
-            segments = segments.Where(s => s.Trip.OriginLotId == lotId);
-            moves = moves.Where(t => t.FromLotId == lotId);
+            trips = trips.Where(t => t.OriginLotId == lotId);
         }
 
         if (query.VehicleId is { } vehicleId)
         {
-            segments = segments.Where(s => s.VehicleId == vehicleId);
-            moves = moves.Where(t => t.VehicleId == vehicleId);
+            trips = trips.Where(t => t.VehicleId == vehicleId);
         }
 
         if (query.TypeId is { } typeId)
         {
-            segments = segments.Where(s => s.Vehicle.VehicleTypeId == typeId);
-            moves = moves.Where(t => t.Vehicle.VehicleTypeId == typeId);
+            trips = trips.Where(t => t.Vehicle.VehicleTypeId == typeId);
         }
 
         if (query.CategoryId is { } categoryId)
         {
-            segments = segments.Where(s => s.Vehicle.VehicleType.CategoryId == categoryId);
-            moves = moves.Where(t => t.Vehicle.VehicleType.CategoryId == categoryId);
+            trips = trips.Where(t => t.Vehicle.VehicleType.CategoryId == categoryId);
         }
 
-        var tripTimes = await segments
-            .Select(s => new Interval(s.VehicleId, s.StartedAtUtc, s.EndedAtUtc ?? now))
-            .ToListAsync(cancellationToken);
-        var transferTimes = await moves
-            .Select(t => new Interval(t.VehicleId, t.DepartedAtUtc!.Value, t.ArrivedAtUtc ?? now))
+        var times = await trips
+            .Select(t => new Interval(t.VehicleId, t.StartedAtUtc, t.EndedAtUtc ?? now))
             .ToListAsync(cancellationToken);
 
-        var vehicleIds = tripTimes.Concat(transferTimes).Select(i => i.Key).Distinct().ToList();
+        var vehicleIds = times.Select(i => i.Key).Distinct().ToList();
         var vehicles = await db.Vehicles.AsNoTracking()
             .Where(v => vehicleIds.Contains(v.Id))
             .Select(v => new VehicleRef(v.Id, v.RegistrationNumber, v.VehicleType.Category.Name, v.VehicleType.Name))
             .ToDictionaryAsync(v => v.Id, cancellationToken);
 
-        var rows = vehicleIds
-            .Select(id =>
-            {
-                var trips = tripTimes.Where(i => i.Key == id).ToList();
-                var moved = transferTimes.Where(i => i.Key == id).ToList();
-                var tripSeconds = trips.Sum(i => Hours.Overlap(i.Start, i.End, start, end));
-                var transferSeconds = moved.Sum(i => Hours.Overlap(i.Start, i.End, start, end));
-                return new VehicleHoursRow(vehicles[id], tripSeconds, transferSeconds, tripSeconds + transferSeconds, Days(trips.Concat(moved), start, end));
-            })
+        var rows = times
+            .GroupBy(i => i.Key)
+            .Select(g => new VehicleHoursRow(vehicles[g.Key], g.Count(), g.Sum(i => Hours.Overlap(i.Start, i.End, start, end)), Days(g, start, end)))
             .OrderByDescending(r => r.TotalSeconds)
             .ThenBy(r => r.Vehicle.RegistrationNumber)
             .ToList();
         return new VehicleHoursReport(rows.Sum(r => r.TotalSeconds), rows.Count, rows);
-    }
-
-    /// <summary>R-2: hours and activity per staff member (= driver hours, D-020), split by GST day.</summary>
-    public async Task<StaffHoursReport> StaffHoursAsync(StaffHoursQuery query, CancellationToken cancellationToken)
-    {
-        var (start, end) = Range(query);
-        var now = Now;
-
-        var segments = db.TripSegments.AsNoTracking()
-            .Where(s => s.StartedAtUtc < end && (s.EndedAtUtc == null || s.EndedAtUtc > start));
-        var moves = db.Transfers.AsNoTracking()
-            .Where(t => t.DepartedByUserId != null && t.DepartedAtUtc < end && (t.ArrivedAtUtc == null || t.ArrivedAtUtc > start));
-        if (query.StaffId is { } staffId)
-        {
-            segments = segments.Where(s => s.StaffId == staffId);
-            moves = moves.Where(t => t.DepartedByUserId == staffId);
-        }
-
-        var tripTimes = await segments
-            .Select(s => new { Interval = new Interval(s.StaffId, s.StartedAtUtc, s.EndedAtUtc ?? now), s.TripId })
-            .ToListAsync(cancellationToken);
-        var transferTimes = await moves
-            .Select(t => new Interval(t.DepartedByUserId!.Value, t.DepartedAtUtc!.Value, t.ArrivedAtUtc ?? now))
-            .ToListAsync(cancellationToken);
-
-        var staffIds = tripTimes.Select(t => t.Interval.Key).Concat(transferTimes.Select(t => t.Key)).Distinct().ToList();
-        var staff = await db.Users.AsNoTracking()
-            .Where(u => staffIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, cancellationToken);
-
-        var rows = staffIds
-            .Select(id =>
-            {
-                var trips = tripTimes.Where(t => t.Interval.Key == id).ToList();
-                var moved = transferTimes.Where(i => i.Key == id).ToList();
-                var tripSeconds = trips.Sum(t => Hours.Overlap(t.Interval.Start, t.Interval.End, start, end));
-                var transferSeconds = moved.Sum(i => Hours.Overlap(i.Start, i.End, start, end));
-                var user = staff[id];
-                return new StaffHoursRow(
-                    new StaffRef(user.Id, user.LoginId, user.FullName, user.PhotoFileName is null ? null : FileStore.Url(FileKind.StaffPhoto, user.PhotoFileName)),
-                    trips.Select(t => t.TripId).Distinct().Count(),
-                    moved.Count,
-                    tripSeconds,
-                    transferSeconds,
-                    tripSeconds + transferSeconds,
-                    Days(trips.Select(t => t.Interval).Concat(moved), start, end));
-            })
-            .OrderByDescending(r => r.TotalSeconds)
-            .ThenBy(r => r.Staff.FullName)
-            .ToList();
-        return new StaffHoursReport(rows.Sum(r => r.TotalSeconds), rows.Count, rows);
     }
 
     /// <summary>R-3: current occupancy per lot and type, plus vehicle movements in the period.</summary>
@@ -331,10 +214,6 @@ public sealed class ReportService(
             .GroupBy(t => t.OriginLotId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
         var returned = await db.Trips.Where(t => t.Status == TripStatus.Ended && t.ReturnLotId != null && lotIds.Contains(t.ReturnLotId.Value) && t.EndedAtUtc >= start && t.EndedAtUtc < end)
             .GroupBy(t => t.ReturnLotId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
-        var transfersOut = await db.Transfers.Where(t => lotIds.Contains(t.FromLotId) && t.DepartedAtUtc >= start && t.DepartedAtUtc < end)
-            .GroupBy(t => t.FromLotId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
-        var transfersIn = await db.Transfers.Where(t => t.Status == TransferStatus.Completed && lotIds.Contains(t.ToLotId) && t.ArrivedAtUtc >= start && t.ArrivedAtUtc < end)
-            .GroupBy(t => t.ToLotId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
 
         var rows = selected.Select(l => new LotUtilizationRow(
             new LotRef(l.Id, l.Code, l.Name),
@@ -342,19 +221,13 @@ public sealed class ReportService(
             l.Total,
             l.ByType,
             started.GetValueOrDefault(l.Id),
-            returned.GetValueOrDefault(l.Id),
-            transfersOut.GetValueOrDefault(l.Id),
-            transfersIn.GetValueOrDefault(l.Id))).ToList();
+            returned.GetValueOrDefault(l.Id))).ToList();
         return new LotUtilizationReport(from, to, rows);
     }
 
-    /// <summary>R-4: the trip log (including cancelled and handed-over trips), with the trip-list filters.</summary>
-    public Task<PagedResult<TripSummaryResponse>> TripLogAsync(TripQuery query, int adminId, CancellationToken cancellationToken) =>
-        tripQueries.ListAsync(query, adminId, viewerIsAdmin: true, cancellationToken);
-
-    /// <summary>R-5: transfer history.</summary>
-    public Task<PagedResult<TransferResponse>> TransfersAsync(TransferQuery query, CancellationToken cancellationToken) =>
-        transfers.ListAsync(query, cancellationToken);
+    /// <summary>R-4: the trip log (including trips ended by an admin), with the trip-list filters.</summary>
+    public Task<PagedResult<TripSummaryResponse>> TripLogAsync(TripQuery query, CancellationToken cancellationToken) =>
+        tripQueries.ListAsync(query, cancellationToken);
 
     /// <summary>AUD-02: admin changes, newest first, with before/after values.</summary>
     public async Task<PagedResult<AuditLogResponse>> AuditLogsAsync(AuditLogQuery query, CancellationToken cancellationToken)

@@ -3,8 +3,6 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using VehicleManagementDM.Api.BackgroundJobs;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Features.Notifications;
 using VehicleManagementDM.Api.Tests.Infrastructure;
@@ -29,23 +27,23 @@ public sealed class PushTests(ApiFactory factory)
         var world = await TripWorld.CreateAsync(factory);
         var token = NewToken();
 
-        Assert.Equal(HttpStatusCode.NoContent, (await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).StatusCode);
-        Assert.Equal(world.StaffUser.Id, await OwnerOfAsync(token));
+        Assert.Equal(HttpStatusCode.NoContent, (await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).StatusCode);
+        Assert.Equal(world.GuardUser.Id, await OwnerOfAsync(token));
 
         // Someone else signs in on the same phone: the token moves to them.
-        var (other, otherClient) = await world.AnotherStaffAsync();
+        var (other, otherClient) = await world.AnotherGuardAsync();
         (await otherClient.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).EnsureSuccessStatusCode();
         Assert.Equal(other.Id, await OwnerOfAsync(token));
 
         // The first person can no longer remove it; the owner can.
-        Assert.Equal(HttpStatusCode.NoContent, (await world.Staff.SendAsync(Remove(token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await world.Guard.SendAsync(Remove(token))).StatusCode);
         Assert.Equal(other.Id, await OwnerOfAsync(token));
         Assert.Equal(HttpStatusCode.NoContent, (await otherClient.SendAsync(Remove(token))).StatusCode);
         Assert.Null(await OwnerOfAsync(token));
 
         await ApiAssert.ErrorAsync(
-            await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token = "short" }),
+            await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token = "short" }),
             HttpStatusCode.BadRequest,
             ErrorCodes.ValidationFailed);
         Assert.Equal(
@@ -60,21 +58,19 @@ public sealed class PushTests(ApiFactory factory)
         var (phone1, phone2, dead) = (NewToken(), NewToken(), NewToken());
         foreach (var token in new[] { phone1, phone2, dead })
         {
-            (await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).EnsureSuccessStatusCode();
+            (await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token })).EnsureSuccessStatusCode();
         }
 
         factory.Push.InvalidTokens[dead] = true;
         var trip = await world.StartedTripAsync();
-        await factory.WithDbAsync(db => db.Trips.Where(t => t.Id == trip.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.NextReminderAtUtc, DateTime.UtcNow.AddMinutes(-1))));
-        await factory.Services.GetServices<IHostedService>().OfType<ReminderJob>().Single().RunOnceAsync(CancellationToken.None);
+        (await world.Admin.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/admin-end", new { note = "Left at the gate" })).EnsureSuccessStatusCode();
 
         var pushes = await factory.Push.WaitForAsync(p => p.Token == phone1 || p.Token == phone2, count: 2);
         Assert.Equal(new[] { phone1, phone2 }.Order(), pushes.Select(p => p.Token).Order());
         Assert.All(pushes, p =>
         {
-            Assert.Equal(world.StaffUser.Id, p.Message.UserId);
-            Assert.Equal("TripReminder", p.Message.Type);
+            Assert.Equal(world.GuardUser.Id, p.Message.UserId);
+            Assert.Equal("TripEndedByAdmin", p.Message.Type);
             Assert.Equal("Trip", p.Message.TargetType);
             Assert.Equal(trip.Id, p.Message.TargetId);
             Assert.False(string.IsNullOrWhiteSpace(p.Message.Title));
@@ -88,7 +84,7 @@ public sealed class PushTests(ApiFactory factory)
         }
 
         Assert.Null(await OwnerOfAsync(dead));
-        Assert.Equal(world.StaffUser.Id, await OwnerOfAsync(phone1));
+        Assert.Equal(world.GuardUser.Id, await OwnerOfAsync(phone1));
     }
 
     [Fact]
@@ -96,18 +92,18 @@ public sealed class PushTests(ApiFactory factory)
     {
         var world = await TripWorld.CreateAsync(factory);
         var (thisPhone, otherPhone) = (NewToken(), NewToken());
-        (await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token = thisPhone })).EnsureSuccessStatusCode();
-        (await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token = otherPhone })).EnsureSuccessStatusCode();
+        (await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token = thisPhone })).EnsureSuccessStatusCode();
+        (await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token = otherPhone })).EnsureSuccessStatusCode();
 
-        (await world.Staff.PostAsJsonAsync(
+        (await world.Guard.PostAsJsonAsync(
             "/api/v1/auth/change-password",
             new { currentPassword = ApiFactory.DefaultPassword, newPassword = "Changed-Pass-123" })).EnsureSuccessStatusCode();
         Assert.Null(await OwnerOfAsync(thisPhone));
         Assert.Null(await OwnerOfAsync(otherPhone));
 
         // The app registers its own phone again right after the change.
-        (await world.Staff.PutAsJsonAsync("/api/v1/devices/push-token", new { token = thisPhone })).EnsureSuccessStatusCode();
-        Assert.Equal(world.StaffUser.Id, await OwnerOfAsync(thisPhone));
+        (await world.Guard.PutAsJsonAsync("/api/v1/devices/push-token", new { token = thisPhone })).EnsureSuccessStatusCode();
+        Assert.Equal(world.GuardUser.Id, await OwnerOfAsync(thisPhone));
     }
 
     [Theory]
@@ -142,12 +138,12 @@ public sealed class PushTests(ApiFactory factory)
     {
         var created = new DateTime(2026, 12, 5, 15, 30, 0, DateTimeKind.Utc);
         var message = FirebasePushTransport.ToFirebase(
-            "token-1", new PushMessage(7, 42, "TransferCancelled", "Title", "Body", "Transfer", 9, created));
+            "token-1", new PushMessage(7, 42, "TripEndedByAdmin", "Title", "Body", "Trip", 9, created));
 
         // Without it the SDK sends year 0001 and Android shows and sorts the notice by that.
         Assert.Equal(created, message.Android.Notification.EventTimestamp);
         Assert.Equal(FirebasePushTransport.AndroidChannelId, message.Android.Notification.ChannelId);
         Assert.Equal("n42", message.Android.Notification.Tag);
-        Assert.Equal(("7", "Transfer", "9"), (message.Data["userId"], message.Data["targetType"], message.Data["targetId"]));
+        Assert.Equal(("7", "Trip", "9"), (message.Data["userId"], message.Data["targetType"], message.Data["targetId"]));
     }
 }

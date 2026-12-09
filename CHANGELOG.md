@@ -2,6 +2,18 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-12-08 — v2.0.0: Guard rework (D-072–D-075)
+
+- **Roles:** Staff renamed Guard everywhere (`UserRole.Guard`, `guards` endpoints, `guardIdPrefix`, `minGuardAppVersion`). Each guard has one lot (`Users.LotId`, required in the guard form, must be active). Driving licence removed.
+- **API, trips:** `GET vehicles/lookup` tells Out (no open trip) from In (open trip) at the guard's lot, with the block reason, whether the vehicle moves to the guard's lot first, the open trip and free spaces for its type. `POST trips` starts (guard's signature only; a vehicle at another lot or none is moved to the guard's lot and the trip records where from). `POST trips/{id}/end` ends any open trip and returns the vehicle to the ending guard's lot (full lot = warning). `GET trips/mine`: open trips the guard started and those ended today. Guards can have any number of open trips. A guard with no lot gets `GUARD_HAS_NO_LOT`; an inactive lot `LOT_INACTIVE`. A trip's signature can be viewed by admins and by the guards who started or ended it (same rule as the trip detail).
+- **API, removed:** transfers, swap, cancel, hand-over, emergency requests, destinations (areas, locations), the Staff hours report, trip segments (D-073: the vehicle, starting guard and signature are on `Trips`), the Cancelled status, transfer and guard reminders. Overdue reminders go to admins only; admin end (D-063) notifies the guard who started the trip.
+- **Migration `GuardRework`** (D-075): converts existing data (staff → guards with no lot, sessions ended; cancelled trips → ended by admin with the reason as note; one vehicle per trip; transfers, requests, destinations and removed notification types deleted) and sets both minimum app versions to 2.0.0. Irreversible: back up first (`DEPLOYMENT.md`, "Release v2.0.0").
+- **DM Guard 2.0.0 (+2008)**, replaces DM Staff (same app ID): tabs Scan · Trips · Lots · Profile. The Scan tab is the camera (runs only while in front); scan or type a plate → Vehicle (Out: Start trip → sign → back to the scanner; In: open trip, free spaces, End trip → back to the scanner); the last action shows on the scanner. No lot → "No lot set for you yet" with Check again. Trips: Open / Today. Lots: your lot first. Old Home, active trip, end trip, swap, emergency request and transfer screens deleted.
+- **DM Admin 2.0.0 (+7):** Guards replace Staff (lot filter, "No lot" badge, lot picker in the form); Transfers, Requests and Destinations screens and the Staff hours report deleted; dashboard tile "Overdue now" and "Guards without a lot"; Live shows trips and parking; trip log filter by guard.
+- **dm_core:** models and repos for the guard API; trip segment, transfer and request widgets removed.
+- **Tools:** `seed-test-data.ps1` creates two guards (one per test lot) and no destinations.
+- Tests: 148 backend (incl. the migration run on old-shape data), 87 Flutter (dm_core 45, DM Guard 12, DM Admin 30).
+
 ## 2026-12-08 — Profile header (D-071)
 
 - Both apps: the own-profile page starts with a round photo with a pencil badge, the name and role centred below (was a green card with the photo on the left). Tap the photo or pencil to take, choose or remove a photo.

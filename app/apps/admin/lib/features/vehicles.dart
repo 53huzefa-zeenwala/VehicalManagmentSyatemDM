@@ -240,9 +240,9 @@ class VehicleDetailScreen extends ConsumerWidget {
                 leading: Icon(s == v.status ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded),
                 title: Text(vehicleStatusLabel(s)),
                 subtitle: Text(switch (s) {
-                  VehicleStatus.available => 'Staff can start trips with it',
+                  VehicleStatus.available => 'Guards can scan it Out on a trip',
                   VehicleStatus.underMaintenance => 'Blocked for trips until it is available again',
-                  _ => 'Out of service; hidden from staff',
+                  _ => 'Out of service; guards can’t scan it Out',
                 }),
                 onTap: () => Navigator.of(context).pop(s),
               ),
@@ -367,7 +367,7 @@ class VehicleDetailScreen extends ConsumerWidget {
                       KeyValueRow('Type', '${v.category} · ${v.type}'),
                       KeyValueRow('Brand · model', '${v.brand} ${v.model}'),
                       KeyValueRow('Colour', v.colour),
-                      KeyValueRow('Parked at', v.isNotAtLot ? 'Not at a lot' : (v.currentLot?.name ?? 'Out on a trip or transfer')),
+                      KeyValueRow('Parked at', v.isNotAtLot ? 'Not at a lot' : (v.currentLot?.name ?? 'Out on a trip')),
                       if (v.createdAtUtc != null) KeyValueRow('Added', Gst.dateTime(v.createdAtUtc!)),
                     ],
                   ),
@@ -406,13 +406,6 @@ class VehicleDetailScreen extends ConsumerWidget {
                       onPressed: () => context.push('/vehicles/$id/label'),
                       icon: const Icon(Icons.qr_code_2_rounded),
                       label: const Text('QR label'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: v.status == VehicleStatus.available && v.currentLot != null
-                          ? () => context.push('/transfers/new', extra: v)
-                          : null,
-                      icon: const Icon(Icons.local_shipping_rounded),
-                      label: const Text('Transfer'),
                     ),
                   ],
                 ),
@@ -466,9 +459,8 @@ class _HistoryState extends ConsumerState<_History> {
           children: [
             for (final entry in items)
               InkWell(
-                onTap: switch ((entry.tripId, entry.transferId)) {
-                  (final int tripId, _) => () => context.push('/trips/$tripId'),
-                  (_, final int transferId) => () => context.push('/transfers/$transferId'),
+                onTap: switch (entry.tripId) {
+                  final int tripId => () => context.push('/trips/$tripId'),
                   _ => null,
                 },
                 child: Padding(
@@ -479,7 +471,6 @@ class _HistoryState extends ConsumerState<_History> {
                       Icon(
                         switch (entry.kind) {
                           'Trip' => Icons.route_rounded,
-                          'Transfer' => Icons.local_shipping_rounded,
                           _ => Icons.edit_note_rounded,
                         },
                         size: 20,

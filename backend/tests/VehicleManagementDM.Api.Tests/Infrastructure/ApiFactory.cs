@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VehicleManagementDM.Api.Common.Auth;
@@ -19,7 +20,7 @@ namespace VehicleManagementDM.Api.Tests.Infrastructure;
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string AdminPassword = "Admin-Test-Pass-1";
-    public const string DefaultPassword = "Staff-Test-Pass-1";
+    public const string DefaultPassword = "Guard-Test-Pass-1";
 
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(3);
 
@@ -69,8 +70,24 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             using var timeout = new CancellationTokenSource(StartupTimeout);
             await Services.GetRequiredService<DatabaseReadiness>().WaitAsync(timeout.Token);
+            Assert.Equal(("2.0.0", "2.0.0"), await MigratedMinimumsAsync());
+
+            // The GuardRework migration sets 2.0.0 minimums to block old Staff apps; tests send no version by default.
+            await WithDbAsync(async (db, services) =>
+            {
+                await db.AppSettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.MinGuardAppVersion, (string?)null).SetProperty(x => x.MinAdminAppVersion, (string?)null));
+                services.GetRequiredService<AppVersionGate>().Invalidate();
+                return 0;
+            });
         }
     }
+
+    private Task<(string?, string?)> MigratedMinimumsAsync() =>
+        WithDbAsync(async (db, _) =>
+        {
+            var settings = await db.AppSettings.AsNoTracking().SingleAsync();
+            return (settings.MinGuardAppVersion, settings.MinAdminAppVersion);
+        });
 
     async Task IAsyncLifetime.DisposeAsync()
     {
@@ -125,8 +142,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             return true;
         });
 
-    /// <summary>Creates an account directly in the database (account endpoints arrive in M2).</summary>
-    public Task<User> CreateUserAsync(UserRole role, string password = DefaultPassword, bool isActive = true) =>
+    /// <summary>Creates an account directly in the database; <paramref name="lotId"/> is a guard's lot.</summary>
+    public Task<User> CreateUserAsync(UserRole role, string password = DefaultPassword, bool isActive = true, int? lotId = null) =>
         WithDbAsync(async (db, services) =>
         {
             var user = new User
@@ -135,7 +152,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 LoginId = await services.GetRequiredService<LoginIdGenerator>().NextAsync(role, CancellationToken.None),
                 FullName = $"Test {role}",
                 Mobile = "+971500000002",
-                LicenceNumber = role == UserRole.Staff ? "LIC-TEST" : null,
+                LotId = lotId,
                 IsActive = isActive,
                 Password = password,
             };

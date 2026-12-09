@@ -22,15 +22,14 @@
       '<span class="ic"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f" style="font-size:24px">battery_full</span></span>';
   });
 
-  // null = raised centre Scan button (staff only; admins don't scan, D-021/D-022).
+  // Guard tabs open on Scan (D-072); admins don't scan (D-021).
   var TABS = {
-    staff: [['home', 'home', 'Home'], ['trips', 'route', 'Trips'], null, ['lots', 'local_parking', 'Lots'], ['profile', 'person', 'Profile']],
+    guard: [['scan', 'qr_code_scanner', 'Scan'], ['trips', 'route', 'Trips'], ['lots', 'local_parking', 'Lots'], ['profile', 'person', 'Profile']],
     admin: [['dash', 'space_dashboard', 'Dashboard'], ['live', 'sensors', 'Live'], ['manage', 'tune', 'Manage'], ['reports', 'bar_chart', 'Reports']]
   };
   document.querySelectorAll('[data-tabs]').forEach(function (slot) {
     var parts = slot.getAttribute('data-tabs').split(':');
     var html = TABS[parts[0]].map(function (t) {
-      if (!t) return '<div class="fab"><span><span class="ms">qr_code_scanner</span></span></div>';
       return '<div class="tab' + (t[0] === parts[1] ? ' on' : '') + '"><span class="ms">' + t[1] + '</span>' + t[2] + '</div>';
     }).join('');
     slot.outerHTML = '<div class="tabbar">' + html + '</div><div class="homeind"></div>';

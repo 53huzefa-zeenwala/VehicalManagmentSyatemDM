@@ -1,7 +1,7 @@
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-// Data loads when a screen opens and on pull to refresh. The Dashboard, Live (trips, transfers, parking) and Lot
+// Data loads when a screen opens and on pull to refresh. The Dashboard, Live (trips, parking) and Lot
 // utilisation also reload every 30 s while on screen (D-065, `LiveRefresh`); nothing else polls (D-035). After an
 // edit, the screen invalidates the providers whose data changed.
 
@@ -28,16 +28,6 @@ final liveTripsProvider = FutureProvider.autoDispose<List<TripSummary>>((ref) {
   return ref.watch(adminReposProvider).liveTrips(lotId: filter.lotId, typeId: filter.typeId);
 });
 
-/// Open transfers for Live (A-03): waiting to depart and on the way.
-final openTransfersProvider = FutureProvider.autoDispose<(List<Transfer>, List<Transfer>)>((ref) async {
-  final repos = ref.watch(adminReposProvider);
-  final results = await Future.wait([
-    repos.transfers(status: TransferStatus.pendingDeparture),
-    repos.transfers(status: TransferStatus.inTransit),
-  ]);
-  return (results[0].items, results[1].items);
-});
-
 /// Live parking (D-065): lots with their vehicles, vehicles on a trip and not at a lot.
 final parkingProvider = FutureProvider.autoDispose<Parking>((ref) => ref.watch(adminReposProvider).parking());
 
@@ -48,14 +38,10 @@ final lotUtilizationProvider = FutureProvider.autoDispose.family<LotUtilizationR
 
 final tripProvider = FutureProvider.autoDispose.family<TripDetail, int>((ref, id) => ref.watch(reposProvider).trip(id));
 
-final transferProvider = FutureProvider.autoDispose.family<Transfer, int>(
-  (ref, id) => ref.watch(reposProvider).transfer(id),
-);
-
 /// Every lot, inactive ones included (Manage, filters).
 final allLotsProvider = FutureProvider.autoDispose<List<Lot>>((ref) => ref.watch(adminReposProvider).lots());
 
-/// Active lots only (pickers: new vehicle, transfer, place a vehicle).
+/// Active lots only (pickers: new vehicle, a guard's lot, place a vehicle).
 final activeLotsProvider = FutureProvider.autoDispose<List<Lot>>(
   (ref) async => (await ref.watch(allLotsProvider.future)).where((l) => l.isActive).toList(),
 );
@@ -67,19 +53,15 @@ final categoriesProvider = FutureProvider.autoDispose<List<VehicleCategory>>(
   (ref) => ref.watch(adminReposProvider).categories(),
 );
 
-final areasProvider = FutureProvider.autoDispose<List<Area>>((ref) => ref.watch(adminReposProvider).areas());
-
 final vehicleProvider = FutureProvider.autoDispose.family<VehicleDetail, int>(
   (ref, id) => ref.watch(adminReposProvider).vehicle(id),
 );
 
-final staffMemberProvider = FutureProvider.autoDispose.family<StaffMember, int>(
-  (ref, id) => ref.watch(adminReposProvider).staffMember(id),
-);
+final guardProvider = FutureProvider.autoDispose.family<Guard, int>((ref, id) => ref.watch(adminReposProvider).guard(id));
 
-/// Profiles (roadmap part 6): last seen, app version, lock-out, activity, latest trips and transfers.
-final staffProfileProvider = FutureProvider.autoDispose.family<Profile, int>(
-  (ref, id) => ref.watch(adminReposProvider).staffProfile(id),
+/// Profiles (roadmap part 6): last seen, app version, lock-out, activity, latest trips.
+final guardProfileProvider = FutureProvider.autoDispose.family<Profile, int>(
+  (ref, id) => ref.watch(adminReposProvider).guardProfile(id),
 );
 
 final adminProfileProvider = FutureProvider.autoDispose.family<Profile, int>(

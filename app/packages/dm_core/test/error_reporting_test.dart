@@ -31,7 +31,7 @@ void main() {
 
   test('record IDs are grouped out of endpoints and screens', () {
     expect(ErrorReporting.normalizePath('trips/123/end'), 'trips/:id/end');
-    expect(ErrorReporting.normalizePath('/transfers/7'), '/transfers/:id');
+    expect(ErrorReporting.normalizePath('/guards/7'), '/guards/:id');
     expect(ErrorReporting.normalizePath('vehicles/by-qr?qr=ABC'), 'vehicles/by-qr');
     expect(ErrorReporting.normalizePath('settings/app-versions'), 'settings/app-versions');
   });

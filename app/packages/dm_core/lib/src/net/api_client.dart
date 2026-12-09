@@ -99,7 +99,7 @@ class ApiClient {
   Future<void> deleteNoContent(String path, {Object? body}) =>
       _send(() => _dio.delete<Object?>(path, data: body), (_) {});
 
-  /// Multipart upload of one file (field `file`), e.g. a vehicle or staff photo.
+  /// Multipart upload of one file (field `file`), e.g. a vehicle or guard photo.
   Future<T> upload<T>(
     String path, {
     required List<int> bytes,

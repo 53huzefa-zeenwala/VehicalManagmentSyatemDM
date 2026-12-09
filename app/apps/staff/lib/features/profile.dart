@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// S-24: photo (set or removed by the driver, D-068), details, driving licence, status, app version, activity this month and all time, latest trips and
-/// transfers (roadmap part 6), theme, change password, log out. No assigned lots: staff aren't tied to lots (D-047).
+/// G-07: photo (set or removed by the guard, D-068), details, lot, status, activity this month and all time, latest
+/// trips, theme, change password, log out.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -33,7 +33,7 @@ class ProfileScreen extends ConsumerWidget {
         children: [
           ProfileHeader(
             name: me.fullName,
-            subtitle: 'Staff · driver · ${me.loginId}',
+            subtitle: 'Guard · ${me.loginId}',
             photoUrl: me.photoUrl,
             upload: (bytes) => _savePhoto(ref, (repos) => repos.uploadMyPhoto(bytes)),
             remove: () => _savePhoto(ref, (repos) => repos.removeMyPhoto()),
@@ -44,7 +44,6 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 KeyValueRow('Mobile', me.mobile),
                 if (me.email != null) KeyValueRow('Email', me.email!),
-                KeyValueRow('Driving licence', me.licenceNumber ?? '—'),
               ],
             ),
           ),
@@ -53,7 +52,6 @@ class ProfileScreen extends ConsumerWidget {
               profile: value,
               own: true,
               onOpenTrip: (id) => context.push('/trips/$id'),
-              onOpenTransfer: (id) => context.push('/transfers/$id'),
             ),
             AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(myProfileProvider)),
             _ => const SkeletonList(count: 3, height: 70),
@@ -97,7 +95,7 @@ class ProfileScreen extends ConsumerWidget {
             label: const Text('Log out'),
           ),
           const SizedBox(height: 12),
-          Center(child: Text('DM Staff ${AppConfig.appVersion}', style: context.text.labelSmall)),
+          Center(child: Text('DM Guard ${AppConfig.appVersion}', style: context.text.labelSmall)),
         ],
       ),
     );

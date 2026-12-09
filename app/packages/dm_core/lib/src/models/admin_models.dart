@@ -58,7 +58,7 @@ class VehicleDetail {
   final String? photoUrl;
   final VehicleStatus status;
 
-  /// Null when the vehicle is out (trip or transfer) or "Not at a lot".
+  /// Null when the vehicle is out on a trip or "Not at a lot".
   final LotRef? currentLot;
 
   /// Left somewhere other than a lot; an admin places it at a lot (VEH-05).
@@ -71,7 +71,7 @@ class VehicleDetail {
   VehicleRef get ref => VehicleRef(id: id, registrationNumber: registrationNumber, category: category, type: type);
 }
 
-/// One line of `GET vehicles/{id}/history`. Kind: Trip, Transfer, or an admin action
+/// One line of `GET vehicles/{id}/history`. Kind: Trip, or an admin action
 /// (Create, Update, StatusChange, LocationResolve).
 class VehicleHistoryEntry {
   const VehicleHistoryEntry({
@@ -81,7 +81,6 @@ class VehicleHistoryEntry {
     this.endedAtUtc,
     this.durationSeconds,
     this.tripId,
-    this.transferId,
   });
 
   factory VehicleHistoryEntry.fromJson(Json json) => VehicleHistoryEntry(
@@ -91,7 +90,6 @@ class VehicleHistoryEntry {
     description: str(json, 'description'),
     durationSeconds: intOrNull(json, 'durationSeconds'),
     tripId: intOrNull(json, 'tripId'),
-    transferId: intOrNull(json, 'transferId'),
   );
 
   final DateTime atUtc;
@@ -100,7 +98,6 @@ class VehicleHistoryEntry {
   final String description;
   final int? durationSeconds;
   final int? tripId;
-  final int? transferId;
 }
 
 /// `GET vehicles/qr-labels`: what the app needs to draw a QR label (D-040).
@@ -156,32 +153,30 @@ class VehicleCategory {
   final List<VehicleTypeItem> types;
 }
 
-/// A staff account (driver), `GET staff/{id}`.
-class StaffMember {
-  const StaffMember({
+/// A guard account, `GET guards/{id}`.
+class Guard {
+  const Guard({
     required this.id,
     required this.loginId,
     required this.fullName,
     required this.mobile,
-    required this.licenceNumber,
     required this.isActive,
     required this.rowVersion,
-    this.isBusy = false,
     this.email,
     this.photoUrl,
+    this.lot,
     this.createdAtUtc,
   });
 
-  factory StaffMember.fromJson(Json json) => StaffMember(
+  factory Guard.fromJson(Json json) => Guard(
     id: integer(json, 'id'),
     loginId: str(json, 'loginId'),
     fullName: str(json, 'fullName'),
     mobile: str(json, 'mobile'),
     email: strOrNull(json, 'email'),
-    licenceNumber: str(json, 'licenceNumber'),
     photoUrl: strOrNull(json, 'photoUrl'),
+    lot: LotRef.maybe(json['lot']),
     isActive: boolean(json, 'isActive'),
-    isBusy: boolean(json, 'isBusy'),
     createdAtUtc: utcOrNull(json, 'createdAtUtc'),
     rowVersion: str(json, 'rowVersion'),
   );
@@ -191,12 +186,11 @@ class StaffMember {
   final String fullName;
   final String mobile;
   final String? email;
-  final String licenceNumber;
   final String? photoUrl;
-  final bool isActive;
 
-  /// On a trip or driving a transfer right now (D-026).
-  final bool isBusy;
+  /// The lot the guard works at (D-072); null until an admin sets it (accounts from before 2.0).
+  final LotRef? lot;
+  final bool isActive;
   final DateTime? createdAtUtc;
   final String rowVersion;
 }
@@ -238,46 +232,31 @@ class AdminAccount {
   final String rowVersion;
 }
 
-/// `GET staff/{id}/trips`: the trips a staff member took part in and their hours in the range (STF-03).
-class StaffTrips {
-  const StaffTrips({required this.staff, required this.totalSeconds, required this.trips});
-
-  factory StaffTrips.fromJson(Json json) => StaffTrips(
-    staff: StaffRef.fromJson(asJson(json['staff'])),
-    totalSeconds: integer(json, 'totalSeconds'),
-    trips: PagedResult.fromJson(asJson(json['trips']), TripSummary.fromJson),
-  );
-
-  final StaffRef staff;
-  final int totalSeconds;
-  final PagedResult<TripSummary> trips;
-}
-
 /// `GET settings` (SET-01).
 class AppSettings {
   const AppSettings({
-    required this.staffIdPrefix,
+    required this.guardIdPrefix,
     required this.reminderRepeatMinutes,
     required this.rowVersion,
-    this.minStaffAppVersion,
+    this.minGuardAppVersion,
     this.minAdminAppVersion,
   });
 
   factory AppSettings.fromJson(Json json) => AppSettings(
-    staffIdPrefix: str(json, 'staffIdPrefix'),
+    guardIdPrefix: str(json, 'guardIdPrefix'),
     reminderRepeatMinutes: integer(json, 'reminderRepeatMinutes'),
-    minStaffAppVersion: strOrNull(json, 'minStaffAppVersion'),
+    minGuardAppVersion: strOrNull(json, 'minGuardAppVersion'),
     minAdminAppVersion: strOrNull(json, 'minAdminAppVersion'),
     rowVersion: str(json, 'rowVersion'),
   );
 
-  final String staffIdPrefix;
+  final String guardIdPrefix;
 
-  /// Minutes between reminders once a trip or transfer is overdue (from the end of the day it started, D-069).
+  /// Minutes between reminders once a trip is overdue (from the end of the day it started, D-069).
   final int reminderRepeatMinutes;
 
-  /// Oldest DM Staff / DM Admin version allowed (D-058); null = no minimum.
-  final String? minStaffAppVersion;
+  /// Oldest DM Guard / DM Admin version allowed (D-058); null = no minimum.
+  final String? minGuardAppVersion;
   final String? minAdminAppVersion;
   final String rowVersion;
 }
@@ -310,17 +289,17 @@ class VersionUsage {
 /// `GET settings/app-versions` (D-058): versions in use per app, newest first, and how many active people have
 /// not reported one yet (not signed in since, or an older app). A minimum is always picked from these.
 class AppVersions {
-  const AppVersions({required this.staff, required this.staffNotSeen, required this.admin, required this.adminNotSeen});
+  const AppVersions({required this.guard, required this.guardNotSeen, required this.admin, required this.adminNotSeen});
 
   factory AppVersions.fromJson(Json json) => AppVersions(
-    staff: (json['staff'] as List? ?? const []).map((e) => VersionUsage.fromJson(asJson(e))).toList(),
-    staffNotSeen: integer(json, 'staffNotSeen'),
-    admin: (json['admin'] as List? ?? const []).map((e) => VersionUsage.fromJson(asJson(e))).toList(),
+    guard: asList(json['guard'], VersionUsage.fromJson),
+    guardNotSeen: integer(json, 'guardNotSeen'),
+    admin: asList(json['admin'], VersionUsage.fromJson),
     adminNotSeen: integer(json, 'adminNotSeen'),
   );
 
-  final List<VersionUsage> staff;
-  final int staffNotSeen;
+  final List<VersionUsage> guard;
+  final int guardNotSeen;
   final List<VersionUsage> admin;
   final int adminNotSeen;
 }
@@ -341,7 +320,7 @@ class AuditEntry {
   factory AuditEntry.fromJson(Json json) => AuditEntry(
     id: integer(json, 'id'),
     atUtc: utc(json, 'atUtc'),
-    user: StaffRef.fromJson(asJson(json['user'])),
+    user: PersonRef.fromJson(asJson(json['user'])),
     action: str(json, 'action'),
     entityType: str(json, 'entityType'),
     entityId: integer(json, 'entityId'),
@@ -351,7 +330,7 @@ class AuditEntry {
 
   final int id;
   final DateTime atUtc;
-  final StaffRef user;
+  final PersonRef user;
   final String action;
   final String entityType;
   final int entityId;
@@ -391,40 +370,29 @@ class LotAttention {
 
 // ----- Parking (D-065) -----
 
-enum ParkingActivityKind { trip, transferWaiting, transferOnTheWay }
-
-/// What a vehicle is doing now: out on a trip, or in a transfer (waiting to depart or on the way).
-class ParkingActivity {
-  const ParkingActivity({
-    required this.kind,
+/// The trip a vehicle is out on: who sent it out, from where, since when.
+class ParkingTrip {
+  const ParkingTrip({
     required this.id,
-    required this.place,
-    required this.sinceUtc,
-    this.driver,
+    required this.startedBy,
+    required this.originLot,
+    required this.startedAtUtc,
     this.isOverdue = false,
   });
 
-  factory ParkingActivity.fromJson(Json json) => ParkingActivity(
-    kind: enumOf(ParkingActivityKind.values, json['kind'], ParkingActivityKind.trip),
+  factory ParkingTrip.fromJson(Json json) => ParkingTrip(
     id: integer(json, 'id'),
-    driver: strOrNull(json, 'driver'),
-    place: str(json, 'place'),
-    sinceUtc: utc(json, 'sinceUtc'),
-    isOverdue: json['isOverdue'] as bool? ?? false,
+    startedBy: str(json, 'startedBy'),
+    originLot: str(json, 'originLot'),
+    startedAtUtc: utc(json, 'startedAtUtc'),
+    isOverdue: boolean(json, 'isOverdue'),
   );
 
-  final ParkingActivityKind kind;
-
-  /// The trip or transfer.
   final int id;
-  final String? driver;
-
-  /// A trip's destination, or the lot a transfer goes to.
-  final String place;
-  final DateTime sinceUtc;
+  final String startedBy;
+  final String originLot;
+  final DateTime startedAtUtc;
   final bool isOverdue;
-
-  bool get isTrip => kind == ParkingActivityKind.trip;
 }
 
 class ParkingVehicle {
@@ -434,7 +402,7 @@ class ParkingVehicle {
     required this.category,
     required this.type,
     required this.status,
-    this.activity,
+    this.trip,
   });
 
   factory ParkingVehicle.fromJson(Json json) => ParkingVehicle(
@@ -443,7 +411,7 @@ class ParkingVehicle {
     category: str(json, 'category'),
     type: str(json, 'type'),
     status: enumOf(VehicleStatus.values, json['status'], VehicleStatus.inactive),
-    activity: json['activity'] == null ? null : ParkingActivity.fromJson(asJson(json['activity'])),
+    trip: json['trip'] == null ? null : ParkingTrip.fromJson(asJson(json['trip'])),
   );
 
   final int id;
@@ -451,10 +419,12 @@ class ParkingVehicle {
   final String category;
   final String type;
   final VehicleStatus status;
-  final ParkingActivity? activity;
+
+  /// Set for a vehicle out on a trip.
+  final ParkingTrip? trip;
 }
 
-/// A lot with its occupancy and the vehicles counted there (a vehicle leaving by transfer counts until it arrives).
+/// A lot with its occupancy and the vehicles parked there.
 class ParkingLotView {
   const ParkingLotView({
     required this.lot,
@@ -492,66 +462,46 @@ class Parking {
   final List<ParkingLotView> lots;
   final List<ParkingVehicle> onTrip;
   final List<ParkingVehicle> notAtLot;
-
-  /// Vehicles in a transfer (waiting to depart or on the way); they still count at their lot.
-  int get inTransfer =>
-      lots.fold(0, (sum, lot) => sum + lot.vehicles.where((v) => v.activity != null && !v.activity!.isTrip).length);
 }
 
 class NeedsAttention {
   const NeedsAttention({
     required this.overdueTrips,
     required this.overdueTripList,
-    required this.overdueTransfers,
     required this.vehiclesNotAtLot,
     required this.vehiclesNotAtLotList,
     required this.lotsOverCapacity,
-    required this.transfersWaiting,
-    required this.transfersWaitingList,
-    this.openRequests = 0,
-    this.openRequestList = const [],
+    required this.guardsWithoutLot,
+    required this.guardsWithoutLotList,
   });
 
   factory NeedsAttention.fromJson(Json json) => NeedsAttention(
     overdueTrips: integer(json, 'overdueTrips'),
     overdueTripList: asList(json['overdueTripList'], TripSummary.fromJson),
-    overdueTransfers: integer(json, 'overdueTransfers'),
     vehiclesNotAtLot: integer(json, 'vehiclesNotAtLot'),
     vehiclesNotAtLotList: asList(json['vehiclesNotAtLotList'], VehicleRef.fromJson),
     lotsOverCapacity: asList(json['lotsOverCapacity'], LotAttention.fromJson),
-    transfersWaiting: integer(json, 'transfersWaiting'),
-    transfersWaitingList: asList(json['transfersWaitingList'], Transfer.fromJson),
-    openRequests: integer(json, 'openRequests'),
-    openRequestList: asList(json['openRequestList'], TripRequestInfo.fromJson),
+    guardsWithoutLot: integer(json, 'guardsWithoutLot'),
+    guardsWithoutLotList: asList(json['guardsWithoutLotList'], PersonRef.fromJson),
   );
 
   final int overdueTrips;
   final List<TripSummary> overdueTripList;
-  final int overdueTransfers;
   final int vehiclesNotAtLot;
   final List<VehicleRef> vehiclesNotAtLotList;
   final List<LotAttention> lotsOverCapacity;
-  final int transfersWaiting;
-  final List<Transfer> transfersWaitingList;
 
-  /// Drivers' emergency requests waiting for an admin, oldest first (D-064).
-  final int openRequests;
-  final List<TripRequestInfo> openRequestList;
+  /// Active guards whose lot isn't set: they can't scan until an admin sets it (D-072).
+  final int guardsWithoutLot;
+  final List<PersonRef> guardsWithoutLotList;
 
-  bool get isEmpty =>
-      openRequests == 0 &&
-      overdueTrips == 0 &&
-      overdueTransfers == 0 &&
-      vehiclesNotAtLot == 0 &&
-      lotsOverCapacity.isEmpty &&
-      transfersWaiting == 0;
+  bool get isEmpty => overdueTrips == 0 && vehiclesNotAtLot == 0 && lotsOverCapacity.isEmpty && guardsWithoutLot == 0;
 }
 
 /// `GET dashboard` (A-01, RPT-01): today's figures (GST day) and what needs attention.
 class Dashboard {
   const Dashboard({
     required this.onTripNow,
-    required this.transfersInTransit,
     required this.tripsToday,
     required this.secondsOutToday,
     required this.freeSpaces,
@@ -562,7 +512,6 @@ class Dashboard {
 
   factory Dashboard.fromJson(Json json) => Dashboard(
     onTripNow: integer(json, 'onTripNow'),
-    transfersInTransit: integer(json, 'transfersInTransit'),
     tripsToday: integer(json, 'tripsToday'),
     secondsOutToday: integer(json, 'secondsOutToday'),
     freeSpaces: integer(json, 'freeSpaces'),
@@ -572,14 +521,13 @@ class Dashboard {
   );
 
   final int onTripNow;
-  final int transfersInTransit;
   final int tripsToday;
   final int secondsOutToday;
   final int freeSpaces;
   final List<HourCount> tripsPerHourToday;
   final NeedsAttention needsAttention;
 
-  /// Active lots, fullest first (D-070). Empty from an API before 1.1.2.
+  /// Active lots, fullest first (D-070).
   final List<LotFill> lotFill;
 }
 
@@ -615,26 +563,19 @@ class DaySeconds {
   final int seconds;
 }
 
+/// A vehicle's time out on trips in the range ([trips]: trips overlapping it), split by GST day.
 class VehicleHoursRow {
-  const VehicleHoursRow({
-    required this.vehicle,
-    required this.tripSeconds,
-    required this.transferSeconds,
-    required this.totalSeconds,
-    required this.days,
-  });
+  const VehicleHoursRow({required this.vehicle, required this.trips, required this.totalSeconds, required this.days});
 
   factory VehicleHoursRow.fromJson(Json json) => VehicleHoursRow(
     vehicle: VehicleRef.fromJson(asJson(json['vehicle'])),
-    tripSeconds: integer(json, 'tripSeconds'),
-    transferSeconds: integer(json, 'transferSeconds'),
+    trips: integer(json, 'trips'),
     totalSeconds: integer(json, 'totalSeconds'),
     days: asList(json['days'], DaySeconds.fromJson),
   );
 
   final VehicleRef vehicle;
-  final int tripSeconds;
-  final int transferSeconds;
+  final int trips;
   final int totalSeconds;
   final List<DaySeconds> days;
 }
@@ -654,51 +595,6 @@ class VehicleHoursReport {
   final List<VehicleHoursRow> rows;
 }
 
-class StaffHoursRow {
-  const StaffHoursRow({
-    required this.staff,
-    required this.trips,
-    required this.transfers,
-    required this.tripSeconds,
-    required this.transferSeconds,
-    required this.totalSeconds,
-    required this.days,
-  });
-
-  factory StaffHoursRow.fromJson(Json json) => StaffHoursRow(
-    staff: StaffRef.fromJson(asJson(json['staff'])),
-    trips: integer(json, 'trips'),
-    transfers: integer(json, 'transfers'),
-    tripSeconds: integer(json, 'tripSeconds'),
-    transferSeconds: integer(json, 'transferSeconds'),
-    totalSeconds: integer(json, 'totalSeconds'),
-    days: asList(json['days'], DaySeconds.fromJson),
-  );
-
-  final StaffRef staff;
-  final int trips;
-  final int transfers;
-  final int tripSeconds;
-  final int transferSeconds;
-  final int totalSeconds;
-  final List<DaySeconds> days;
-}
-
-/// R-2 staff (driver) hours.
-class StaffHoursReport {
-  const StaffHoursReport({required this.totalSeconds, required this.staff, required this.rows});
-
-  factory StaffHoursReport.fromJson(Json json) => StaffHoursReport(
-    totalSeconds: integer(json, 'totalSeconds'),
-    staff: integer(json, 'staff'),
-    rows: asList(json['rows'], StaffHoursRow.fromJson),
-  );
-
-  final int totalSeconds;
-  final int staff;
-  final List<StaffHoursRow> rows;
-}
-
 class LotUtilizationRow {
   const LotUtilizationRow({
     required this.lot,
@@ -707,8 +603,6 @@ class LotUtilizationRow {
     required this.byType,
     required this.tripsStarted,
     required this.tripsReturned,
-    required this.transfersOut,
-    required this.transfersIn,
   });
 
   factory LotUtilizationRow.fromJson(Json json) => LotUtilizationRow(
@@ -718,8 +612,6 @@ class LotUtilizationRow {
     byType: asList(json['byType'], LotTypeOccupancy.fromJson),
     tripsStarted: integer(json, 'tripsStarted'),
     tripsReturned: integer(json, 'tripsReturned'),
-    transfersOut: integer(json, 'transfersOut'),
-    transfersIn: integer(json, 'transfersIn'),
   );
 
   final LotRef lot;
@@ -728,8 +620,6 @@ class LotUtilizationRow {
   final List<LotTypeOccupancy> byType;
   final int tripsStarted;
   final int tripsReturned;
-  final int transfersOut;
-  final int transfersIn;
 }
 
 /// R-3 lot utilisation: current occupancy plus movements in the period.

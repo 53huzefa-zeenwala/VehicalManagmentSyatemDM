@@ -28,13 +28,13 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-017 | 2026-11-22 | UX/UI | New visual direction "Emerald Ops" (colours chosen by Claude, as the owner delegated) | Approved (2026-11-27, D-054) |
 | D-018 | 2026-11-22 | Process | Design deliverables = dummy app → screenshots → PDF; project knowledge base | Approved |
 | D-019 | 2026-11-22 | UX/UI | Centre Scan button in both tab bars (UX-12) | Superseded by D-022 |
-| D-020 | 2026-11-23 | Business logic | The staff member is the driver; no separate driver records | Approved; transfer driver part superseded by D-062 (2026-12-05) |
+| D-020 | 2026-11-23 | Business logic | The staff member is the driver; no separate driver records | Approved; transfer driver part superseded by D-062 (2026-12-05); superseded by D-072 (2026-12-08) |
 | D-021 | 2026-11-23 | Business logic | Admins monitor only: no ending, swapping, cancelling or scanning | Approved; partly superseded by D-063 and D-064 (2026-12-05) |
-| D-022 | 2026-11-23 | UX/UI | Tab bars: Staff = Home · Trips · Scan · Lots · Profile; Admin = 4 tabs, no Scan | Approved |
+| D-022 | 2026-11-23 | UX/UI | Tab bars: Staff = Home · Trips · Scan · Lots · Profile; Admin = 4 tabs, no Scan | Approved; Staff tab bar superseded by D-072 (2026-12-08) |
 | D-023 | 2026-11-23 | Business logic | Attendance removed from the app (v1 scope) | Approved |
 | D-024 | 2026-11-26 | Business logic | Stuck trips (staff can't act) stay open; risk OI-10 accepted | Approved; superseded by D-063 (2026-12-05) |
 | D-025 | 2026-11-26 | Process | Development continues on a Windows 11 machine (project started on a Mac) | Approved |
-| D-026 | 2026-11-26 | Business logic | Driving a transfer counts as the staff member's one active trip | Approved |
+| D-026 | 2026-11-26 | Business logic | Driving a transfer counts as the staff member's one active trip | Superseded by D-072 (transfers removed) |
 | D-027 | 2026-11-26 | Process | Start backend (API) development now, ahead of Phases 4–6 (owner instruction) | Approved |
 | D-028 | 2026-11-26 | Technology | API uses the same SDK, target framework and project template as the existing Sufizz Bikes backend; nothing new installed on the server | Approved |
 | D-029 | 2026-11-26 | Database | A completely new, empty database for this app | Approved |
@@ -54,9 +54,9 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-043 | 2026-11-26 | Database | Data rules Q1–Q4 and `DATABASE_DESIGN.md` v0.2 approved; M0 closed | Approved |
 | D-044 | 2026-11-27 | Security | Password length 8–128 characters; unknown API routes answer 404 to everyone | Approved (route part changed by owner) |
 | D-045 | 2026-11-27 | Business logic | Settings limits (prefix 1–5 letters, reminder delay 1–1,440 min) and M2 scope notes | Approved; reminder delay superseded by D-069 |
-| D-046 | 2026-11-27 | Business logic | Trip details settled while building M3 (origin = vehicle's lot, swap from any active lot, overdue rule, visibility) | Approved; overdue rule superseded by D-069 |
-| D-047 | 2026-11-27 | Business logic | Staff have no assigned lots: any staff member (the driver) can start from any active lot and confirm any transfer | Approved; transfer part superseded by D-062 (2026-12-05) |
-| D-048 | 2026-11-27 | Business logic | Details settled while building M4–M6 (transfer rules, notification audiences, dashboard and report definitions, deployment layout) | Approved; transfer audience and visibility superseded by D-062 (2026-12-05) |
+| D-046 | 2026-11-27 | Business logic | Trip details settled while building M3 (origin = vehicle's lot, swap from any active lot, overdue rule, visibility) | Approved; overdue rule superseded by D-069; origin and swap parts superseded by D-072 |
+| D-047 | 2026-11-27 | Business logic | Staff have no assigned lots: any staff member (the driver) can start from any active lot and confirm any transfer | Superseded by D-072 (each guard has one lot) |
+| D-048 | 2026-11-27 | Business logic | Details settled while building M4–M6 (transfer rules, notification audiences, dashboard and report definitions, deployment layout) | Approved; transfer audience and visibility superseded by D-062 (2026-12-05); transfer parts superseded by D-072 |
 | D-049 | 2026-11-27 | Architecture | API controllers live in one `Controllers/` folder; business logic stays in `Features/<Area>` | Approved |
 | D-050 | 2026-11-27 | Deployment | API hosted in IIS on the app server, port 8445 (HTTPS), ASP.NET Core 8.0.18 runtime; first admin created by the owner | Approved |
 | D-051 | 2026-11-27 | Security | Passwords stored as plain text (replaces PBKDF2 hashing); risk accepted by the owner | Approved |
@@ -70,16 +70,20 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-059 | 2026-12-05 | Architecture | Firebase project `dm-vehicle-management` for push (FCM); app config files kept out of the public repo | Approved |
 | D-060 | 2026-12-05 | Architecture | Crash and error reporting in both apps with Sentry: crashes, API failures, app, version, account, screen trail (no names or phone numbers) | Approved |
 | D-061 | 2026-12-05 | Architecture | Push notifications (FCM) for staff and admins; every in-app notification also goes to the phone | Approved |
-| D-062 | 2026-12-05 | Business logic | Transfers go to a driver the admin chooses; only that driver sees and confirms them | Approved |
-| D-063 | 2026-12-05 | Business logic | Admins can end a trip the driver forgot, with a required reason sent to the driver | Approved |
-| D-064 | 2026-12-05 | Business logic | Emergency requests: drivers ask an admin to cancel the trip or change the driver; drivers no longer do either themselves | Approved |
+| D-062 | 2026-12-05 | Business logic | Transfers go to a driver the admin chooses; only that driver sees and confirms them | Superseded by D-072 (transfers removed) |
+| D-063 | 2026-12-05 | Business logic | Admins can end a trip the driver forgot, with a required reason sent to the driver | Approved; "sent to the driver" now the guard who started the trip (D-072) |
+| D-064 | 2026-12-05 | Business logic | Emergency requests: drivers ask an admin to cancel the trip or change the driver; drivers no longer do either themselves | Superseded by D-072 (emergency requests removed) |
 | D-065 | 2026-12-05 | Business logic | Admin Dashboard, Live and lot utilisation refresh themselves every 30 s while open | Approved |
-| D-066 | 2026-12-05 | Business logic | Full profiles in both apps; admin detail screen and photo; "last seen" from the app version record | Approved (admin activity counts to confirm) |
-| D-067 | 2026-12-05 | Business logic | Transfers stay as built (D-062 confirmed by the client's own message) | Approved |
-| D-068 | 2026-12-08 | Business logic | Profile photos: in the add and edit forms for staff and admins, and on one's own profile in both apps (drivers set their own); photos can be removed | Approved |
-| D-069 | 2026-12-08 | Business logic | Trips and transfers become overdue (first reminder, admin alert) at midnight GST after the day they started; reminder delay setting removed | Approved |
+| D-066 | 2026-12-05 | Business logic | Full profiles in both apps; admin detail screen and photo; "last seen" from the app version record | Approved (admin activity counts to confirm); staff activity superseded by D-072 |
+| D-067 | 2026-12-05 | Business logic | Transfers stay as built (D-062 confirmed by the client's own message) | Superseded by D-072 (transfers removed) |
+| D-068 | 2026-12-08 | Business logic | Profile photos: in the add and edit forms for staff and admins, and on one's own profile in both apps (drivers set their own); photos can be removed | Approved; "drivers" are now guards (D-072) |
+| D-069 | 2026-12-08 | Business logic | Trips and transfers become overdue (first reminder, admin alert) at midnight GST after the day they started; reminder delay setting removed | Approved; transfer part removed and reminders go to admins only (D-072) |
 | D-070 | 2026-12-08 | UX | Lot fill as progress bars: overall % plus one bar per lot, fullest first, coloured green / amber / red at 70 % and 90 % | Approved |
 | D-071 | 2026-12-08 | UX | Own-profile header in both apps: round photo with a pencil badge, name and role centred below | Approved |
+| D-072 | 2026-12-08 | Business logic | Staff become Guards: one lot each, scan vehicles Out (start, guard signs) and In (end, one confirm); no driver; transfers, swap, emergency requests, destinations and the Staff hours report removed | Approved |
+| D-073 | 2026-12-08 | Database | One vehicle per trip: trip segments dropped, old trips migrated | Approved |
+| D-074 | 2026-12-08 | Process | Guard rework: design review (screenshots PDF) before building; old code deleted as each part is replaced, no dead code in apps or API; code before it tagged `v1.1.2` | Approved |
+| D-075 | 2026-12-08 | Database | Guard rework data migration: removed features' rows deleted (backup first), cancelled trips become admin-ended, removed notification types deleted, both minimum app versions set to 2.0.0 | Approved |
 
 ---
 
@@ -424,7 +428,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - Allowing vehicle swaps only, or no swaps.
   - Having the admin pick the transfer driver.
 - **Final selection:** As stated.
-- **Status:** Approved **Transfer driver part superseded by D-062 (2026-12-05).**
+- **Status:** Superseded by D-072 on 2026-12-08: the app user is now a guard who starts and ends trips at their lot; no driver is recorded. (Earlier: transfer driver part superseded by D-062, 2026-12-05.)
 - **Impact:** `REQUIREMENTS.md` v1.1 §0. Screens: the driver step is removed; Profile, Swap, Review, Summary, My trips and Transfer are changed. Hours reports: "driver hours" equals "staff hours".
 
 ## D-021 — Admins monitor only
@@ -454,7 +458,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner instruction on 2026-11-23.
 - **Alternatives considered:** The D-019 layout.
 - **Final selection:** As stated.
-- **Status:** Approved
+- **Status:** Approved. The Staff tab bar is superseded by D-072 on 2026-12-08 (Guard app tabs set in its design review). The Admin tab bar stands.
 - **Impact:** UX-01 and UX-12 are updated, and the PDF is re-rendered (`UI_Mockups_v1.pdf`, 25 screens).
 - **Note (2026-11-23):** the "attendance opens from Home and Profile" part is superseded by D-023.
 
@@ -520,7 +524,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner's choice. One person can only drive one vehicle at a time; consistent with BR-02 and hours by staff member.
 - **Alternatives considered:** Treating transfers and trips as independent.
 - **Final selection:** Counts as active.
-- **Status:** Approved
+- **Status:** Superseded by D-072 on 2026-12-08: transfers are removed.
 - **Impact:** BR-02, TRP-02, TRP-07 (hand-over check) and TRF-02 checks; the transfer-confirm screen (Phase 4) needs a "you have an active trip" blocked state.
 
 ## D-027 — Start API development now
@@ -828,7 +832,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Needed to build the endpoints; each follows the closest requirement or decision.
 - **Alternatives considered:** Swap only from the staff member's lots; hand-over only to staff of the same lot; optional cancel note.
 - **Final selection:** As proposed.
-- **Status:** Approved 2026-11-27 (owner: "Approve both", together with milestone M3). The overdue rule is superseded by D-069 (2026-12-08): overdue from midnight GST after the start day.
+- **Status:** Approved 2026-11-27 (owner: "Approve both", together with milestone M3). The overdue rule is superseded by D-069 (2026-12-08): overdue from midnight GST after the start day. Origin (= vehicle's lot) and swap parts superseded by D-072 on 2026-12-08: the origin is the guard's lot; swap is removed.
 - **Impact:** `API_DOCUMENTATION.md` §4.2, §4.9.
 
 ## D-047 — Staff have no assigned lots
@@ -843,7 +847,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner instruction: "staff member doesn't have lot assigned, staff is driver", then "remove completely".
 - **Alternatives considered:** Keeping lots on the staff profile as information only, without restricting anything.
 - **Final selection:** Remove completely.
-- **Status:** Approved **Transfer part superseded by D-062 (2026-12-05).**
+- **Status:** Superseded by D-072 on 2026-12-08: each guard has one lot, set by an admin. (Earlier: transfer part superseded by D-062, 2026-12-05.)
 - **Supersedes:** the "lots for staff" part of D-009; BR-03 (start part); STF-01 and P-01 (assigned lots); P-04 ("staff of the origin lot"); TRP-01 step 1; the "staff of the origin lot" wording in D-020 and TRF-02; the lot points in D-045 and D-046; UX screen S-02.
 - **Impact:**
   - API: staff endpoints and `auth/me` lose their lot fields; start no longer accepts `originLotId` (API_DOCUMENTATION.md v0.6).
@@ -884,7 +888,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Needed to finish M4–M6; each follows the closest requirement or decision.
 - **Alternatives considered:** Notifying only staff "near" a lot (impossible without lot links); a fixed reminder burst after downtime; optional report ranges.
 - **Final selection:** As listed; approved by the owner 2026-11-27.
-- **Status:** Approved **Transfer audience and visibility superseded by D-062 (2026-12-05).**
+- **Status:** Approved **Transfer audience and visibility superseded by D-062 (2026-12-05).** Transfer parts superseded by D-072 on 2026-12-08: transfers are removed.
 - **Impact:** `API_DOCUMENTATION.md` v1.0 §4.10–§4.13; `DEPLOYMENT.md`.
 
 ## D-049 — Controllers in one `Controllers/` folder
@@ -1070,7 +1074,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - Busy rule unchanged (D-026): checked at departure. The admin is warned at creation if the chosen driver is on a trip.
 - **Reasoning:** Owner's change list (2026-12-05): "the request should be visible only to the selected driver and only that driver should be able to view and confirm the transfer request." Owner chose "Same driver" confirms arrival.
 - **Alternatives considered:** driver confirms departure, anyone confirms arrival; the broadcast model of D-020/D-047/D-048.
-- **Status:** Approved
+- **Status:** Superseded by D-072 on 2026-12-08: transfers are removed.
 - **Impact:** supersedes the transfer parts of D-020, D-047 and D-048 (TRF-01, TRF-02, TRF-04, NTF-02, A-06, S-22). Existing open transfers without a driver must be handled at migration (cancel or assign).
 
 ## D-063 — Admin ends a forgotten trip
@@ -1085,7 +1089,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - The trip records who ended it and the note; detail screens, reports and the audit log show **"Ended by admin"**.
 - **Reasoning:** Owner's change list (2026-12-05): admin must be able to end a trip the driver forgot, with a note sent to the driver. Owner chose "Now" for the end time.
 - **Alternatives considered:** admin enters the actual end time (as in the old D-009).
-- **Status:** Approved
+- **Status:** Approved; kept by D-072 (Q21). The reason now goes to the guard who started the trip.
 - **Impact:** supersedes D-024 and the "admins don't end trips" part of D-021 (TRP-11 comes back in this form; BR-07, BR-10, AUD-01, RPT-02 change). Hours for such trips run until the admin's end time.
 
 ## D-064 — Emergency requests from drivers
@@ -1100,7 +1104,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - One open request per trip; it closes when the trip ends.
 - **Reasoning:** Owner's change list (2026-12-05) and owner's choice "Admin acts, driver can't".
 - **Alternatives considered:** keeping the driver's own cancel and hand-over as well; a message-only alert.
-- **Status:** Approved
+- **Status:** Superseded by D-072 on 2026-12-08: emergency requests are removed.
 - **Impact:** supersedes D-041 and the "admins don't cancel or swap" part of D-021 (TRP-07, TRP-08 change; S-12/S-13 flows replaced). Admins become the only ones who cancel trips or change drivers.
 
 ## D-065 — Live admin data
@@ -1133,7 +1137,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - An admin opening their own detail sees it like their own profile (no last seen, no sign-in state).
 - **Reasoning:** Owner's change list (2026-12-05): full profiles for staff and admins. Owner approved the plan (part 6). The admin activity counts are this project's reading of "stats" for an admin, who drives nothing; to be confirmed by the owner.
 - **Alternatives considered:** a separate "last seen" column on `Users` (would change the account's row version on every request); admin activity from the audit log (wider, but slower and harder to explain).
-- **Status:** Approved (admin activity counts to confirm with the owner)
+- **Status:** Approved (admin activity counts to confirm with the owner). Staff activity (trips, transfers driven, driving time, requests) superseded by D-072 on 2026-12-08; the guard profile is set in the Guard design review.
 - **Impact:** `GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`, `PUT admins/{id}/photo`; Admin gains `photoUrl`. No migration. Screens S-24, C-05, A-16, A-17.
 
 ## D-067 — Transfers stay as built (D-062 confirmed)
@@ -1143,7 +1147,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Decision:** Keep vehicle transfers exactly as D-062: the admin creates the transfer (vehicle, destination lot) and picks the driver; only that driver sees it and confirms departure and arrival. No change to trips ending at any lot (TRP-09) or to Change driver requests (D-064).
 - **Reasoning:** While testing, the owner asked to remove transfers ("lots transfer work by end trip … nothing required from admin side"), chose "Remove from apps + API", and it was built. The owner then re-read the client's original message, written against the old app: "I need an option to select a specific driver when transferring a vehicle … the request should be visible only to the selected driver and only that driver should be able to view and confirm the transfer request." That is D-062. The owner asked to keep whichever reading was right; the removal was undone before release (nothing deployed or committed).
 - **Alternatives considered:** remove transfers (built, then reverted); staff request a transfer and an admin picks the driver.
-- **Status:** Approved
+- **Status:** Superseded by D-072 on 2026-12-08: transfers are removed.
 - **Impact:** none on code or docs (D-062 stands). Recorded so the removal that was briefly approved isn't lost.
 
 ## D-068 — Profile photos everywhere a person is added, edited or shown
@@ -1157,7 +1161,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - **Remove photo:** wherever a photo can be set, it can also be removed; the person then shows their initials. The file is deleted from the server once the account no longer points at it (D-034).
 - **Reasoning:** Owner's request (2026-12-08): "need a option in profile page and user create to add user profile photo both admin and staff/driver, in two place on user create and edit and on profile page of both application." Remove photo is this project's addition, since a wrong photo otherwise can't be taken back.
 - **Alternatives considered:** upload the photo straight away when picked in the form (on Add, no account exists yet to attach it to); drivers' photos set by admins only (the owner asked for the profile page of both apps).
-- **Status:** Approved
+- **Status:** Approved; "drivers" are now guards (D-072).
 - **Impact:** API `PUT auth/me/photo` and `DELETE auth/me/photo` (anyone, own) → Me; `DELETE staff/{id}/photo` → Staff and `DELETE admins/{id}/photo` → Admin (admins). No migration. `image_picker` moves from the admin app into `dm_core`; DM Staff already asks for camera permission (scanning), and a refused camera or gallery shows a message. Screens A-16 and A-17 forms, S-24, C-05.
 
 ## D-069 — Overdue from midnight, not after a delay
@@ -1172,7 +1176,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Reasoning:** Owner (2026-12-08): "I am seeing overdue notification unnecessarily, it should appear next day, it is appearing same day." Of: midnight for everything, midnight for admins only, or 24 h after start, the owner chose midnight for driver reminders and admin alerts.
 - **Alternatives considered:** midnight for admin alerts only, drivers still reminded after the delay; 24 h after start (the setting already allowed 1,440 min, no code change).
 - **Final selection:** Midnight for both.
-- **Status:** Approved. Supersedes the delay part of D-009/TRP-06 ("after a duration the admin sets"), the reminder-delay setting in D-045 and the default in D-043 (Q2), and D-046's overdue rule (now: overdue from the end of the start day).
+- **Status:** Approved. Supersedes the delay part of D-009/TRP-06 ("after a duration the admin sets"), the reminder-delay setting in D-045 and the default in D-043 (Q2), and D-046's overdue rule (now: overdue from the end of the start day). Transfer part removed and reminders go to admins only (D-072, 2026-12-08). Midnight rule stands.
 - **Impact:** `TripService` start and `TransferService` depart set the first reminder to `Gst.EndOfDayUtc`; migration `RemindersAtEndOfDay` (data only); `PUT settings` no longer takes `reminderDelayMinutes`. DM Admin Settings shows the rule instead of the field. Reminders now also come overnight, every 30 minutes, for a trip left open.
 
 ## D-070 — Lot fill shown as progress bars
@@ -1198,3 +1202,59 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Alternatives considered:** keep the hero card and only make the photo round.
 - **Status:** Approved
 - **Impact:** dm_core `PhotoEditor(circle: true)` and new `ProfileHeader`; both profile screens. No API change.
+
+## D-072 — Staff become Guards: scan vehicles Out and In
+
+- **Date:** 2026-12-08
+- **Category:** Business logic
+- **Decision:** The Staff role and app are replaced by **Guard**. Owner's answers (Q1–Q24):
+  - **Role and accounts:** "Staff" is renamed "Guard" everywhere. Login IDs keep `DM` + YY + 5 digits (D-011). The app is **DM Guard**, same app ID, so phones update in place. Existing staff accounts become guards. The driving licence field is removed.
+  - **Lot:** each guard has **one lot**, set by an admin. Every Out and In the guard records happens at that lot. A guard with no lot can sign in but can't scan ("Ask an admin to set your lot").
+  - **No driver:** a trip records the vehicle, the guard who started it (and signed) and the guard who ended it. Nobody else.
+  - **Out:** scan the QR or type the plate → **Vehicle details** (plate, photo, category/type, brand, model, colour, status, lot) → **Start trip** → the guard signs → started. No destination. If the vehicle has no open trip and isn't at the guard's lot (another lot or "Not at a lot"), the guard can still start it: the vehicle is first moved to the guard's lot, and that is logged. Inactive and under-maintenance vehicles can't be started; inactive lots can't be used.
+  - **In:** scanning a vehicle that has an open trip shows the vehicle and its trip with one **End trip** button: one confirm, no return-lot step, no summary. It is returned to the ending guard's lot. **Any guard can end any trip**, from any lot. A full lot gives a warning, never a block.
+  - **Many vehicles:** one by one: after Start or End the scanner opens again for the next vehicle. A guard can have any number of open trips (the one-active-trip rule goes).
+  - **Guard app keeps:** Scan; the trips this guard started (open, and today's); Lots (free spaces); Profile (photo, password, theme, log out). No live timer.
+  - **Removed completely (apps, API, admin screens, data):** transfers; swap vehicle; emergency requests (cancel ride, change driver, hand-over); destinations (areas, locations, the destination on trips); the Staff hours and activity report.
+  - **Kept:** admins end a forgotten trip with a reason (D-063); the reason goes to the guard who started the trip as a push. Vehicle running hours, lot utilisation and the trip log reports stay.
+  - **Alerts:** overdue reminders (midnight rule, D-069) go to **admins only**. Guards still get push notifications, for "your trip was ended by an admin".
+- **Reasoning:** Owner's change to how the field side works: gate guards record vehicles going out and coming back, instead of each driver recording their own trips.
+- **Alternatives considered:** each answer was picked from options (2026-12-08 conversation): driver recorded by name or list; guard picks lot or no lot; batch scanning; end on scan with no confirm; keeping transfers (guards scan them), keeping the Staff hours report as guard activity.
+- **Status:** Approved
+- **Impact:** supersedes D-020, D-026, D-047, D-062, D-064, D-067 and parts of D-022, D-046, D-048, D-066, D-069. API: role rename (migration), lot on guard accounts, scan Out/In endpoints, transfers, swap, requests and destinations removed. DM Admin: renames; Transfers, Requests and Destinations screens and the Staff hours report removed; guard form gets a lot. DM Guard replaces DM Staff's screens.
+
+## D-073 — One vehicle per trip
+
+- **Date:** 2026-12-08
+- **Category:** Database
+- **Decision:** With swap and hand-over gone (D-072) every trip has exactly one vehicle and one guard who started it. Trip segments are dropped: the trip itself holds the vehicle, the start (guard, signature, time) and the end. A migration moves old trips' data onto the trip; history stays readable.
+- **Reasoning:** Owner chose to simplify the database rather than keep a table that would only ever hold one row per trip.
+- **Alternatives considered:** keep `TripSegments` unchanged.
+- **Status:** Approved
+- **Impact:** `TripSegments` removed; `Trips` gains the vehicle, starting guard and signature columns; vehicle running hours computed from trips.
+
+## D-074 — How the Guard rework is delivered
+
+- **Date:** 2026-12-08
+- **Category:** Process
+- **Decision:** Design review first: the Guard screens (and the changed admin screens) are rendered as screenshots in a PDF (D-018) for approval before building. While building, old code is deleted as each part is replaced; no dead code stays in the apps or the API. The code before the rework is tagged `v1.1.2`.
+- **Reasoning:** Owner's instruction (Q18, and "scrap the old code as we go").
+- **Status:** Approved
+
+## D-075 — Guard rework: what happens to existing data
+
+- **Date:** 2026-12-08
+- **Category:** Database
+- **Decision:** The `GuardRework` migration converts production data in place. Owner's answers: removed features' rows are **deleted** (a database backup is taken before deploying); **cancelled trips become "Ended by admin"**, with the cancel reason kept as the note; **notifications of removed types are deleted**. Details settled while building:
+  - Staff accounts become guards with no lot; their sessions are ended, so everyone signs in again. The login ID sequence carries on (D-011).
+  - Transfers, trip requests (emergency requests), areas and locations are deleted. A vehicle that was in transit on a transfer becomes Available, "Not at a lot", for an admin to place.
+  - Each old trip keeps one vehicle: the last one it had (after any swap). The start signature and the person who started it come from its first segment; the old trip's last driver is not kept (there is no driver, D-072).
+  - A trip cancelled by an admin is "Ended by admin" with note "Cancelled (reason): note". A trip cancelled by its driver is ended by that driver (now a guard) with the same note.
+  - Trips' reminder logs are kept (trip detail shows them); transfers' are deleted with the transfers. Only `TripOverdue` and `TripEndedByAdmin` notifications remain.
+  - Audit rows are kept as written. Signature files of old swaps stay on disk, no longer linked to a trip.
+  - The minimum app versions (D-058) are set to **2.0.0** for both apps, so DM Staff 1.x and DM Admin 1.x are told to update: the old apps can't work with the new API.
+  - The migration can't be undone (`Down` refuses); going back means restoring the backup.
+- **Reasoning:** Owner's answers (2026-12-08); the remaining details follow from D-072 and D-073.
+- **Alternatives considered:** keep removed features' rows read-only; keep cancelled as its own status; keep old notifications.
+- **Status:** Approved
+- **Impact:** `GuardRework` migration (tested against old-shape data in `GuardReworkMigrationTests`); DEPLOYMENT.md: backup before deploy, then hand out both 2.0.0 apps.

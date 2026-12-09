@@ -8,12 +8,12 @@ using VehicleManagementDM.Api.Common.Validation;
 using VehicleManagementDM.Api.Data;
 using VehicleManagementDM.Api.Domain.Entities;
 using VehicleManagementDM.Api.Domain.Enums;
-using VehicleManagementDM.Api.Features.Trips;
+using VehicleManagementDM.Api.Features.Lots.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Accounts;
 
 /// <summary>
-/// Staff and admin accounts (STF-01..02, AUTH-03..07). Records are deactivated, never deleted (BR-08).
+/// Guard and admin accounts (STF-01..02, AUTH-03..07, D-072). Records are deactivated, never deleted (BR-08).
 /// Deactivation and password resets rotate the security stamp, which ends every session at once (AUTH-07).
 /// </summary>
 public sealed class AccountService(
@@ -21,17 +21,15 @@ public sealed class AccountService(
     LoginIdGenerator loginIdGenerator,
     FileStore fileStore)
 {
-    /// <summary>Includes whether the person is on a trip or driving a transfer now (D-026), for the transfer driver picker (D-062).</summary>
-    private Expression<Func<User, StaffResponse>> ToStaff => u => new StaffResponse(
+    private static readonly Expression<Func<User, GuardResponse>> ToGuard = u => new GuardResponse(
         u.Id,
         u.LoginId,
         u.FullName,
         u.Mobile,
         u.Email,
-        u.LicenceNumber ?? string.Empty,
-        u.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, u.PhotoFileName),
+        u.PhotoFileName == null ? null : FileStore.Url(FileKind.PersonPhoto, u.PhotoFileName),
+        u.Lot == null ? null : new LotRef(u.Lot.Id, u.Lot.Code, u.Lot.Name),
         u.IsActive,
-        db.BusyStaffIds().Contains(u.Id),
         u.CreatedAtUtc,
         u.RowVersion);
 
@@ -41,49 +39,54 @@ public sealed class AccountService(
         u.FullName,
         u.Mobile,
         u.Email,
-        u.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, u.PhotoFileName),
+        u.PhotoFileName == null ? null : FileStore.Url(FileKind.PersonPhoto, u.PhotoFileName),
         u.IsActive,
         u.CreatedAtUtc,
         u.RowVersion);
 
-    // ----- Staff -----
+    // ----- Guards -----
 
-    public Task<PagedResult<StaffResponse>> ListStaffAsync(StaffQuery query, CancellationToken cancellationToken)
+    public Task<PagedResult<GuardResponse>> ListGuardsAsync(GuardQuery query, CancellationToken cancellationToken)
     {
-        var staff = db.Users.AsNoTracking().Where(u => u.Role == UserRole.Staff);
+        var guards = db.Users.AsNoTracking().Where(u => u.Role == UserRole.Guard);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var text = query.Search.Trim();
-            staff = staff.Where(u => u.FullName.Contains(text) || u.LoginId.Contains(text) || u.Mobile.Contains(text));
+            guards = guards.Where(u => u.FullName.Contains(text) || u.LoginId.Contains(text) || u.Mobile.Contains(text));
         }
 
         if (query.IsActive is { } isActive)
         {
-            staff = staff.Where(u => u.IsActive == isActive);
+            guards = guards.Where(u => u.IsActive == isActive);
         }
 
-        return staff.OrderBy(u => u.FullName).ThenBy(u => u.LoginId).Select(ToStaff).ToPageAsync(query, cancellationToken);
+        if (query.LotId is { } lotId)
+        {
+            guards = guards.Where(u => u.LotId == lotId);
+        }
+
+        return guards.OrderBy(u => u.FullName).ThenBy(u => u.LoginId).Select(ToGuard).ToPageAsync(query, cancellationToken);
     }
 
-    public async Task<StaffResponse> GetStaffAsync(int id, CancellationToken cancellationToken) =>
-        await db.Users.AsNoTracking().Where(u => u.Id == id && u.Role == UserRole.Staff).Select(ToStaff).SingleOrDefaultAsync(cancellationToken)
-        ?? throw new NotFoundException("Staff member not found.");
+    public async Task<GuardResponse> GetGuardAsync(int id, CancellationToken cancellationToken) =>
+        await db.Users.AsNoTracking().Where(u => u.Id == id && u.Role == UserRole.Guard).Select(ToGuard).SingleOrDefaultAsync(cancellationToken)
+        ?? throw new NotFoundException("Guard not found.");
 
-    public async Task<StaffResponse> CreateStaffAsync(CreateStaffRequest request, CancellationToken cancellationToken)
+    public async Task<GuardResponse> CreateGuardAsync(CreateGuardRequest request, CancellationToken cancellationToken)
     {
-        var user = new User { Role = UserRole.Staff };
-        ApplyStaff(user, request);
+        var user = new User { Role = UserRole.Guard };
+        await ApplyGuardAsync(user, request, cancellationToken);
         await CreateAsync(user, request.Password, cancellationToken);
-        return await GetStaffAsync(user.Id, cancellationToken);
+        return await GetGuardAsync(user.Id, cancellationToken);
     }
 
-    public async Task<StaffResponse> UpdateStaffAsync(int id, UpdateStaffRequest request, CancellationToken cancellationToken)
+    public async Task<GuardResponse> UpdateGuardAsync(int id, UpdateGuardRequest request, CancellationToken cancellationToken)
     {
-        var user = await FindAsync(id, UserRole.Staff, cancellationToken);
+        var user = await FindAsync(id, UserRole.Guard, cancellationToken);
         db.ExpectRowVersion(user, request.RowVersion);
-        ApplyStaff(user, request);
+        await ApplyGuardAsync(user, request, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return await GetStaffAsync(id, cancellationToken);
+        return await GetGuardAsync(id, cancellationToken);
     }
 
     // ----- Admins -----
@@ -153,11 +156,11 @@ public sealed class AccountService(
     private async Task ForgetPhonesAsync(int userId, CancellationToken cancellationToken) =>
         db.DeviceTokens.RemoveRange(await db.DeviceTokens.Where(t => t.UserId == userId).ToListAsync(cancellationToken));
 
-    /// <summary>Stores a new staff photo (up to 20 MB, JPEG or PNG) and removes the old one (D-034).</summary>
-    public async Task<StaffResponse> SetStaffPhotoAsync(int id, Stream content, CancellationToken cancellationToken)
+    /// <summary>Stores a new guard photo (up to 20 MB, JPEG or PNG) and removes the old one (D-034).</summary>
+    public async Task<GuardResponse> SetGuardPhotoAsync(int id, Stream content, CancellationToken cancellationToken)
     {
-        await SetPhotoAsync(id, UserRole.Staff, content, cancellationToken);
-        return await GetStaffAsync(id, cancellationToken);
+        await SetPhotoAsync(id, UserRole.Guard, content, cancellationToken);
+        return await GetGuardAsync(id, cancellationToken);
     }
 
     /// <summary>Same for an admin's photo (profiles, roadmap part 6). People's photos share one folder.</summary>
@@ -171,11 +174,11 @@ public sealed class AccountService(
     public async Task SetOwnPhotoAsync(int userId, Stream content, CancellationToken cancellationToken) =>
         await SetPhotoAsync(await FindOwnAsync(userId, cancellationToken), content, cancellationToken);
 
-    /// <summary>Removes a staff member's photo; they show initials again (D-068).</summary>
-    public async Task<StaffResponse> RemoveStaffPhotoAsync(int id, CancellationToken cancellationToken)
+    /// <summary>Removes a guard's photo; they show initials again (D-068).</summary>
+    public async Task<GuardResponse> RemoveGuardPhotoAsync(int id, CancellationToken cancellationToken)
     {
-        await RemovePhotoAsync(await FindAsync(id, UserRole.Staff, cancellationToken), cancellationToken);
-        return await GetStaffAsync(id, cancellationToken);
+        await RemovePhotoAsync(await FindAsync(id, UserRole.Guard, cancellationToken), cancellationToken);
+        return await GetGuardAsync(id, cancellationToken);
     }
 
     public async Task<AdminResponse> RemoveAdminPhotoAsync(int id, CancellationToken cancellationToken)
@@ -193,7 +196,7 @@ public sealed class AccountService(
     private async Task SetPhotoAsync(User user, Stream content, CancellationToken cancellationToken)
     {
         var previous = user.PhotoFileName;
-        await fileStore.SaveAsync(FileKind.StaffPhoto, content, async name =>
+        await fileStore.SaveAsync(FileKind.PersonPhoto, content, async name =>
         {
             user.PhotoFileName = name;
             await db.SaveChangesAsync(cancellationToken);
@@ -201,7 +204,7 @@ public sealed class AccountService(
 
         if (previous is not null)
         {
-            fileStore.Delete(FileKind.StaffPhoto, previous);
+            fileStore.Delete(FileKind.PersonPhoto, previous);
         }
     }
 
@@ -216,7 +219,7 @@ public sealed class AccountService(
 
         user.PhotoFileName = null;
         await db.SaveChangesAsync(cancellationToken);
-        fileStore.Delete(FileKind.StaffPhoto, previous);
+        fileStore.Delete(FileKind.PersonPhoto, previous);
     }
 
     private async Task<User> FindOwnAsync(int userId, CancellationToken cancellationToken) =>
@@ -225,7 +228,7 @@ public sealed class AccountService(
 
     private async Task<User> FindAsync(int id, UserRole role, CancellationToken cancellationToken) =>
         await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.Role == role, cancellationToken)
-        ?? throw new NotFoundException(role == UserRole.Staff ? "Staff member not found." : "Admin not found.");
+        ?? throw new NotFoundException(role == UserRole.Guard ? "Guard not found." : "Admin not found.");
 
     /// <summary>Issues the login ID and saves the account in one transaction (D-011, D-037).</summary>
     private async Task CreateAsync(User user, string password, CancellationToken cancellationToken)
@@ -245,9 +248,21 @@ public sealed class AccountService(
         user.Email = Text.CleanOptional(request.Email)?.ToLowerInvariant();
     }
 
-    private static void ApplyStaff(User user, StaffRequest request)
+    /// <summary>The lot must exist, and be active when it is newly given (an inactive lot can't be used, LOT-07).</summary>
+    private async Task ApplyGuardAsync(User user, GuardRequest request, CancellationToken cancellationToken)
     {
         ApplyAccount(user, request);
-        user.LicenceNumber = Text.Clean(request.LicenceNumber).ToUpperInvariant();
+        if (user.LotId == request.LotId)
+        {
+            return;
+        }
+
+        var lotActive = await db.ParkingLots.Where(l => l.Id == request.LotId).Select(l => (bool?)l.IsActive).SingleOrDefaultAsync(cancellationToken);
+        if (lotActive != true)
+        {
+            throw BadRequestException.ForField("lotId", lotActive is null ? "This parking lot doesn't exist." : "This parking lot is inactive. Pick an active one.");
+        }
+
+        user.LotId = request.LotId;
     }
 }

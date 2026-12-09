@@ -12,8 +12,8 @@ using VehicleManagementDM.Api.Features.Settings;
 namespace VehicleManagementDM.Api.Controllers;
 
 /// <summary>
-/// Admin settings (SET-01): Staff ID prefix, first-reminder delay and the minimum app versions (D-058).
-/// The 30-minute repeat is fixed (D-009).
+/// Admin settings (SET-01): Guard ID prefix and the minimum app versions (D-058). Reminders start at the end of the
+/// day (D-069) and repeat every 30 minutes (D-009).
 /// </summary>
 [ApiController]
 [Route("api/v1/settings")]
@@ -44,22 +44,22 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
 
         int NotSeen(UserRole role) => rows.Where(r => r.Role == role && r.Version == null).Sum(r => r.People);
 
-        return new AppVersionsResponse(For(UserRole.Staff), NotSeen(UserRole.Staff), For(UserRole.Admin), NotSeen(UserRole.Admin));
+        return new AppVersionsResponse(For(UserRole.Guard), NotSeen(UserRole.Guard), For(UserRole.Admin), NotSeen(UserRole.Admin));
     }
 
     [HttpPut]
     public async Task<SettingsResponse> Update(UpdateSettingsRequest request, CancellationToken cancellationToken)
     {
-        var prefix = request.StaffIdPrefix.Trim().ToUpperInvariant();
+        var prefix = request.GuardIdPrefix.Trim().ToUpperInvariant();
         if (prefix == LoginIdGenerator.AdminPrefix)
         {
             throw new BadRequestException(
                 ErrorCodes.InvalidIdPrefix,
                 "ADM is reserved for admin IDs.",
-                new Dictionary<string, string[]> { ["staffIdPrefix"] = ["ADM is reserved for admin IDs."] });
+                new Dictionary<string, string[]> { ["guardIdPrefix"] = ["ADM is reserved for admin IDs."] });
         }
 
-        var minStaff = AppVersionGate.Parse(request.MinStaffAppVersion);
+        var minGuard = AppVersionGate.Parse(request.MinGuardAppVersion);
         var minAdmin = AppVersionGate.Parse(request.MinAdminAppVersion);
         if (minAdmin is not null)
         {
@@ -79,13 +79,13 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
         // A minimum must be a version some app has actually reported, so a typo or an unreleased number can't block
         // everyone. Unchanged values are always accepted.
         var current = await db.AppSettings.AsNoTracking().SingleAsync(s => s.Id == AppSetting.SingletonId, cancellationToken);
-        await EnsureInUseAsync(minStaff, current.MinStaffAppVersion, UserRole.Staff, "minStaffAppVersion", cancellationToken);
+        await EnsureInUseAsync(minGuard, current.MinGuardAppVersion, UserRole.Guard, "minGuardAppVersion", cancellationToken);
         await EnsureInUseAsync(minAdmin, current.MinAdminAppVersion, UserRole.Admin, "minAdminAppVersion", cancellationToken);
 
         var settings = await db.AppSettings.SingleAsync(s => s.Id == AppSetting.SingletonId, cancellationToken);
         db.ExpectRowVersion(settings, request.RowVersion);
-        settings.StaffIdPrefix = prefix;
-        settings.MinStaffAppVersion = minStaff is null ? null : AppVersionGate.Format(minStaff);
+        settings.GuardIdPrefix = prefix;
+        settings.MinGuardAppVersion = minGuard is null ? null : AppVersionGate.Format(minGuard);
         settings.MinAdminAppVersion = minAdmin is null ? null : AppVersionGate.Format(minAdmin);
         await db.SaveChangesAsync(cancellationToken);
         versionGate.Invalidate();
@@ -103,7 +103,7 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
         var inUse = await db.UserAppVersions.AnyAsync(v => v.Version == text && v.User!.Role == role, cancellationToken);
         if (!inUse)
         {
-            var app = role == UserRole.Admin ? "DM Admin" : "DM Staff";
+            var app = role == UserRole.Admin ? "DM Admin" : "DM Guard";
             var message = $"No {app} app with version {text} has connected yet. Pick a version from the list.";
             throw new BadRequestException(ErrorCodes.ValidationFailed, message, new Dictionary<string, string[]> { [field] = [message] });
         }
@@ -111,10 +111,9 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
 
     private static SettingsResponse ToResponse(AppSetting settings) =>
         new(
-            settings.StaffIdPrefix,
-            settings.ReminderDelayMinutes,
+            settings.GuardIdPrefix,
             settings.ReminderRepeatMinutes,
-            settings.MinStaffAppVersion,
+            settings.MinGuardAppVersion,
             settings.MinAdminAppVersion,
             settings.RowVersion);
 }

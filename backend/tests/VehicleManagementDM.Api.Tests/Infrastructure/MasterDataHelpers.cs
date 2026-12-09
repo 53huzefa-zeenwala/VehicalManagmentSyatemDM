@@ -52,13 +52,14 @@ public static class MasterDataHelpers
             lotId,
         }));
 
-    public static async Task<StaffResponse> CreateStaffAsync(this HttpClient admin) =>
-        await ApiAssert.OkAsync<StaffResponse>(await admin.PostAsJsonAsync("/api/v1/staff", new
+    /// <summary>A guard at <paramref name="lotId"/>, or at a new lot.</summary>
+    public static async Task<GuardResponse> CreateGuardAsync(this HttpClient admin, int? lotId = null) =>
+        await ApiAssert.OkAsync<GuardResponse>(await admin.PostAsJsonAsync("/api/v1/guards", new
         {
-            fullName = Unique("Staff"),
+            fullName = Unique("Guard"),
             mobile = "+971500000020",
             email = (string?)null,
-            licenceNumber = "LIC-" + Guid.NewGuid().ToString("N")[..6],
+            lotId = lotId ?? (await admin.CreateLotAsync()).Id,
             password = ApiFactory.DefaultPassword,
         }));
 }

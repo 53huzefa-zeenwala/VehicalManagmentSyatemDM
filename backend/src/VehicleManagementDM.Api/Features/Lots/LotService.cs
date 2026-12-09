@@ -50,7 +50,7 @@ public sealed class LotService(AppDbContext db)
         return await GetAsync(lot.Id, includeInactive: true, cancellationToken);
     }
 
-    /// <summary>Inactive lots can't be used to start, return or receive transfers (LOT-07).</summary>
+    /// <summary>Inactive lots can't be used to start or end trips, or be given to a guard (LOT-07).</summary>
     public async Task<LotResponse> SetStatusAsync(int id, LotStatusRequest request, CancellationToken cancellationToken)
     {
         var lot = await db.ParkingLots.SingleOrDefaultAsync(l => l.Id == id, cancellationToken)
@@ -111,7 +111,7 @@ public sealed class LotService(AppDbContext db)
 
     /// <summary>
     /// Occupied = baseline + vehicles whose current lot is this lot (per type and in total, BR-05).
-    /// That count includes parked inactive/maintenance vehicles and vehicles in a transfer that hasn't arrived.
+    /// That count includes parked inactive and under-maintenance vehicles.
     /// </summary>
     private async Task<IReadOnlyList<LotResponse>> ToResponsesAsync(IReadOnlyList<ParkingLot> lots, CancellationToken cancellationToken)
     {

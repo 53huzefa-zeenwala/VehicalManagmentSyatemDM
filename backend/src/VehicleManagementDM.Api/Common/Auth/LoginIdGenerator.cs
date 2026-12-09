@@ -23,7 +23,7 @@ public sealed class LoginIdGenerator(AppDbContext db, TimeProvider timeProvider)
             : await db.AppSettings
                 .AsNoTracking()
                 .Where(s => s.Id == AppSetting.SingletonId)
-                .Select(s => s.StaffIdPrefix)
+                .Select(s => s.GuardIdPrefix)
                 .SingleAsync(cancellationToken);
 
         var roleName = role.ToString();

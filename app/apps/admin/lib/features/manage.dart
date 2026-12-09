@@ -6,7 +6,7 @@ import '../shell.dart';
 import '../widgets/admin_widgets.dart';
 
 /// A-08: master data and system settings, grouped Fleet · People · Places · System. The order follows the
-/// first-run setup (J7): types → lots → destinations → vehicles → QR labels → staff.
+/// first-run setup (J7): types → lots → vehicles → QR labels → guards.
 class ManageScreen extends StatelessWidget {
   const ManageScreen({super.key});
 
@@ -26,13 +26,12 @@ class ManageScreen extends StatelessWidget {
           item(Icons.qr_code_2_rounded, 'QR labels', 'Print, share or save labels for many vehicles', '/qr-labels'),
           item(Icons.category_rounded, 'Categories & types', 'Truck, car… and their types', '/categories'),
           const SectionLabel('People'),
-          item(Icons.badge_rounded, 'Staff', 'Drivers: accounts, licences, hours', '/staff', tone: Tone.info),
+          item(Icons.badge_rounded, 'Guards', 'Accounts and the lot each one works at', '/guards', tone: Tone.info),
           item(Icons.admin_panel_settings_rounded, 'Admins', 'Admin accounts', '/admins', tone: Tone.info),
           const SectionLabel('Places'),
           item(Icons.local_parking_rounded, 'Parking lots', 'Capacity per type, hours, contact', '/lots'),
-          item(Icons.place_rounded, 'Destinations', 'Areas and locations', '/destinations'),
           const SectionLabel('System'),
-          item(Icons.settings_rounded, 'Settings', 'Staff ID prefix, reminder time', '/settings', tone: Tone.neutral),
+          item(Icons.settings_rounded, 'Settings', 'Guard ID prefix, oldest app versions', '/settings', tone: Tone.neutral),
           item(Icons.history_rounded, 'Audit log', 'Who changed what, and when', '/audit', tone: Tone.neutral),
         ],
       ),

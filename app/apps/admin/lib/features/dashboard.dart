@@ -68,11 +68,11 @@ class DashboardScreen extends ConsumerWidget {
                       onTap: () => context.push('/lots'),
                     ),
                     KpiTile(
-                      label: 'Transfers on the way',
-                      value: '${d.transfersInTransit}',
-                      icon: Icons.local_shipping_rounded,
-                      tone: Tone.live,
-                      onTap: () => showLiveTab(context, LiveView.transfers),
+                      label: 'Overdue now',
+                      value: '${d.needsAttention.overdueTrips}',
+                      icon: Icons.warning_rounded,
+                      tone: d.needsAttention.overdueTrips > 0 ? Tone.bad : Tone.neutral,
+                      onTap: () => showLiveTab(context, LiveView.trips),
                     ),
                   ],
                 ),
@@ -156,22 +156,6 @@ class _NeedsAttention extends StatelessWidget {
     }
     return Column(
       children: [
-        if (a.openRequests > 0)
-          _AttentionGroup(
-            icon: Icons.sos_rounded,
-            tone: Tone.bad,
-            title: '${a.openRequests} emergency ${a.openRequests == 1 ? 'request' : 'requests'}',
-            children: [
-              for (final request in a.openRequestList)
-                ListRow(
-                  flat: true,
-                  leading: PlateBadge(request.vehicle.registrationNumber),
-                  title: '${request.kindLabel} · ${request.requestedBy.fullName}',
-                  subtitle: '${Gst.time(request.createdAtUtc)} · ${request.reason}',
-                  onTap: () => context.push('/trips/${request.tripId}'),
-                ),
-            ],
-          ),
         if (a.overdueTrips > 0)
           _AttentionGroup(
             icon: Icons.warning_rounded,
@@ -182,20 +166,12 @@ class _NeedsAttention extends StatelessWidget {
               for (final trip in a.overdueTripList)
                 ListRow(
                   flat: true,
-                  leading: PlateBadge(trip.currentVehicle.registrationNumber),
-                  title: trip.currentStaff.fullName,
-                  subtitle: 'Since ${Gst.dateTime(trip.startedAtUtc)} · ${trip.destination.label}',
+                  leading: PlateBadge(trip.vehicle.registrationNumber),
+                  title: trip.startedBy.fullName,
+                  subtitle: 'Since ${Gst.dateTime(trip.startedAtUtc)} · out from ${trip.originLot.name}',
                   onTap: () => context.push('/trips/${trip.id}'),
                 ),
             ],
-          ),
-        if (a.overdueTransfers > 0)
-          _AttentionGroup(
-            icon: Icons.local_shipping_rounded,
-            tone: Tone.bad,
-            title: '${a.overdueTransfers} overdue ${a.overdueTransfers == 1 ? 'transfer' : 'transfers'}',
-            onAll: () => showLiveTab(context, LiveView.transfers),
-            children: const [],
           ),
         if (a.vehiclesNotAtLot > 0)
           _AttentionGroup(
@@ -231,20 +207,20 @@ class _NeedsAttention extends StatelessWidget {
                 ),
             ],
           ),
-        if (a.transfersWaiting > 0)
+        if (a.guardsWithoutLot > 0)
           _AttentionGroup(
-            icon: Icons.schedule_rounded,
-            tone: Tone.info,
-            title: '${a.transfersWaiting} ${a.transfersWaiting == 1 ? 'transfer' : 'transfers'} waiting to depart',
-            onAll: () => showLiveTab(context, LiveView.transfers),
+            icon: Icons.badge_rounded,
+            tone: Tone.warn,
+            title: '${a.guardsWithoutLot} ${a.guardsWithoutLot == 1 ? 'guard' : 'guards'} without a lot',
+            onAll: () => context.push('/guards'),
             children: [
-              for (final t in a.transfersWaitingList)
+              for (final guard in a.guardsWithoutLotList)
                 ListRow(
                   flat: true,
-                  leading: PlateBadge(t.vehicle.registrationNumber),
-                  title: '${t.fromLot.name} → ${t.toLot.name}',
-                  subtitle: 'Created ${Gst.dateTime(t.createdAtUtc)}',
-                  onTap: () => context.push('/transfers/${t.id}'),
+                  leading: Avatar(name: guard.fullName, photoUrl: guard.photoUrl, size: 36),
+                  title: guard.fullName,
+                  subtitle: '${guard.loginId} · can’t scan until given a lot',
+                  onTap: () => context.push('/guards/${guard.id}'),
                 ),
             ],
           ),

@@ -15,7 +15,7 @@ namespace VehicleManagementDM.Api.Controllers;
 [Route("api/v1")]
 public sealed class VehicleCategoriesController(AppDbContext db) : ControllerBase
 {
-    /// <summary>Categories with their types. Staff always get active ones only.</summary>
+    /// <summary>Categories with their types. Guards always get active ones only.</summary>
     [HttpGet("vehicle-categories")]
     public async Task<IReadOnlyList<CategoryResponse>> List([FromQuery] bool includeInactive, CancellationToken cancellationToken)
     {

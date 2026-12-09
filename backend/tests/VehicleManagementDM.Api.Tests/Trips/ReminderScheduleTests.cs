@@ -2,7 +2,7 @@ using VehicleManagementDM.Api.Common.Time;
 
 namespace VehicleManagementDM.Api.Tests.Trips;
 
-/// <summary>D-069: a trip or transfer is overdue, and reminders start, at the end of the GST day it started.</summary>
+/// <summary>D-069: a trip is overdue, and reminders start, at the end of the GST day it started.</summary>
 public sealed class ReminderScheduleTests
 {
     [Theory]

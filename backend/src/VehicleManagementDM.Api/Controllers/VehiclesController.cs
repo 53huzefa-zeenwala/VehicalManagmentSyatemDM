@@ -8,7 +8,7 @@ using VehicleManagementDM.Api.Features.Vehicles.Dtos;
 
 namespace VehicleManagementDM.Api.Controllers;
 
-/// <summary>Vehicle catalogue management for admins (VEH, QR). Staff lookup by QR arrives with trips (M3).</summary>
+/// <summary>Vehicle catalogue management for admins (VEH, QR). Guards look vehicles up by QR through trips.</summary>
 [ApiController]
 [Route("api/v1/vehicles")]
 [Authorize(Roles = Roles.Admin)]
@@ -56,7 +56,7 @@ public sealed class VehiclesController(VehicleService vehicles, VehicleHistorySe
         return await vehicles.SetPhotoAsync(id, content, cancellationToken);
     }
 
-    /// <summary>Trips, transfers and admin changes of one vehicle, newest first (VEH-05).</summary>
+    /// <summary>Trips and admin changes of one vehicle, newest first (VEH-05).</summary>
     [HttpGet("{id:int}/history")]
     public Task<PagedResult<VehicleHistoryEntry>> History(int id, [FromQuery] PageQuery page, CancellationToken cancellationToken) =>
         history.HistoryAsync(id, page, cancellationToken);

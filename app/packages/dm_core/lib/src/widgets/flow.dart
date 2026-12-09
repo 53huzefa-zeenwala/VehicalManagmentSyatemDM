@@ -144,16 +144,7 @@ Widget vehicleStatusBadge(VehicleStatus status) => switch (status) {
 Widget tripStatusBadge(TripStatus status, {bool overdue = false}) => switch (status) {
   TripStatus.active when overdue => const StatusBadge('Overdue', tone: Tone.bad, icon: Icons.warning_rounded),
   TripStatus.active => const StatusBadge('Live', tone: Tone.live, icon: Icons.radio_button_checked_rounded),
-  TripStatus.ended => const StatusBadge('Completed', tone: Tone.ok, icon: Icons.task_alt_rounded),
-  TripStatus.cancelled => const StatusBadge('Cancelled', tone: Tone.bad, icon: Icons.cancel_rounded),
-};
-
-Widget transferStatusBadge(TransferStatus status, {bool overdue = false}) => switch (status) {
-  TransferStatus.pendingDeparture => const StatusBadge('Ready to depart', tone: Tone.info, icon: Icons.schedule_rounded),
-  TransferStatus.inTransit when overdue => const StatusBadge('Overdue', tone: Tone.bad, icon: Icons.warning_rounded),
-  TransferStatus.inTransit => const StatusBadge('On the way', tone: Tone.live, icon: Icons.local_shipping_rounded),
-  TransferStatus.completed => const StatusBadge('Arrived', tone: Tone.ok, icon: Icons.task_alt_rounded),
-  TransferStatus.cancelled => const StatusBadge('Cancelled', tone: Tone.bad, icon: Icons.cancel_rounded),
+  TripStatus.ended => const StatusBadge('Ended', tone: Tone.ok, icon: Icons.task_alt_rounded),
 };
 
 /// Asks before a consequential action; returns true when confirmed.

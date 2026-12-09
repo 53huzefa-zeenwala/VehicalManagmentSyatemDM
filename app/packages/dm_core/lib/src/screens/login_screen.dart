@@ -58,7 +58,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final c = context.dm;
     final isAdmin = ref.watch(appRoleProvider) == UserRole.admin;
-    final idLabel = isAdmin ? 'Admin ID' : 'Staff ID';
+    final idLabel = isAdmin ? 'Admin ID' : 'Guard ID';
     final session = ref.watch(sessionProvider);
     final notice = _error ?? (session is SignedOut ? session.message : null);
     return Scaffold(
@@ -95,7 +95,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           const SizedBox(height: 18),
                           Text('Fleet & Parking', style: dmStyle(30, FontWeight.w800, color: Colors.white, spacing: -.8)),
-                          Text(isAdmin ? 'Admin' : 'Staff', style: dmStyle(15, FontWeight.w600, color: Colors.white70)),
+                          Text(isAdmin ? 'Admin' : 'Guard', style: dmStyle(15, FontWeight.w600, color: Colors.white70)),
                           const Spacer(),
                           const Align(
                             alignment: Alignment.bottomRight,
@@ -124,7 +124,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Text('Sign in', style: context.text.headlineMedium),
                       const SizedBox(height: 4),
                       Text(
-                        isAdmin ? 'Use your Admin ID and password.' : 'Use the Staff ID and password from your admin.',
+                        isAdmin ? 'Use your Admin ID and password.' : 'Use the Guard ID and password from your admin.',
                         style: context.text.bodyMedium,
                       ),
                       const SizedBox(height: 22),

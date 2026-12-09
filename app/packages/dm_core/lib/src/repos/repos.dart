@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/json.dart';
 import '../models/models.dart';
 import '../net/api_client.dart';
-import '../time/gst.dart';
 
 /// The API client; each app overrides this in `main()` after creating it.
 final apiClientProvider = Provider<ApiClient>(
@@ -25,7 +24,7 @@ class Repos {
 
   Future<Me> me() => _api.get('auth/me', parse: (json) => Me.fromJson(asJson(json)));
 
-  /// The signed-in person's profile: activity this month and all time, latest trips and transfers.
+  /// The signed-in person's profile: activity this month and all time, latest trips.
   Future<Profile> myProfile() => _api.get('auth/me/profile', parse: (json) => Profile.fromJson(asJson(json)));
 
   /// The signed-in person's own photo, from their profile in either app (D-068).
@@ -46,96 +45,37 @@ class Repos {
     body: {'currentPassword': currentPassword, 'newPassword': newPassword},
   );
 
-  // Vehicles
+  // Scan, start and end (D-073; guards only)
+  /// The scanned vehicle and whether it goes Out or comes In (G-02, G-04).
   Future<VehicleLookup> lookupVehicle({String? qr, String? registration}) => _api.get(
     'vehicles/lookup',
     query: {'qr': qr, 'registration': registration},
     parse: (json) => VehicleLookup.fromJson(asJson(json)),
   );
 
-  // Trips
-  Future<TripDetail?> activeTrip() =>
-      _api.get('trips/active', parse: (json) => json == null ? null : TripDetail.fromJson(asJson(json)));
+  /// Sends the vehicle out from the guard's lot (G-03).
+  Future<TripDetail> startTrip({String? vehicleQrToken, String? vehicleRegistration, required String signaturePngBase64}) =>
+      _api.post(
+        'trips',
+        body: {
+          'vehicleQrToken': ?vehicleQrToken,
+          'vehicleRegistration': ?vehicleRegistration,
+          'signaturePngBase64': signaturePngBase64,
+        },
+        parse: (json) => TripDetail.fromJson(asJson(json)),
+      );
+
+  /// Brings the vehicle in to the guard's lot (G-04); any guard can end any trip.
+  Future<TripDetail> endTrip(int tripId) =>
+      _api.post('trips/$tripId/end', parse: (json) => TripDetail.fromJson(asJson(json)));
+
+  /// G-05: open trips the guard started and those that ended today.
+  Future<GuardTrips> myTrips() => _api.get('trips/mine', parse: (json) => GuardTrips.fromJson(asJson(json)));
 
   Future<TripDetail> trip(int id) => _api.get('trips/$id', parse: (json) => TripDetail.fromJson(asJson(json)));
 
-  Future<PagedResult<TripSummary>> trips({required DateTime fromGst, required DateTime toGst, int page = 1}) =>
-      _api.get(
-        'trips',
-        query: {'from': Gst.dateParam(fromGst), 'to': Gst.dateParam(toGst), 'page': page, 'pageSize': 50},
-        parse: (json) => PagedResult.fromJson(asJson(json), TripSummary.fromJson),
-      );
-
-  Future<TripDetail> startTrip({
-    String? vehicleQrToken,
-    String? vehicleRegistration,
-    required int destinationLocationId,
-    required String signaturePngBase64,
-  }) => _api.post(
-    'trips',
-    body: {
-      'vehicleQrToken': ?vehicleQrToken,
-      'vehicleRegistration': ?vehicleRegistration,
-      'destinationLocationId': destinationLocationId,
-      'signaturePngBase64': signaturePngBase64,
-    },
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  Future<TripDetail> swapVehicle(
-    int tripId, {
-    String? newVehicleQrToken,
-    String? newVehicleRegistration,
-    required String reason,
-    required int? oldVehicleLotId,
-  }) => _api.post(
-    'trips/$tripId/swap-vehicle',
-    body: {
-      'newVehicleQrToken': ?newVehicleQrToken,
-      'newVehicleRegistration': ?newVehicleRegistration,
-      'reason': reason,
-      'oldVehicleLotId': oldVehicleLotId,
-    },
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  /// The driver's emergency request to the admins: cancel the ride or change the driver (D-064).
-  Future<TripDetail> sendTripRequest(int tripId, {required TripRequestKind kind, required String reason}) => _api.post(
-    'trips/$tripId/requests',
-    body: {'kind': apiName(kind), 'reason': reason},
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  Future<TripDetail> endTrip(
-    int tripId, {
-    String? vehicleQrToken,
-    String? vehicleRegistration,
-    required int returnLotId,
-  }) => _api.post(
-    'trips/$tripId/end',
-    body: {'vehicleQrToken': ?vehicleQrToken, 'vehicleRegistration': ?vehicleRegistration, 'returnLotId': returnLotId},
-    parse: (json) => TripDetail.fromJson(asJson(json)),
-  );
-
-  // Lots and destinations
+  // Lots
   Future<List<Lot>> lots() => _api.get('lots', parse: (json) => asList(json, Lot.fromJson));
-
-  Future<List<Area>> areas() => _api.get('areas', parse: (json) => asList(json, Area.fromJson));
-
-  // Transfers
-  Future<TransferTasks> transferTasks() =>
-      _api.get('transfers/tasks', parse: (json) => TransferTasks.fromJson(asJson(json)));
-
-  Future<Transfer> transfer(int id) => _api.get('transfers/$id', parse: (json) => Transfer.fromJson(asJson(json)));
-
-  Future<Transfer> transferByVehicle(String qr) =>
-      _api.get('transfers/by-vehicle', query: {'qr': qr}, parse: (json) => Transfer.fromJson(asJson(json)));
-
-  Future<Transfer> departTransfer(int id) =>
-      _api.post('transfers/$id/depart', parse: (json) => Transfer.fromJson(asJson(json)));
-
-  Future<Transfer> arriveTransfer(int id) =>
-      _api.post('transfers/$id/arrive', parse: (json) => Transfer.fromJson(asJson(json)));
 
   // Notifications
   Future<NotificationPage> notifications({int page = 1, bool unreadOnly = false}) => _api.get(

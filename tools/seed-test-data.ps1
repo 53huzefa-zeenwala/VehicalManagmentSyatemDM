@@ -2,13 +2,13 @@
 <#
 .SYNOPSIS
     Creates a small set of TEST master data through the API: vehicle categories and types, two lots,
-    destinations, five vehicles and two staff drivers. Everything it creates is named "Test …" / "TEST-…".
+    five vehicles and two guards, one at each lot. Everything it creates is named "Test …" / "TEST-…".
 
 .DESCRIPTION
     Signs in as an admin (this also checks that the admin's sign-in works), then creates each item only if
     an item with the same name, code or registration number doesn't exist yet, so it is safe to run again.
     It goes through the API, so every rule, ID and audit entry is the same as in the app.
-    The admin password is asked for on screen and never stored. New test staff get one random password,
+    The admin password is asked for on screen and never stored. New test guards get one random password,
     printed once at the end.
 
 .EXAMPLE
@@ -121,22 +121,6 @@ foreach ($spec in $lotSpec) {
     $lotIds[$spec.code] = $lot.id
 }
 
-# --- Destinations -----------------------------------------------------------------------------------
-$areaSpec = [ordered]@{
-    'Test Downtown' = @('Test Mall Entrance', 'Test Office Tower')
-    'Test Marina'   = @('Test Hotel Lobby', 'Test Beach Gate')
-}
-foreach ($areaName in $areaSpec.Keys) {
-    $area = (Invoke-Api GET 'areas') | Where-Object name -eq $areaName
-    Write-Step "area $areaName" (-not $area)
-    if (-not $area) { $area = Invoke-Api POST 'areas' @{ name = $areaName } }
-    foreach ($locationName in $areaSpec[$areaName]) {
-        $exists = $area.locations | Where-Object name -eq $locationName
-        Write-Step "  location $locationName" (-not $exists)
-        if (-not $exists) { Invoke-Api POST "areas/$($area.id)/locations" @{ name = $locationName } | Out-Null }
-    }
-}
-
 # --- Vehicles ---------------------------------------------------------------------------------------
 $vehicleSpec = @(
     @{ reg = 'TEST-1001'; type = 'Test Sedan';   brand = 'Toyota'; model = 'Camry';    colour = 'White';  lot = 'TEST-A'; status = 'Available' }
@@ -157,31 +141,31 @@ foreach ($spec in $vehicleSpec) {
     }
 }
 
-# --- Staff (drivers) ---------------------------------------------------------------------------------
-$staffSpec = @(
-    @{ name = 'Test Driver One'; mobile = '+971500000011'; licence = 'TEST-LIC-001' }
-    @{ name = 'Test Driver Two'; mobile = '+971500000012'; licence = 'TEST-LIC-002' }
+# --- Guards (one lot each, D-072) -------------------------------------------------------------------
+$guardSpec = @(
+    @{ name = 'Test Guard One'; mobile = '+971500000011'; lot = 'TEST-A' }
+    @{ name = 'Test Guard Two'; mobile = '+971500000012'; lot = 'TEST-B' }
 )
-$staffPassword = $null
-$newStaff = @()
-foreach ($spec in $staffSpec) {
-    $staff = (Invoke-Api GET "staff?search=$([uri]::EscapeDataString($spec.name))&pageSize=50").items | Where-Object fullName -eq $spec.name
-    Write-Step "staff $($spec.name)$(if ($staff) { " ($($staff.loginId))" })" (-not $staff)
-    if (-not $staff) {
-        if (-not $staffPassword) {
-            $staffPassword = 'Test-' + (-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 10 | ForEach-Object { [char]$_ }))
+$guardPassword = $null
+$newGuards = @()
+foreach ($spec in $guardSpec) {
+    $guard = (Invoke-Api GET "guards?search=$([uri]::EscapeDataString($spec.name))&pageSize=50").items | Where-Object fullName -eq $spec.name
+    Write-Step "guard $($spec.name) at $($spec.lot)$(if ($guard) { " ($($guard.loginId))" })" (-not $guard)
+    if (-not $guard) {
+        if (-not $guardPassword) {
+            $guardPassword = 'Test-' + (-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 10 | ForEach-Object { [char]$_ }))
         }
-        $staff = Invoke-Api POST 'staff' @{
-            fullName = $spec.name; mobile = $spec.mobile; licenceNumber = $spec.licence; password = $staffPassword
+        $guard = Invoke-Api POST 'guards' @{
+            fullName = $spec.name; mobile = $spec.mobile; lotId = $lotIds[$spec.lot]; password = $guardPassword
         }
-        $newStaff += $staff.loginId
+        $newGuards += $guard.loginId
     }
 }
 
 Invoke-Api POST 'auth/logout' | Out-Null
 Write-Host ''
 Write-Host 'Test data ready.' -ForegroundColor Green
-if ($newStaff.Count -gt 0) {
-    Write-Host "New test staff: $($newStaff -join ', ')  password: $staffPassword" -ForegroundColor Yellow
+if ($newGuards.Count -gt 0) {
+    Write-Host "New test guards: $($newGuards -join ', ')  password: $guardPassword" -ForegroundColor Yellow
     Write-Host 'Note this password now; it is not shown again.' -ForegroundColor Yellow
 }

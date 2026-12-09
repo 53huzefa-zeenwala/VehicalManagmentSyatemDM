@@ -7,20 +7,14 @@ public class AppSetting
 
     public int Id { get; set; } = SingletonId;
 
-    /// <summary>Prefix of new staff IDs. Letters only; never "ADM" (D-037).</summary>
-    public string StaffIdPrefix { get; set; } = "DM";
+    /// <summary>Prefix of new guard IDs. Letters only; never "ADM" (D-011, D-037, D-072).</summary>
+    public string GuardIdPrefix { get; set; } = "DM";
 
-    /// <summary>
-    /// No longer used (D-069: reminders start at the end of the GST day). Kept only so DM Admin before 1.1.2 can still
-    /// read its Settings; drop once every admin app is 1.1.2 or newer.
-    /// </summary>
-    public int ReminderDelayMinutes { get; set; } = 120;
-
-    /// <summary>Minutes between later reminders (30, D-009).</summary>
+    /// <summary>Minutes between overdue reminders (30, D-009, D-069).</summary>
     public int ReminderRepeatMinutes { get; set; } = 30;
 
-    /// <summary>Oldest DM Staff app version allowed to use the API, e.g. "1.0.2"; null = no minimum (D-058).</summary>
-    public string? MinStaffAppVersion { get; set; }
+    /// <summary>Oldest DM Guard app version allowed to use the API, e.g. "2.0.0"; null = no minimum (D-058).</summary>
+    public string? MinGuardAppVersion { get; set; }
 
     /// <summary>Oldest DM Admin app version allowed to use the API; null = no minimum (D-058).</summary>
     public string? MinAdminAppVersion { get; set; }

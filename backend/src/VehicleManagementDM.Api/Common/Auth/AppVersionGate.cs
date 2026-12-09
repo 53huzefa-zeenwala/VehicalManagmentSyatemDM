@@ -10,7 +10,7 @@ namespace VehicleManagementDM.Api.Common.Auth;
 /// <summary>
 /// Minimum app versions (D-058): each app sends its installed version in <c>X-App-Version</c>; an app older than
 /// the minimum an admin set for it gets <c>426 UPDATE_REQUIRED</c> on every request and at sign-in. The app is
-/// identified by the signed-in role (the staff app only signs in staff, the admin app only admins), so APKs that
+/// identified by the signed-in role (the guard app only signs in guards, the admin app only admins), so APKs that
 /// were handed out before this check existed are covered too. The minimums are read from the settings row and
 /// cached briefly; saving the settings refreshes the cache at once.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
 
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ConcurrentDictionary<int, (string Version, DateTime WrittenAtUtc)> _recorded = new();
-    private (Version? Staff, Version? Admin)? _minimums;
+    private (Version? Guard, Version? Admin)? _minimums;
     private DateTimeOffset _loadedAt;
 
     /// <summary>"1.0.2", "1.0.2-local" or "1.0.2+2003" → 1.0.2; anything else → null.</summary>
@@ -43,8 +43,8 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
     /// <summary>Throws 426 UPDATE_REQUIRED when <paramref name="clientVersion"/> is below the minimum for the role.</summary>
     public async Task EnsureSupportedAsync(UserRole role, string? clientVersion, CancellationToken cancellationToken)
     {
-        var (staff, admin) = await GetMinimumsAsync(cancellationToken);
-        var minimum = role == UserRole.Admin ? admin : staff;
+        var (guard, admin) = await GetMinimumsAsync(cancellationToken);
+        var minimum = role == UserRole.Admin ? admin : guard;
         if (minimum is null)
         {
             return;
@@ -53,7 +53,7 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
         var version = Parse(clientVersion);
         if (version is null || version < minimum)
         {
-            var app = role == UserRole.Admin ? "DM Admin" : "DM Staff";
+            var app = role == UserRole.Admin ? "DM Admin" : "DM Guard";
             throw new AppException(
                 StatusCodes.Status426UpgradeRequired,
                 ErrorCodes.UpdateRequired,
@@ -134,7 +134,7 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
 
     private static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0));
 
-    private async Task<(Version? Staff, Version? Admin)> GetMinimumsAsync(CancellationToken cancellationToken)
+    private async Task<(Version? Guard, Version? Admin)> GetMinimumsAsync(CancellationToken cancellationToken)
     {
         if (_minimums is { } cached && timeProvider.GetUtcNow() - _loadedAt < CacheFor)
         {
@@ -153,9 +153,9 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var settings = await db.AppSettings.AsNoTracking()
                 .Where(s => s.Id == AppSetting.SingletonId)
-                .Select(s => new { s.MinStaffAppVersion, s.MinAdminAppVersion })
+                .Select(s => new { s.MinGuardAppVersion, s.MinAdminAppVersion })
                 .SingleAsync(cancellationToken);
-            var loaded = (Parse(settings.MinStaffAppVersion), Parse(settings.MinAdminAppVersion));
+            var loaded = (Parse(settings.MinGuardAppVersion), Parse(settings.MinAdminAppVersion));
             _minimums = loaded;
             _loadedAt = timeProvider.GetUtcNow();
             return loaded;
@@ -183,7 +183,7 @@ public sealed class AppVersionMiddleware(RequestDelegate next)
             && !path.StartsWithSegments("/api/v1/auth/logout")
             && !(HttpMethods.IsDelete(context.Request.Method) && path.StartsWithSegments("/api/v1/devices/push-token")))
         {
-            var role = context.User.IsInRole(Roles.Admin) ? UserRole.Admin : UserRole.Staff;
+            var role = context.User.IsInRole(Roles.Admin) ? UserRole.Admin : UserRole.Guard;
             var version = context.Request.Headers[AppVersionGate.Header].ToString();
             await gate.EnsureSupportedAsync(role, version, context.RequestAborted);
             await gate.RecordAsync(context.User.GetUserId(), version, context.RequestAborted);

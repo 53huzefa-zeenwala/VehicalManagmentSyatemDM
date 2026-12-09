@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Render the dummy-app screens to PNG (3x) and compile the UI mock-up PDF.
 
-Usage:  python3 -I tools/render_mockups.py [--check-only]
+Usage:  python3 -I tools/render_mockups.py [--check-only] [--deck-only]
 Needs:  Google Chrome (headless), Pillow, an internet connection (Google Fonts).
-Output: docs/design/mockups/png/{light,dark,alt}/*.png and docs/design/mockups/UI_Mockups_v1.pdf
+Output: docs/design/mockups/png/{light,dark}/*.png and docs/design/mockups/UI_Mockups_v2.pdf
+        (v1, the Staff app, is kept as UI_Mockups_v1.pdf for history.)
 """
 import html
 import json
+import platform
 import re
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import quote
 
 from PIL import Image
 
@@ -22,70 +23,72 @@ MOCK = ROOT / "prototype" / "ui-mock"
 OUT = ROOT / "docs" / "design" / "mockups"
 PNG = OUT / "png"
 JPG = MOCK / "renders"          # working copies used by deck.html
-PDF = OUT / "UI_Mockups_v1.pdf"
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+PDF = OUT / "UI_Mockups_v2.pdf"
+CHROME = {
+    "Darwin": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "Windows": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+}.get(platform.system(), "google-chrome")
 W, H, SCALE = 390, 844, 3
 
-# (id, title, caption) grouped into deck pages of four.
+# (id, title, caption) grouped into deck pages of four. Guard rework, D-072 (review per D-074).
 PAGES = [
-    ("Staff · Start a trip", "The staff member is the driver. Scan, choose a destination, sign, start.", [
-        ("staff-home", "S-01 Home", "Ready state. One big action: scan to start. Last trip, transfer and lot space below."),
-        ("scan", "C-09 Scan", "Full-screen scanner. Typing the registration number is one tap away."),
-        ("start-vehicle", "S-03 Vehicle", "Step 1 of 4. Photo-style card and plate badge make the wrong vehicle obvious."),
-        ("start-destination", "S-05 Destination", "Step 2 of 4. Area chips, then a location list."),
-        ("start-signature", "S-06 Signature", "Step 3 of 4. The staff member signs to confirm they're taking it."),
+    ("Guard · Scan and go out", "The Guard app opens on the scanner. A vehicle that is in goes out; the guard signs; the scanner opens for the next one.", [
+        ("guard-scan", "G-01 Scan", "Landing tab. The guard's lot on top, the last action confirmed, typing the plate one tap away."),
+        ("guard-out", "G-02 Vehicle · Out", "Basics, status and lot (Q3). One button: Start trip. No destination (Q4, Q19)."),
+        ("guard-sign", "G-03 Sign and start", "The guard signs (Q4b). Start trip records the time out and reopens the scanner (Q5)."),
+        ("guard-out-elsewhere", "G-02b Parked elsewhere", "Not at the guard's lot: starting moves it here first, and the move is logged (Q8)."),
     ]),
-    ("Staff · Trip running", "An amber live bar with the timer is pinned on every staff screen until the trip ends.", [
-        ("start-review", "S-07 Review", "Step 4 of 4. Everything in one place, each line editable."),
-        ("staff-home-active", "S-01 Trip running", "Big timer, route, and End / Swap / Cancel."),
-        ("active-overdue", "S-09 Overdue", "Timer ring, overdue state, and a segment timeline (here, a hand-over)."),
-        ("swap", "S-14 Swap", "Change the vehicle, or hand the trip over to another staff member."),
+    ("Guard · Come in, and when it can't", "A vehicle on a trip comes in with one confirm, at any guard's lot. Blocked cases say why.", [
+        ("guard-in", "G-04 Vehicle · In", "Open trip and who sent it out. One button: End trip, returned to this guard's lot (Q6, Q7)."),
+        ("guard-blocked", "G-02c Can't go out", "Under maintenance or inactive: the reason, no Start button."),
+        ("guard-nolot", "G-01b No lot set", "A guard without a lot can sign in but can't scan (Q24)."),
+        ("login", "C-02 Sign in", "DM Guard: Guard ID (DM26xxxxx, Q13) and password."),
     ]),
-    ("Staff · Ending a trip", "Ending takes three taps. Cancelling explains what happens.", [
-        ("end-return", "S-11 Return lot", "Origin lot pre-selected. A full lot warns but doesn't block."),
-        ("trip-summary", "S-13 Summary", "Every field the client asked for, right after ending."),
-        ("cancel-trip", "S-15 Cancel", "Reason, note and where the vehicle is now. Hours still count."),
-        ("my-trips", "S-16 My trips", "My trips, with each outcome labelled."),
+    ("Guard · Trips, lots, profile", "Tabs: Scan · Trips · Lots · Profile. No live timer (Q9).", [
+        ("guard-trips", "G-05 My trips", "Trips this guard started: open ones (overdue first) and today's (Q20)."),
+        ("guard-lots", "G-06 Lots", "Free spaces; the guard's lot first."),
+        ("guard-profile", "G-07 Profile", "Photo, lot, mobile, trips started and ended this month, theme, password, log out. No licence (Q15)."),
     ]),
-    ("Staff · Everyday", "Lot space, my profile and sign-in.", [
-        ("lots", "S-18 Lots", "Map plus free spaces per lot and per vehicle type."),
-        ("profile", "S-24 Profile", "Profile tab: my details, licence, assigned lots, my trips, settings."),
-        ("login", "C-02 Sign in", "One app for both roles. The account decides the role."),
+    ("Admin · What changes", "Same four tabs. Transfers, requests, destinations and the Staff hours report are gone.", [
+        ("admin-trip", "A-04 Trip detail", "Out (lot, time, guard, signature) and In. Reminders go to admins only (Q12). End a forgotten trip stays (Q21)."),
+        ("admin-live", "A-02 Live", "Trips and Parking; no Transfers view. Rows show the lot it left from and the guard."),
+        ("admin-guard", "A-16 New guard", "Guards replace staff: a lot is required; no licence."),
+        ("admin-manage", "A-08 Manage", "Guards instead of Staff; Destinations removed."),
     ]),
-    ("Admin · Monitor", "Admins monitor only: no scanning, no ending trips. What needs attention comes first.", [
-        ("admin-dashboard", "A-01 Dashboard", "Live count, activity chart, and the issues that need action."),
-        ("admin-live", "A-02 Live", "Every trip out right now, overdue first, timers ticking."),
-        ("admin-trip", "A-04 Trip detail", "Read-only: staff, vehicle, route and the reminder log."),
-        ("admin-transfer", "A-06 New transfer", "Vehicle and destination lot. Whoever at the origin confirms departure drives it."),
-    ]),
-    ("Admin · Manage and report", "Master data, vehicle and lot detail, on-screen reports.", [
-        ("admin-manage", "A-08 Manage", "Fleet, people, places and system in one hub."),
-        ("admin-vehicle", "A-10 Vehicle", "Resolve \"Not at a lot\", set the status, and get the QR label."),
-        ("admin-lot", "A-18 Lot", "Free spaces in total and per vehicle type, plus details."),
-        ("admin-report", "R-1 Report", "Filters, totals, chart and ranking. On screen only (v1)."),
+    ("Admin · Unchanged apart from wording", "Shown for context.", [
+        ("admin-dashboard", "A-01 Dashboard", "\"Not at a lot\" now only comes from an admin ending a trip."),
+        ("admin-vehicle", "A-10 Vehicle", "History shows Out and In entries with the guards."),
+        ("admin-lot", "A-18 Lot", "Unchanged."),
+        ("admin-report", "R-1 Report", "Reports left: vehicle running hours, lot utilisation, trip log (Q17)."),
     ]),
 ]
-ALT = [("ocean", "light", "staff-home-active"), ("ocean", "dark", "admin-dashboard"),
-       ("lime", "light", "staff-home-active"), ("lime", "dark", "admin-dashboard")]
+COVER = ("light", "guard-scan"), ("dark", "guard-in"), ("light", "admin-trip")
+REMOVED = [
+    "Staff Home with the live bar and timer; Active trip; End trip (verify, return lot, summary)",
+    "Start trip steps: destination, review (the guard's signature stays)",
+    "Swap vehicle; emergency requests (cancel ride, change driver, hand-over); admin Requests",
+    "Transfers: staff task, admin Live · Transfers, New transfer, transfer detail, Transfers report",
+    "Destinations (areas, locations) and the destination on trips; Staff hours report; driving licence",
+]
 
 
 def sync_icon_subset():
     """Keep the Material Symbols icon_names subset in screens.html equal to the icons actually used."""
     page = MOCK / "screens.html"
-    src = page.read_text()
+    src = page.read_bytes().decode("utf-8")  # bytes: keep the file's line endings
     used = set(re.findall(r'class="ms[^"]*"[^>]*>([a-z0-9_]+)<', src))
-    used |= set(re.findall(r"'([a-z0-9_]+)'", (MOCK / "app.js").read_text())) & {
-        "home", "route", "local_parking", "person", "space_dashboard", "sensors", "tune", "bar_chart"}
-    used |= {"qr_code_scanner", "signal_cellular_alt", "wifi", "battery_full"}  # injected by app.js
+    used |= set(re.findall(r"'([a-z0-9_]+)'", (MOCK / "app.js").read_text(encoding="utf-8"))) & {
+        "qr_code_scanner", "route", "local_parking", "person", "space_dashboard", "sensors", "tune", "bar_chart"}
+    used |= {"signal_cellular_alt", "wifi", "battery_full"}  # injected by app.js
     names = ",".join(sorted(used))
     new = re.sub(r"icon_names=[a-z0-9_,]+", f"icon_names={names}", src)
     if new != src:
-        page.write_text(new)
+        page.write_bytes(new.encode("utf-8"))
         print(f"icon subset updated ({len(used)} icons)")
 
 
 def file_url(path: Path, query: str = "") -> str:
-    return "file://" + quote(str(path)) + (("?" + query) if query else "")
+    return path.resolve().as_uri() + (("?" + query) if query else "")
 
 
 def chrome(args, profile, wait="--virtual-time-budget=8000", limit=60):
@@ -141,45 +144,30 @@ def phone(src: str, title: str, caption: str, dark: bool) -> str:
 
 def build_deck(index):
     pages = []
-    # Cover
+    trio = "".join(f'<img class="{c}" src="{index[k]}">' for c, k in zip("abc", COVER))
     pages.append(f"""<section class="page cover"><div class="ctext">
-      <div class="kicker">UI mock-ups · v1 · 22 Nov 2026</div>
-      <h1>Vehicle &amp; Parking<br>Management</h1>
-      <p>One app for staff and admins. Rendered from the dummy app in <code>prototype/ui-mock</code>.
-      Visual direction <b>"Emerald Ops"</b>: deep emerald for trust and action, amber for anything live.</p>
-      <div class="legend"><span><i style="background:#0B7A62"></i>Emerald · primary</span><span><i style="background:#FFB020"></i>Amber · live</span><span><i style="background:#0A1214"></i>Night · dark mode</span></div>
-      <p class="small">Names, numbers and people are sample data. The app name and logo are placeholders (OI-04).</p></div>
-      <div class="trio"><img class="a" src="{index[('light','staff-home-active')]}"><img class="b" src="{index[('dark','admin-dashboard')]}"><img class="c" src="{index[('light','trip-summary')]}"></div></section>""")
-    # Design language
-    pages.append("""<section class="page lang"><header><h2>Design language</h2><p>Light and dark are designed as complete themes. Every text colour pairing passes WCAG AA (computed).</p></header>
-      <div class="grid3">
-       <div class="blk"><h3>Colour · light</h3><div class="sw"><i style="background:#06503F">Emerald deep<br>#06503F</i><i style="background:#0B7A62">Emerald<br>#0B7A62</i><i style="background:#DFF3EC;color:#075A48">Emerald soft<br>#DFF3EC</i><i style="background:#FFB020;color:#2B1B00">Amber live<br>#FFB020</i><i style="background:#F3F6F5;color:#0D1B1E">Background<br>#F3F6F5</i><i style="background:#0D1B1E">Ink text<br>#0D1B1E</i></div>
-       <h3>Colour · dark</h3><div class="sw"><i style="background:#0A1214">Night<br>#0A1214</i><i style="background:#111C1F">Surface<br>#111C1F</i><i style="background:#34D3A6;color:#022A20">Mint<br>#34D3A6</i><i style="background:#FFB020;color:#2B1B00">Amber<br>#FFB020</i><i style="background:#12352D;color:#7BE8C6">Mint soft<br>#12352D</i><i style="background:#ECF3F1;color:#0D1B1E">Text<br>#ECF3F1</i></div></div>
-       <div class="blk"><h3>Status</h3><div class="st"><span style="background:#DFF3EC;color:#075A48">Available · completed</span><span style="background:#FFF1D6;color:#8A4B00">Live · on trip</span><span style="background:#FDE7E5;color:#B42318">Overdue · cancelled</span><span style="background:#FEF0C7;color:#B54708">Full · maintenance</span><span style="background:#DCEBFF;color:#175CD3">Transfer · admin-ended</span><span style="background:#E8EFEC;color:#4B5B5F">Inactive · not at a lot</span></div>
-       <h3>Type · Plus Jakarta Sans</h3><div class="ty"><b style="font-size:44px;letter-spacing:-1.5px">01:24:37</b><b style="font-size:28px;letter-spacing:-.6px">Screen title</b><b style="font-size:18px">Section heading</b><span style="font-size:15px">Body text for lists and forms.</span><span style="font-size:12.5px;color:#5F6F73">Caption · meta</span></div></div>
-       <div class="blk"><h3>Signature elements</h3><ul>
-        <li><b>Live bar</b>: amber pill with plate and timer, pinned while a vehicle is out. It turns red when overdue.</li>
-        <li><b>Plate badge</b>: registrations drawn as plates, so vehicles read as vehicles.</li>
-        <li><b>Hero card</b>: emerald gradient with route lines for the one thing that matters now.</li>
-        <li><b>Scan button</b>: raised centre tab for staff, since scanning is the core action. Admins don't scan.</li>
-        <li><b>Status</b>: always icon + word, never colour alone.</li></ul>
-        <h3>Shape and touch</h3><ul><li>Cards 22 px radius, buttons 17 px, 54 px tall.</li><li>Touch targets ≥ 44 px. 4-pt spacing.</li><li>Material Symbols Rounded icons.</li></ul></div>
-      </div></section>""")
+      <div class="kicker">Design review · Guard rework · 8 Dec 2026</div>
+      <h1>DM Guard<br>and DM Admin</h1>
+      <p>Staff become guards (D-072). The Guard app scans vehicles out and in at the guard's lot; DM Admin loses what depended on drivers.
+      Rendered from the dummy app in <code>prototype/ui-mock</code>, visual direction <b>"Emerald Ops"</b> (D-017).</p>
+      <p class="small">Q-numbers in the captions are your answers from 8 Dec. Names, numbers and people are sample data.</p></div>
+      <div class="trio">{trio}</div></section>""")
+    removed = "".join(f"<li>{html.escape(r)}</li>" for r in REMOVED)
+    pages.append(f"""<section class="page lang"><header><h2>Removed</h2><p>Deleted from the apps and the API as the rework is built; nothing is kept unused (D-074).</p></header>
+      <div class="blk"><ul>{removed}</ul></div></section>""")
     for theme in ("light", "dark"):
         for title, sub, items in PAGES:
             figs = "".join(phone(index[(theme, sid)], t, c, theme == "dark") for sid, t, c in items)
             label = "Dark mode · " if theme == "dark" else ""
             five = {5: " five", 3: " three"}.get(len(items), "")
             pages.append(f'<section class="page {theme}{five}"><header><h2>{label}{html.escape(title)}</h2><p>{html.escape(sub)}</p></header><div class="row">{figs}</div></section>')
-    alt_figs = "".join(phone(index[("alt", f"{p}-{t}-{s}")], f"{p.title()} · {t}", "Same screen, alternative palette.", t == "dark") for p, t, s in ALT)
-    pages.append(f'<section class="page light"><header><h2>Alternative palettes</h2><p>If you prefer another colour story: Ocean (blue + orange) or Midnight Lime. Switching is a token change.</p></header><div class="row">{alt_figs}</div></section>')
 
-    css = (MOCK / "deck.css").read_text()
-    doc = f"""<!doctype html><html><head><meta charset="utf-8"><title>UI Mock-ups v1</title>
+    css = (MOCK / "deck.css").read_text(encoding="utf-8")
+    doc = f"""<!doctype html><html><head><meta charset="utf-8"><title>UI Mock-ups v2 · Guard</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=block" rel="stylesheet">
 <style>{css}</style></head><body>{''.join(pages)}</body></html>"""
     deck = MOCK / "deck.html"
-    deck.write_text(doc)
+    deck.write_text(doc, encoding="utf-8")
     return deck
 
 
@@ -190,8 +178,6 @@ def main():
     for theme in ("light", "dark"):
         for i, sid in enumerate(ids, 1):
             jobs.append((f"s={sid}&t={theme}", PNG / theme / f"{i:02d}-{sid}.png"))
-    for p, t, s in ALT:
-        jobs.append((f"s={s}&t={t}&p={p}", PNG / "alt" / f"{p}-{t}-{s}.png"))
     if "--deck-only" not in sys.argv:
         sync_icon_subset()
         issues = check_overflow()
@@ -199,7 +185,7 @@ def main():
         if "--check-only" in sys.argv:
             return
         # Clear previously generated images so screens removed from PAGES don't linger.
-        for folder in (PNG / "light", PNG / "dark", PNG / "alt"):
+        for folder in (PNG / "light", PNG / "dark", PNG / "alt"):  # alt: palettes, v1 only
             for old in folder.glob("*.png"):
                 old.unlink()
         for old in JPG.rglob("*.jpg"):
@@ -212,10 +198,7 @@ def main():
     for (query, png) in jobs:
         jpg = to_jpg(png).relative_to(MOCK).as_posix()
         params = dict(kv.split("=") for kv in query.split("&"))
-        if "p" in params:
-            index[("alt", f"{params['p']}-{params['t']}-{params['s']}")] = jpg
-        else:
-            index[(params["t"], params["s"])] = jpg
+        index[(params["t"], params["s"])] = jpg
     deck = build_deck(index)
     with tempfile.TemporaryDirectory() as prof:
         chrome(["--no-pdf-header-footer", f"--print-to-pdf={PDF}", file_url(deck)], prof)

@@ -1,11 +1,11 @@
 # Vehicle & Parking Management System
 
-One mobile app (Flutter, Android and iOS) with **Staff** and **Admin** roles, on an ASP.NET Core (.NET 8) API and a SQL Server database.
+Two mobile apps (Flutter, Android and iOS), **DM Guard** and **DM Admin**, on one ASP.NET Core (.NET 8) API and a SQL Server database.
 
-- **Staff (the drivers)** scan a vehicle's QR code, take it out of a parking lot, and bring it back. A live timer runs the whole time.
-- **Admins** manage vehicles, staff, lots and transfers, and monitor everything live and in reports.
+- **Guards** each work at one parking lot. They scan a vehicle's QR code (or type its plate): a vehicle going out starts a trip, signed by the guard; a vehicle coming in ends its trip and is parked at the guard's lot (D-072).
+- **Admins** manage vehicles, guards, lots and settings, end trips nobody scanned in, and monitor everything live and in reports.
 
-**Status:** requirements done (v1.1); UX structure and visual design ("Emerald Ops") in review. Backend API in progress: the backend API is complete (milestones M1–M6: auth, master data, trips, transfers, notifications, dashboard, reports) and tested; deployment steps are in [`DEPLOYMENT.md`](DEPLOYMENT.md). No Flutter code yet.
+**Status:** v2.0.0 (Guard rework, D-072–D-075) built and tested: API, DM Guard and DM Admin. Not yet deployed; release steps in [`DEPLOYMENT.md`](DEPLOYMENT.md) §4 ("Release v2.0.0"). The code before the rework is tagged `v1.1.2`.
 
 ## Start here
 
@@ -17,7 +17,7 @@ One mobile app (Flutter, Android and iOS) with **Staff** and **Admin** roles, on
 | [`CHANGELOG.md`](CHANGELOG.md) | What changed in the code |
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | How to publish and run the API on the server, backups, go-live checklist |
 | [`REQUIREMENTS.md`](REQUIREMENTS.md) | Functional requirements v1.1 (§0 = latest changes) |
-| [`docs/design/mockups/UI_Mockups_v1.pdf`](docs/design/mockups/UI_Mockups_v1.pdf) | UI mock-ups: 24 screens in light and dark |
+| [`docs/design/mockups/UI_Mockups_v2.pdf`](docs/design/mockups/UI_Mockups_v2.pdf) | Guard rework mock-ups (approved), light and dark. [`v1`](docs/design/mockups/UI_Mockups_v1.pdf) = original Staff app |
 | [`docs/ux/UX_ARCHITECTURE.md`](docs/ux/UX_ARCHITECTURE.md) | Navigation, screen inventory, journeys, states |
 | [`docs/design/DESIGN_SYSTEM.md`](docs/design/DESIGN_SYSTEM.md) | Colours, type, components |
 | [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) | Phase status |
@@ -48,7 +48,7 @@ dotnet user-secrets set "TestDatabase:ConnectionString" "<server connection stri
 
 ## Mobile apps (`app/`)
 
-Flutter pub workspace (D-053): `packages/dm_core` (API client, session, models, theme, shared widgets and screens) and one folder per app: `apps/staff` (DM Staff) and `apps/admin` (DM Admin). Android only for now.
+Flutter pub workspace (D-053): `packages/dm_core` (API client, session, models, theme, shared widgets and screens) and one folder per app: `apps/staff` (DM Guard; folder, package and app ID keep the old name so phones update in place) and `apps/admin` (DM Admin). Android only for now.
 
 **Toolchain (pinned, D-055):** Flutter 3.35.3 stable (don't `flutter upgrade`), Android Studio JBR 21 as `JAVA_HOME`, Android SDK platform 36 + build-tools 36.0.0 + NDK 28.2.13676358, Android Gradle Plugin 8.7.2, Gradle 8.10.2, Kotlin 2.1.20. Newer Android plugin versions need AGP 8.9+, so `app/pubspec.yaml` pins a few of them.
 

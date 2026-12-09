@@ -9,7 +9,8 @@ namespace VehicleManagementDM.Api.Controllers;
 
 /// <summary>
 /// Serves photos and signatures to signed-in users only (D-034, ARCHITECTURE.md §11).
-/// Vehicle and staff photos: every signed-in user. Signatures: admins, and staff on trips they took part in.
+/// Vehicle and people's photos: every signed-in user. Signatures: admins, and the guards who can see the trip (the
+/// one who started and signed it, and the one who ended it), as in the trip detail.
 /// </summary>
 [ApiController]
 [Route("api/v1/files")]
@@ -27,13 +28,13 @@ public sealed class FilesController(FileStore fileStore, AppDbContext db) : Cont
 
         if (fileKind == FileKind.Signature && !User.IsInRole(Roles.Admin))
         {
-            var staffId = User.GetUserId();
-            var ownTrip = await db.TripSegments.AnyAsync(
-                s => s.SignatureFileName == name && s.Trip.Segments.Any(x => x.StaffId == staffId),
+            var guardId = User.GetUserId();
+            var canSee = await db.Trips.AnyAsync(
+                t => t.SignatureFileName == name && (t.StartedByUserId == guardId || t.EndedByUserId == guardId),
                 cancellationToken);
-            if (!ownTrip)
+            if (!canSee)
             {
-                throw new ForbiddenException("You can only view signatures on your own trips.");
+                throw new ForbiddenException("You can only view signatures of trips you started or ended.");
             }
         }
 

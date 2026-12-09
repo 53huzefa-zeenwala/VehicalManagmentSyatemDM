@@ -45,18 +45,18 @@ public sealed class LotTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Inactive_lots_are_hidden_from_staff()
+    public async Task Inactive_lots_are_hidden_from_guards()
     {
         var admin = await factory.AdminClientAsync();
         var lot = await admin.CreateLotAsync();
         var inactive = await ApiAssert.OkAsync<LotResponse>(await admin.PutAsJsonAsync($"/api/v1/lots/{lot.Id}/status", new { isActive = false, rowVersion = lot.RowVersion }));
-        var staff = await factory.StaffClientAsync();
+        var guard = await factory.GuardClientAsync();
 
-        var staffList = await ApiAssert.OkAsync<List<LotResponse>>(await staff.GetAsync("/api/v1/lots?includeInactive=true"));
+        var guardList = await ApiAssert.OkAsync<List<LotResponse>>(await guard.GetAsync("/api/v1/lots?includeInactive=true"));
 
         Assert.False(inactive.IsActive);
-        Assert.DoesNotContain(staffList, l => l.Id == lot.Id);
-        await ApiAssert.ErrorAsync(await staff.GetAsync($"/api/v1/lots/{lot.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
+        Assert.DoesNotContain(guardList, l => l.Id == lot.Id);
+        await ApiAssert.ErrorAsync(await guard.GetAsync($"/api/v1/lots/{lot.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/v1/lots/{lot.Id}")).StatusCode);
     }
 

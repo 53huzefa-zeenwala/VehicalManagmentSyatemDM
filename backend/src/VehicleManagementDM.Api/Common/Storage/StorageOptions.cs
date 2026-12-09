@@ -11,7 +11,7 @@ public sealed class StorageOptions
     /// </summary>
     public string RootPath { get; set; } = "App_Data/files";
 
-    /// <summary>Largest vehicle or staff photo accepted (20 MB, D-042).</summary>
+    /// <summary>Largest vehicle or person's photo accepted (20 MB, D-042).</summary>
     public long MaxPhotoBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>Largest signature image accepted (512 KB).</summary>

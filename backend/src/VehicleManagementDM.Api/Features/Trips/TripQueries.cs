@@ -12,14 +12,14 @@ using VehicleManagementDM.Api.Features.Trips.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Trips;
 
-/// <summary>Read side of trips: detail, lists, live view, hours (TRP-05, TRP-10, TRP-12, STF-03, BR-06).</summary>
+/// <summary>Read side of trips: detail, lists, the guard's trips and the admin live view (TRP-05, TRP-10, TRP-12, D-072).</summary>
 public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
 {
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
     /// <summary>
-    /// A trip with its segments. Staff may only see trips they took part in; anything else is "not found",
-    /// so other people's trips can't be discovered (D-006).
+    /// A trip in full. Guards may only see trips they started or ended; anything else is "not found", so other trips
+    /// can't be discovered (D-006). Guards see an open trip they are about to end through the scan instead.
     /// </summary>
     public async Task<TripDetailResponse> GetDetailAsync(int tripId, int viewerId, bool viewerIsAdmin, IReadOnlyList<Notice>? warnings, CancellationToken cancellationToken)
     {
@@ -27,24 +27,19 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
             .AsNoTracking()
             .AsSplitQuery()
             .Include(t => t.OriginLot)
+            .Include(t => t.MovedFromLot)
             .Include(t => t.ReturnLot)
-            .Include(t => t.DestinationLocation).ThenInclude(l => l.Area)
-            .Include(t => t.CurrentStaff)
+            .Include(t => t.StartedBy)
             .Include(t => t.EndedBy)
-            .Include(t => t.CurrentVehicle).ThenInclude(v => v.VehicleType).ThenInclude(vt => vt.Category)
-            .Include(t => t.CurrentVehicle).ThenInclude(v => v.CurrentLot)
-            .Include(t => t.Segments).ThenInclude(s => s.Staff)
-            .Include(t => t.Segments).ThenInclude(s => s.Vehicle).ThenInclude(v => v.VehicleType).ThenInclude(vt => vt.Category)
-            .Include(t => t.Segments).ThenInclude(s => s.OutgoingVehicleLot)
+            .Include(t => t.Vehicle).ThenInclude(v => v.VehicleType).ThenInclude(vt => vt.Category)
+            .Include(t => t.Vehicle).ThenInclude(v => v.CurrentLot)
             .SingleOrDefaultAsync(t => t.Id == tripId, cancellationToken);
 
-        if (trip is null || (!viewerIsAdmin && trip.Segments.All(s => s.StaffId != viewerId)))
+        if (trip is null || (!viewerIsAdmin && trip.StartedByUserId != viewerId && trip.EndedByUserId != viewerId))
         {
             throw new NotFoundException("Trip not found.");
         }
 
-        var now = Now;
-        var signature = trip.Segments.SingleOrDefault(s => s.Kind == SegmentKind.Start)?.SignatureFileName;
         IReadOnlyList<ReminderEntry> reminders = viewerIsAdmin
             ? (await db.ReminderLogs.AsNoTracking()
                     .Where(r => r.TripId == trip.Id)
@@ -61,87 +56,65 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
             trip.StartedAtUtc,
             trip.EndedAtUtc,
             trip.EndedAtUtc is { } ended ? (long)(ended - trip.StartedAtUtc).TotalSeconds : null,
-            IsOverdue(trip, now),
+            IsOverdue(trip, Now),
             trip.NextReminderAtUtc,
             Lot(trip.OriginLot),
-            new DestinationRef(trip.DestinationLocationId, trip.DestinationLocation.Area.Name, trip.DestinationLocation.Name),
-            Staff(trip.CurrentStaff),
-            Card(trip.CurrentVehicle),
-            signature is null ? null : FileStore.Url(FileKind.Signature, signature),
-            trip.Segments.OrderBy(s => s.Seq).Select(s => new SegmentResponse(
-                s.Seq,
-                s.Kind,
-                Staff(s.Staff),
-                VehicleRef(s.Vehicle),
-                s.StartedAtUtc,
-                s.EndedAtUtc,
-                s.Reason,
-                s.OutgoingVehicleLot is null ? null : Lot(s.OutgoingVehicleLot),
-                s.Kind == SegmentKind.VehicleSwap && s.OutgoingVehicleLotId is null)).ToList(),
+            trip.MovedToOrigin,
+            trip.MovedFromLot is null ? null : Lot(trip.MovedFromLot),
+            Person(trip.StartedBy),
+            Card(trip.Vehicle),
+            trip.SignatureFileName is null ? null : FileStore.Url(FileKind.Signature, trip.SignatureFileName),
             trip.ReturnLot is null ? null : Lot(trip.ReturnLot),
-            trip.CancelCategory is { } category ? new CancelInfo(category, trip.CancelNote ?? string.Empty) : null,
-            trip.EndedBy is null ? null : Staff(trip.EndedBy),
+            trip.EndedBy is null ? null : Person(trip.EndedBy),
+            trip.EndedBy?.Role == UserRole.Admin,
             trip.EndNote,
             warnings ?? [],
-            reminders,
-            // A driver sees only the requests they sent, not a previous driver's reason (D-064).
-            await Requests(db.TripRequests.Where(r => r.TripId == trip.Id && (viewerIsAdmin || r.RequestedByUserId == viewerId)))
-                .ToListAsync(cancellationToken));
+            reminders);
     }
 
-    /// <summary>Drivers' emergency requests for the admin list (D-064), newest first.</summary>
-    public Task<PagedResult<TripRequestResponse>> RequestsAsync(TripRequestQuery query, CancellationToken cancellationToken)
+    /// <summary>Every open trip the guard started, overdue first, and those that ended today (GST), latest first (G-05).</summary>
+    public async Task<GuardTripsResponse> GuardTripsAsync(int guardId, CancellationToken cancellationToken)
     {
-        var requests = db.TripRequests.AsNoTracking();
-        if (query.Status is { } status)
-        {
-            requests = requests.Where(r => r.Status == status);
-        }
+        var now = Now;
+        var mine = db.Trips.AsNoTracking().Where(t => t.StartedByUserId == guardId);
+        var open = await Summaries(mine
+                .Where(t => t.Status == TripStatus.Active)
+                .OrderByDescending(t => t.ReminderCount > 0 || t.NextReminderAtUtc <= now)
+                .ThenByDescending(t => t.StartedAtUtc))
+            .ToListAsync(cancellationToken);
 
-        return Requests(requests).ToPageAsync(query, cancellationToken);
+        var todayStart = Hours.GstDayStartUtc(DateOnly.FromDateTime(Gst.Now(timeProvider).DateTime));
+        var endedToday = await Summaries(mine
+                .Where(t => t.Status == TripStatus.Ended && t.EndedAtUtc >= todayStart)
+                .OrderByDescending(t => t.EndedAtUtc)
+                .ThenByDescending(t => t.Id))
+            .ToListAsync(cancellationToken);
+        return new GuardTripsResponse(open, endedToday);
     }
 
-    /// <summary>Open requests, oldest first: the order admins should answer them in (dashboard).</summary>
-    public async Task<(int Count, IReadOnlyList<TripRequestResponse> Items)> OpenRequestsAsync(int take, CancellationToken cancellationToken)
-    {
-        var open = db.TripRequests.AsNoTracking().Where(r => r.Status == TripRequestStatus.Open);
-        var count = await open.CountAsync(cancellationToken);
-        var items = await Requests(open, oldestFirst: true).Take(take).ToListAsync(cancellationToken);
-        return (count, items);
-    }
-
-    /// <summary>The staff member's running trip, if any (TRP-04).</summary>
-    public async Task<TripDetailResponse?> GetActiveForStaffAsync(int staffId, CancellationToken cancellationToken)
-    {
-        var tripId = await db.Trips
-            .Where(t => t.Status == TripStatus.Active && t.CurrentStaffId == staffId)
-            .Select(t => (int?)t.Id)
+    /// <summary>The vehicle's open trip, if any, as a list row (the In scan).</summary>
+    public Task<TripSummaryResponse?> OpenTripForVehicleAsync(int vehicleId, CancellationToken cancellationToken) =>
+        Summaries(db.Trips.AsNoTracking().Where(t => t.VehicleId == vehicleId && t.Status == TripStatus.Active))
             .SingleOrDefaultAsync(cancellationToken);
-        return tripId is null ? null : await GetDetailAsync(tripId.Value, staffId, viewerIsAdmin: false, null, cancellationToken);
-    }
 
-    /// <summary>Trip history (TRP-12): staff see trips they took part in; admins see all, with filters.</summary>
-    public Task<PagedResult<TripSummaryResponse>> ListAsync(TripQuery query, int viewerId, bool viewerIsAdmin, CancellationToken cancellationToken)
+    /// <summary>Trip history for admins (TRP-12), newest first, with filters.</summary>
+    public Task<PagedResult<TripSummaryResponse>> ListAsync(TripQuery query, CancellationToken cancellationToken)
     {
         var trips = db.Trips.AsNoTracking();
-        if (!viewerIsAdmin)
+        if (query.GuardId is { } guardId)
         {
-            trips = trips.Where(t => t.Segments.Any(s => s.StaffId == viewerId));
-        }
-        else if (query.StaffId is { } staffId)
-        {
-            trips = trips.Where(t => t.Segments.Any(s => s.StaffId == staffId));
+            trips = trips.Where(t => t.StartedByUserId == guardId || t.EndedByUserId == guardId);
         }
 
         if (query.From is { } from)
         {
-            var fromUtc = GstDayStartUtc(from);
+            var fromUtc = Hours.GstDayStartUtc(from);
             trips = trips.Where(t => t.StartedAtUtc >= fromUtc);
         }
 
         if (query.To is { } to)
         {
-            var toUtc = GstDayStartUtc(to.AddDays(1));
+            var toUtc = Hours.GstDayStartUtc(to.AddDays(1));
             trips = trips.Where(t => t.StartedAtUtc < toUtc);
         }
 
@@ -152,7 +125,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
 
         if (query.VehicleId is { } vehicleId)
         {
-            trips = trips.Where(t => t.Segments.Any(s => s.VehicleId == vehicleId));
+            trips = trips.Where(t => t.VehicleId == vehicleId);
         }
 
         if (query.LotId is { } lotId)
@@ -163,7 +136,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
         return Summaries(trips.OrderByDescending(t => t.StartedAtUtc).ThenByDescending(t => t.Id)).ToPageAsync(query, cancellationToken);
     }
 
-    /// <summary>Every active trip, overdue first (TRP-05, A-02). The admin app reloads it every 30 s while on screen (D-065).</summary>
+    /// <summary>Every open trip, overdue first (TRP-05). The admin app reloads it every 30 s while on screen (D-065).</summary>
     public async Task<IReadOnlyList<TripSummaryResponse>> LiveAsync(LiveTripsQuery query, CancellationToken cancellationToken)
     {
         var now = Now;
@@ -175,7 +148,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
 
         if (query.TypeId is { } typeId)
         {
-            trips = trips.Where(t => t.CurrentVehicle.VehicleTypeId == typeId);
+            trips = trips.Where(t => t.Vehicle.VehicleTypeId == typeId);
         }
 
         var ordered = trips
@@ -184,52 +157,9 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
         return await Summaries(ordered).ToListAsync(cancellationToken);
     }
 
-    /// <summary>A staff member's trips and their hours in the period, including transfers they drove (STF-03, BR-06, TRF-05).</summary>
-    public async Task<StaffTripsResponse> StaffTripsAsync(int staffId, HoursQuery query, CancellationToken cancellationToken)
-    {
-        var staff = await db.Users.AsNoTracking()
-            .Where(u => u.Id == staffId && u.Role == UserRole.Staff)
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("Staff member not found.");
-
-        var rangeStart = query.From is { } from ? GstDayStartUtc(from) : DateTime.MinValue;
-        var rangeEnd = query.To is { } to ? GstDayStartUtc(to.AddDays(1)) : DateTime.MaxValue;
-        var seconds = await SegmentSecondsAsync(staffId, rangeStart, rangeEnd, cancellationToken);
-
-        var trips = await ListAsync(
-            new TripQuery { StaffId = staffId, From = query.From, To = query.To, Page = query.Page, PageSize = query.PageSize },
-            staffId,
-            viewerIsAdmin: true,
-            cancellationToken);
-        return new StaffTripsResponse(Staff(staff), seconds, trips);
-    }
-
-    /// <summary>Trips taken part in and hours driven in the current GST calendar month (Profile, Home).</summary>
-    public async Task<MonthStats> MonthStatsAsync(int staffId, CancellationToken cancellationToken)
-    {
-        var (monthStart, monthEnd) = CurrentMonthUtc();
-        var now = Now;
-
-        var segments = await db.TripSegments.AsNoTracking()
-            .Where(s => s.StaffId == staffId && s.StartedAtUtc < monthEnd && (s.EndedAtUtc == null || s.EndedAtUtc > monthStart))
-            .Select(s => new { s.TripId, s.StartedAtUtc, s.EndedAtUtc })
-            .ToListAsync(cancellationToken);
-        var seconds = segments.Sum(s => Hours.Overlap(s.StartedAtUtc, s.EndedAtUtc ?? now, monthStart, monthEnd))
-            + await TransferSecondsAsync(staffId, monthStart, monthEnd, cancellationToken);
-        return new MonthStats(segments.Select(s => s.TripId).Distinct().Count(), seconds);
-    }
-
-    /// <summary>The current GST calendar month as a UTC range [start, end).</summary>
-    public (DateTime Start, DateTime End) CurrentMonthUtc()
-    {
-        var today = Gst.Now(timeProvider);
-        var first = new DateOnly(today.Year, today.Month, 1);
-        return (GstDayStartUtc(first), GstDayStartUtc(first.AddMonths(1)));
-    }
-
     /// <summary>
     /// The latest <paramref name="count"/> trips matching <paramref name="filter"/> (profiles): newest start first, or
-    /// newest end first with <paramref name="byEnd"/> (trips an admin closed).
+    /// newest end first with <paramref name="byEnd"/> (trips an admin ended).
     /// </summary>
     public async Task<IReadOnlyList<TripSummaryResponse>> LatestAsync(
         Expression<Func<Trip, bool>> filter, int count, CancellationToken cancellationToken, bool byEnd = false)
@@ -241,11 +171,19 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
         return await Summaries(ordered.Take(count)).ToListAsync(cancellationToken);
     }
 
+    /// <summary>The current GST calendar month as a UTC range [start, end).</summary>
+    public (DateTime Start, DateTime End) CurrentMonthUtc()
+    {
+        var today = Gst.Now(timeProvider);
+        var first = new DateOnly(today.Year, today.Month, 1);
+        return (Hours.GstDayStartUtc(first), Hours.GstDayStartUtc(first.AddMonths(1)));
+    }
+
     public static bool IsOverdue(Trip trip, DateTime nowUtc) =>
         trip.Status == TripStatus.Active && (trip.ReminderCount > 0 || trip.NextReminderAtUtc <= nowUtc);
 
-    public static StaffRef Staff(User user) =>
-        new(user.Id, user.LoginId, user.FullName, user.PhotoFileName is null ? null : FileStore.Url(FileKind.StaffPhoto, user.PhotoFileName));
+    public static PersonRef Person(User user) =>
+        new(user.Id, user.LoginId, user.FullName, user.PhotoFileName is null ? null : FileStore.Url(FileKind.PersonPhoto, user.PhotoFileName));
 
     public static VehicleCardResponse Card(Vehicle vehicle) => new(
         vehicle.Id,
@@ -261,35 +199,6 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
 
     public static LotRef Lot(ParkingLot lot) => new(lot.Id, lot.Code, lot.Name);
 
-    /// <summary>UTC instant when a GST calendar day starts (00:00 GST = 20:00 UTC the day before).</summary>
-    public static DateTime GstDayStartUtc(DateOnly day) => Hours.GstDayStartUtc(day);
-
-    private static VehicleRef VehicleRef(Vehicle vehicle) =>
-        new(vehicle.Id, vehicle.RegistrationNumber, vehicle.VehicleType.Category.Name, vehicle.VehicleType.Name);
-
-    /// <summary>Hours a staff member drove in [rangeStart, rangeEnd): trip segments and transfers (BR-06, TRF-05), in seconds.</summary>
-    public async Task<long> SegmentSecondsAsync(int staffId, DateTime rangeStart, DateTime rangeEnd, CancellationToken cancellationToken)
-    {
-        var now = Now;
-        var segments = await db.TripSegments.AsNoTracking()
-            .Where(s => s.StaffId == staffId && s.StartedAtUtc < rangeEnd && (s.EndedAtUtc == null || s.EndedAtUtc > rangeStart))
-            .Select(s => new { s.StartedAtUtc, s.EndedAtUtc })
-            .ToListAsync(cancellationToken);
-        return segments.Sum(s => Hours.Overlap(s.StartedAtUtc, s.EndedAtUtc ?? now, rangeStart, rangeEnd))
-            + await TransferSecondsAsync(staffId, rangeStart, rangeEnd, cancellationToken);
-    }
-
-    /// <summary>Time spent driving transfers (TRF-05): from confirmed departure to arrival (or now).</summary>
-    private async Task<long> TransferSecondsAsync(int staffId, DateTime rangeStart, DateTime rangeEnd, CancellationToken cancellationToken)
-    {
-        var now = Now;
-        var transfers = await db.Transfers.AsNoTracking()
-            .Where(t => t.DepartedByUserId == staffId && t.DepartedAtUtc < rangeEnd && (t.ArrivedAtUtc == null || t.ArrivedAtUtc > rangeStart))
-            .Select(t => new { Start = t.DepartedAtUtc!.Value, t.ArrivedAtUtc })
-            .ToListAsync(cancellationToken);
-        return transfers.Sum(t => Hours.Overlap(t.Start, t.ArrivedAtUtc ?? now, rangeStart, rangeEnd));
-    }
-
     private IQueryable<TripSummaryResponse> Summaries(IQueryable<Trip> trips)
     {
         var now = Now;
@@ -302,53 +211,19 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
             t.Status == TripStatus.Active && (t.ReminderCount > 0 || t.NextReminderAtUtc <= now),
             new LotRef(t.OriginLot.Id, t.OriginLot.Code, t.OriginLot.Name),
             t.ReturnLot == null ? null : new LotRef(t.ReturnLot.Id, t.ReturnLot.Code, t.ReturnLot.Name),
-            new DestinationRef(t.DestinationLocationId, t.DestinationLocation.Area.Name, t.DestinationLocation.Name),
-            new StaffRef(
-                t.CurrentStaff.Id,
-                t.CurrentStaff.LoginId,
-                t.CurrentStaff.FullName,
-                t.CurrentStaff.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, t.CurrentStaff.PhotoFileName)),
-            new VehicleRef(t.CurrentVehicle.Id, t.CurrentVehicle.RegistrationNumber, t.CurrentVehicle.VehicleType.Category.Name, t.CurrentVehicle.VehicleType.Name),
-            t.Segments.Count,
-            t.EndedByUserId != null,
-            t.Requests.Any(r => r.Status == TripRequestStatus.Open)));
-    }
-
-    private static IQueryable<TripRequestResponse> Requests(IQueryable<TripRequest> requests, bool oldestFirst = false)
-    {
-        var ordered = oldestFirst
-            ? requests.OrderBy(r => r.CreatedAtUtc).ThenBy(r => r.Id)
-            : requests.OrderByDescending(r => r.CreatedAtUtc).ThenByDescending(r => r.Id);
-        return ordered.Select(r => new TripRequestResponse(
-            r.Id,
-            r.TripId,
-            r.Kind,
-            r.Reason,
-            r.Status,
-            new StaffRef(
-                r.RequestedBy.Id,
-                r.RequestedBy.LoginId,
-                r.RequestedBy.FullName,
-                r.RequestedBy.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, r.RequestedBy.PhotoFileName)),
-            r.CreatedAtUtc,
-            r.HandledBy == null
+            new PersonRef(
+                t.StartedBy.Id,
+                t.StartedBy.LoginId,
+                t.StartedBy.FullName,
+                t.StartedBy.PhotoFileName == null ? null : FileStore.Url(FileKind.PersonPhoto, t.StartedBy.PhotoFileName)),
+            t.EndedBy == null
                 ? null
-                : new StaffRef(
-                    r.HandledBy.Id,
-                    r.HandledBy.LoginId,
-                    r.HandledBy.FullName,
-                    r.HandledBy.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, r.HandledBy.PhotoFileName)),
-            r.HandledAtUtc,
-            r.OutcomeNote,
-            new VehicleRef(
-                r.Trip.CurrentVehicle.Id,
-                r.Trip.CurrentVehicle.RegistrationNumber,
-                r.Trip.CurrentVehicle.VehicleType.Category.Name,
-                r.Trip.CurrentVehicle.VehicleType.Name),
-            new StaffRef(
-                r.Trip.CurrentStaff.Id,
-                r.Trip.CurrentStaff.LoginId,
-                r.Trip.CurrentStaff.FullName,
-                r.Trip.CurrentStaff.PhotoFileName == null ? null : FileStore.Url(FileKind.StaffPhoto, r.Trip.CurrentStaff.PhotoFileName))));
+                : new PersonRef(
+                    t.EndedBy.Id,
+                    t.EndedBy.LoginId,
+                    t.EndedBy.FullName,
+                    t.EndedBy.PhotoFileName == null ? null : FileStore.Url(FileKind.PersonPhoto, t.EndedBy.PhotoFileName)),
+            t.EndedBy != null && t.EndedBy.Role == UserRole.Admin,
+            new VehicleRef(t.Vehicle.Id, t.Vehicle.RegistrationNumber, t.Vehicle.VehicleType.Category.Name, t.Vehicle.VehicleType.Name)));
     }
 }

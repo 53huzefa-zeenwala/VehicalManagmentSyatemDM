@@ -10,8 +10,8 @@ import '../widgets/admin_widgets.dart';
 import '../widgets/live_refresh.dart';
 import 'live.dart';
 
-/// A-24: the five reports (RPT-02), on screen only (no exports, D-012). Hours that cross midnight are split by
-/// GST day; running trips count up to now.
+/// A-24: the reports (RPT-02, D-072: vehicle hours, lot utilisation, trip log), on screen only (no exports, D-012).
+/// Hours that cross midnight are split by GST day; running trips count up to now.
 class ReportsHubScreen extends StatelessWidget {
   const ReportsHubScreen({super.key});
 
@@ -26,11 +26,9 @@ class ReportsHubScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
         children: [
-          item(Icons.directions_car_rounded, 'Vehicle hours', 'Trip and transfer time per vehicle, per day', '/reports/vehicle-hours'),
-          item(Icons.badge_rounded, 'Staff hours', 'Driving time per staff member, per day', '/reports/staff-hours'),
-          item(Icons.local_parking_rounded, 'Lot utilisation', 'Occupancy now, trips and transfers in and out', '/reports/lot-utilization'),
-          item(Icons.route_rounded, 'Trip log', 'Every trip, including cancelled and handed over', '/reports/trip-log'),
-          item(Icons.local_shipping_rounded, 'Transfer log', 'Every transfer between lots', '/reports/transfers'),
+          item(Icons.directions_car_rounded, 'Vehicle hours', 'Trips and time out per vehicle, per day', '/reports/vehicle-hours'),
+          item(Icons.local_parking_rounded, 'Lot utilisation', 'Occupancy now, trips out and in', '/reports/lot-utilization'),
+          item(Icons.route_rounded, 'Trip log', 'Every trip, by guard, vehicle or lot', '/reports/trip-log'),
           const SizedBox(height: 8),
           Text('Times are UAE time. Hours crossing midnight are split by day.', style: context.text.bodySmall),
         ],
@@ -149,7 +147,7 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
                 children: [
                   _Totals(items: {'Vehicles': '${r.vehicles}', 'Total time': formatDuration(Duration(seconds: r.totalSeconds))}),
                   const SizedBox(height: 10),
-                  if (r.rows.isEmpty) const EmptyView(icon: Icons.timer_off_rounded, title: 'No time recorded', message: 'No trips or transfers in these dates.'),
+                  if (r.rows.isEmpty) const EmptyView(icon: Icons.timer_off_rounded, title: 'No time recorded', message: 'No trips in these dates.'),
                   for (final row in r.rows) ...[
                     AppCard(
                       padding: EdgeInsets.zero,
@@ -157,10 +155,7 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
                         shape: const Border(),
                         leading: PlateBadge(row.vehicle.registrationNumber),
                         title: Text(formatDuration(Duration(seconds: row.totalSeconds)), style: context.text.titleSmall),
-                        subtitle: Text(
-                          'Trips ${formatDuration(Duration(seconds: row.tripSeconds))} · transfers ${formatDuration(Duration(seconds: row.transferSeconds))}',
-                          style: context.text.bodySmall,
-                        ),
+                        subtitle: Text('${row.trips} ${row.trips == 1 ? 'trip' : 'trips'}', style: context.text.bodySmall),
                         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         children: [_Days(days: row.days)],
                       ),
@@ -175,73 +170,6 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
       ),
     );
   }
-}
-
-/// R-2: staff (driver) hours; dates required.
-class StaffHoursScreen extends ConsumerStatefulWidget {
-  const StaffHoursScreen({super.key});
-
-  @override
-  ConsumerState<StaffHoursScreen> createState() => _StaffHoursScreenState();
-}
-
-class _StaffHoursScreenState extends ConsumerState<StaffHoursScreen> {
-  DateRange _range = DateRange.lastDays(7);
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Staff hours')),
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
-      children: [
-        DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r)),
-        const SizedBox(height: 12),
-        KeyedFutureBuilder<StaffHoursReport>(
-          requestKey: _range,
-          load: () => ref.read(adminReposProvider).staffHours(fromGst: _range.from, toGst: _range.to),
-          builder: (context, snapshot, retry) {
-            if (snapshot.hasError) {
-              return ErrorView(error: snapshot.error!, compact: true, onRetry: retry);
-            }
-            if (!snapshot.hasData) {
-              return const SkeletonList(count: 3, height: 64);
-            }
-            final r = snapshot.data!;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Totals(items: {'Staff': '${r.staff}', 'Total time': formatDuration(Duration(seconds: r.totalSeconds))}),
-                const SizedBox(height: 10),
-                if (r.rows.isEmpty) const EmptyView(icon: Icons.timer_off_rounded, title: 'No time recorded', message: 'No trips or transfers in these dates.'),
-                for (final row in r.rows) ...[
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    child: ExpansionTile(
-                      shape: const Border(),
-                      leading: Avatar(name: row.staff.fullName, photoUrl: row.staff.photoUrl, size: 38),
-                      title: Text('${row.staff.fullName} · ${formatDuration(Duration(seconds: row.totalSeconds))}', style: context.text.titleSmall),
-                      subtitle: Text(
-                        '${row.trips} ${row.trips == 1 ? 'trip' : 'trips'} · ${row.transfers} ${row.transfers == 1 ? 'transfer' : 'transfers'} · ${row.staff.loginId}',
-                        style: context.text.bodySmall,
-                      ),
-                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      children: [
-                        KeyValueRow('Trip time', formatDuration(Duration(seconds: row.tripSeconds))),
-                        KeyValueRow('Transfer time', formatDuration(Duration(seconds: row.transferSeconds))),
-                        const Divider(),
-                        _Days(days: row.days),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ],
-            );
-          },
-        ),
-      ],
-    ),
-  );
 }
 
 /// R-3: occupancy now per lot and every vehicle type, plus movements in the period (default today). Reloads every
@@ -300,7 +228,7 @@ class _LotUtilizationScreenState extends ConsumerState<LotUtilizationScreen> {
                         ],
                       ),
               ),
-              Text('Occupancy is now; trips and transfers are for the dates picked.', style: context.text.bodySmall),
+              Text('Occupancy is now; trips are for the dates picked.', style: context.text.bodySmall),
             ],
           ),
         ),
@@ -341,15 +269,15 @@ class _LotUtilizationCard extends StatelessWidget {
         CapacityBar(fill: row.total.fill, isFull: row.total.isFull),
         if (row.byType.isNotEmpty) ...[const SizedBox(height: 8), TypeOccupancyBadges(row.byType)],
         const Divider(height: 20),
-        KeyValueRow('Trips started here', '${row.tripsStarted}'),
-        KeyValueRow('Trips returned here', '${row.tripsReturned}'),
-        KeyValueRow('Transfers out / in', '${row.transfersOut} / ${row.transfersIn}'),
+        KeyValueRow('Scanned Out here', '${row.tripsStarted}'),
+        KeyValueRow('Scanned In here', '${row.tripsReturned}'),
       ],
     ),
   );
 }
 
-/// R-4: every trip (completed, cancelled, running, handed over) with filters; tap for the trip.
+/// R-4: every trip (running or ended) with filters: dates, Out lot, guard (started or ended it), status; tap for the
+/// trip.
 class TripLogScreen extends ConsumerStatefulWidget {
   const TripLogScreen({super.key});
 
@@ -361,6 +289,19 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
   DateRange _range = DateRange.lastDays(7);
   TripStatus? _status;
   int? _lotId;
+  Guard? _guard;
+
+  Future<void> _pickGuard() async {
+    final picked = await showModalBottomSheet<Guard>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const _GuardPicker(),
+    );
+    if (picked != null) {
+      setState(() => _guard = picked);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +322,7 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
                       child: DropdownButtonFormField<int?>(
                         initialValue: _lotId,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'From lot'),
+                        decoration: const InputDecoration(labelText: 'Out from lot'),
                         items: [
                           const DropdownMenuItem(value: null, child: Text('All lots')),
                           for (final l in lots) DropdownMenuItem(value: l.id, child: Text(l.name)),
@@ -392,13 +333,26 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _pickGuard,
+                        icon: const Icon(Icons.badge_rounded),
+                        label: Text(_guard?.fullName ?? 'All guards', overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                    if (_guard != null)
+                      IconButton(
+                        tooltip: 'All guards',
+                        onPressed: () => setState(() => _guard = null),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 ChoiceChips<TripStatus>(
-                  options: const {
-                    null: 'All',
-                    TripStatus.active: 'Running',
-                    TripStatus.ended: 'Completed',
-                    TripStatus.cancelled: 'Cancelled',
-                  },
+                  options: const {null: 'All', TripStatus.active: 'Running', TripStatus.ended: 'Ended'},
                   selected: _status,
                   onSelected: (v) => setState(() => _status = v),
                 ),
@@ -407,10 +361,17 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
           ),
           Expanded(
             child: PagedListView<TripSummary>(
-              key: ValueKey('$_range|$_status|$_lotId'),
+              key: ValueKey('$_range|$_status|$_lotId|${_guard?.id}'),
               fetch: (page) => ref
                   .read(adminReposProvider)
-                  .tripLog(fromGst: _range.from, toGst: _range.to, status: _status, lotId: _lotId, page: page),
+                  .tripLog(
+                    fromGst: _range.from,
+                    toGst: _range.to,
+                    status: _status,
+                    lotId: _lotId,
+                    guardId: _guard?.id,
+                    page: page,
+                  ),
               empty: const EmptyView(icon: Icons.route_rounded, title: 'No trips', message: 'No trips match these filters.'),
               itemBuilder: (context, trip) => TripRow(trip: trip),
             ),
@@ -421,52 +382,38 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
   }
 }
 
-/// R-5: every transfer with filters; tap for the transfer.
-class TransferLogScreen extends ConsumerStatefulWidget {
-  const TransferLogScreen({super.key});
+/// Picks a guard (active or not: old trips keep their guard) for the trip log filter.
+class _GuardPicker extends ConsumerStatefulWidget {
+  const _GuardPicker();
 
   @override
-  ConsumerState<TransferLogScreen> createState() => _TransferLogScreenState();
+  ConsumerState<_GuardPicker> createState() => _GuardPickerState();
 }
 
-class _TransferLogScreenState extends ConsumerState<TransferLogScreen> {
-  DateRange _range = DateRange.lastDays(30);
-  TransferStatus? _status;
+class _GuardPickerState extends ConsumerState<_GuardPicker> {
+  String _search = '';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Transfer log')),
-    body: Column(
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .85,
+    child: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r)),
-              const SizedBox(height: 8),
-              ChoiceChips<TransferStatus>(
-                options: const {
-                  null: 'All',
-                  TransferStatus.pendingDeparture: 'Waiting',
-                  TransferStatus.inTransit: 'On the way',
-                  TransferStatus.completed: 'Arrived',
-                  TransferStatus.cancelled: 'Cancelled',
-                },
-                selected: _status,
-                onSelected: (v) => setState(() => _status = v),
-              ),
-            ],
-          ),
+          padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 8),
+          child: SearchField(hint: 'Name, Guard ID or mobile', onChanged: (v) => setState(() => _search = v)),
         ),
         Expanded(
-          child: PagedListView<Transfer>(
-            key: ValueKey('$_range|$_status'),
-            fetch: (page) => ref
-                .read(adminReposProvider)
-                .transferLog(fromGst: _range.from, toGst: _range.to, status: _status, page: page),
-            empty: const EmptyView(icon: Icons.local_shipping_rounded, title: 'No transfers', message: 'No transfers match these filters.'),
-            itemBuilder: (context, t) => TransferRow(transfer: t),
+          child: PagedListView<Guard>(
+            key: ValueKey(_search),
+            fetch: (page) => ref.read(adminReposProvider).guards(search: _search, page: page),
+            empty: const EmptyView(icon: Icons.badge_rounded, title: 'No guards found', message: 'Try another name or Guard ID.'),
+            itemBuilder: (context, g) => ListRow(
+              leading: Avatar(name: g.fullName, photoUrl: g.photoUrl, size: 42),
+              title: g.fullName,
+              subtitle: '${g.loginId} · ${g.lot?.name ?? 'No lot'}',
+              trailing: g.isActive ? null : activeBadge(false),
+              onTap: () => Navigator.of(context).pop(g),
+            ),
           ),
         ),
       ],

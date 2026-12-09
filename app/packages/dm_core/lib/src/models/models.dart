@@ -1,45 +1,21 @@
 import 'json.dart';
 
-// Shapes follow API_DOCUMENTATION.md v1.0 (field names are the API's camelCase names).
+// Shapes follow API_DOCUMENTATION.md v2.0 (field names are the API's camelCase names).
 
-enum UserRole { admin, staff }
+enum UserRole { admin, guard }
 
 enum VehicleStatus { available, active, inactive, underMaintenance }
 
-enum TripStatus { active, ended, cancelled }
-
-enum SegmentKind { start, vehicleSwap, handOver }
-
-enum CancelCategory { driver, vehicle, technical, other }
-
-enum TransferStatus { pendingDeparture, inTransit, completed, cancelled }
+/// A trip is open until a guard scans the vehicle In, or an admin ends it (D-063, D-073).
+enum TripStatus { active, ended }
 
 enum LotType { open, underground, other }
 
-/// What a driver asks the admins to do with a running trip (D-064).
-enum TripRequestKind { cancelRide, changeDriver }
+/// Overdue reminders go to admins; a guard hears when an admin ends a trip they started (D-072).
+enum NotificationType { tripOverdue, tripEndedByAdmin, unknown }
 
-/// Open → done (an admin acted), dismissed (an admin declined) or closed (the trip ended first).
-enum TripRequestStatus { open, done, dismissed, closed }
-
-enum NotificationType {
-  tripReminder,
-  tripOverdue,
-  transferReminder,
-  transferOverdue,
-  transferAwaitingDeparture,
-  transferAwaitingArrival,
-  tripCancelled,
-  vehicleReleased,
-  transferCancelled,
-  transferReassigned,
-  tripEndedByAdmin,
-  tripRequestOpened,
-  tripRequestDone,
-  tripRequestDismissed,
-  tripAssigned,
-  unknown,
-}
+/// What a scan does: send a parked vehicle Out, or bring a vehicle on a trip In (D-073).
+enum ScanDirection { goingOut, comingIn }
 
 /// The API's enum names are PascalCase; Dart's are camelCase.
 String apiName(Enum value) => value.name[0].toUpperCase() + value.name.substring(1);
@@ -50,161 +26,10 @@ class Notice {
 
   factory Notice.fromJson(Json json) => Notice(code: str(json, 'code'), message: str(json, 'message'));
 
+  static Notice? maybe(Object? json) => json == null ? null : Notice.fromJson(asJson(json));
+
   final String code;
   final String message;
-}
-
-class MonthStats {
-  const MonthStats({required this.trips, required this.totalSeconds});
-
-  factory MonthStats.fromJson(Json json) =>
-      MonthStats(trips: integer(json, 'trips'), totalSeconds: integer(json, 'totalSeconds'));
-
-  final int trips;
-  final int totalSeconds;
-}
-
-/// `GET auth/me` and the sign-in response.
-class Me {
-  const Me({
-    required this.id,
-    required this.loginId,
-    required this.role,
-    required this.fullName,
-    required this.mobile,
-    this.email,
-    this.licenceNumber,
-    this.photoUrl,
-    this.hasActiveTrip = false,
-    this.thisMonth,
-  });
-
-  factory Me.fromJson(Json json) => Me(
-    id: integer(json, 'id'),
-    loginId: str(json, 'loginId'),
-    role: enumOf(UserRole.values, json['role'], UserRole.staff),
-    fullName: str(json, 'fullName'),
-    mobile: str(json, 'mobile'),
-    email: strOrNull(json, 'email'),
-    licenceNumber: strOrNull(json, 'licenceNumber'),
-    photoUrl: strOrNull(json, 'photoUrl'),
-    hasActiveTrip: boolean(json, 'hasActiveTrip'),
-    thisMonth: json['thisMonth'] == null ? null : MonthStats.fromJson(asJson(json['thisMonth'])),
-  );
-
-  final int id;
-  final String loginId;
-  final UserRole role;
-  final String fullName;
-  final String mobile;
-  final String? email;
-  final String? licenceNumber;
-  final String? photoUrl;
-  final bool hasActiveTrip;
-  final MonthStats? thisMonth;
-
-  String get firstName => fullName.split(' ').first;
-}
-
-/// Activity in a period (`GET auth/me/profile`, `staff/{id}/profile`, `admins/{id}/profile`).
-/// Staff: trips taken part in, transfers driven, time driving, emergency requests sent.
-/// Admins: trips they ended or cancelled, transfers they created, requests they answered; [seconds] is 0.
-class ProfileStats {
-  const ProfileStats({required this.trips, required this.transfers, required this.seconds, required this.requests});
-
-  factory ProfileStats.fromJson(Json json) => ProfileStats(
-    trips: integer(json, 'trips'),
-    transfers: integer(json, 'transfers'),
-    seconds: integer(json, 'seconds'),
-    requests: integer(json, 'requests'),
-  );
-
-  final int trips;
-  final int transfers;
-  final int seconds;
-  final int requests;
-}
-
-/// Failed sign-ins since the last good one, and when a current lock-out ends. Only on someone else's profile.
-class AccountLockout {
-  const AccountLockout({required this.failedSignIns, this.lockedUntilUtc});
-
-  factory AccountLockout.fromJson(Json json) =>
-      AccountLockout(failedSignIns: integer(json, 'failedSignIns'), lockedUntilUtc: utcOrNull(json, 'lockedUntilUtc'));
-
-  final int failedSignIns;
-  final DateTime? lockedUntilUtc;
-}
-
-/// A person's profile: account, last use of their app, activity this month and all time, latest trips and transfers.
-class Profile {
-  const Profile({
-    required this.id,
-    required this.loginId,
-    required this.role,
-    required this.fullName,
-    required this.mobile,
-    required this.isActive,
-    required this.memberSinceUtc,
-    required this.thisMonth,
-    required this.allTime,
-    this.isBusy = false,
-    this.email,
-    this.licenceNumber,
-    this.photoUrl,
-    this.lastSeenAtUtc,
-    this.appVersion,
-    this.lockout,
-    this.recentTrips = const [],
-    this.recentTransfers = const [],
-  });
-
-  factory Profile.fromJson(Json json) => Profile(
-    id: integer(json, 'id'),
-    loginId: str(json, 'loginId'),
-    // Only staff have a licence number, so an unreadable role still gets the right labels.
-    role: enumOf(UserRole.values, json['role'], json['licenceNumber'] == null ? UserRole.admin : UserRole.staff),
-    fullName: str(json, 'fullName'),
-    mobile: str(json, 'mobile'),
-    email: strOrNull(json, 'email'),
-    licenceNumber: strOrNull(json, 'licenceNumber'),
-    photoUrl: strOrNull(json, 'photoUrl'),
-    isActive: boolean(json, 'isActive'),
-    isBusy: boolean(json, 'isBusy'),
-    memberSinceUtc: utc(json, 'memberSinceUtc'),
-    lastSeenAtUtc: utcOrNull(json, 'lastSeenAtUtc'),
-    appVersion: strOrNull(json, 'appVersion'),
-    lockout: json['lockout'] == null ? null : AccountLockout.fromJson(asJson(json['lockout'])),
-    thisMonth: ProfileStats.fromJson(asJson(json['thisMonth'])),
-    allTime: ProfileStats.fromJson(asJson(json['allTime'])),
-    recentTrips: asList(json['recentTrips'], TripSummary.fromJson),
-    recentTransfers: asList(json['recentTransfers'], Transfer.fromJson),
-  );
-
-  final int id;
-  final String loginId;
-  final UserRole role;
-  final String fullName;
-  final String mobile;
-  final String? email;
-  final String? licenceNumber;
-  final String? photoUrl;
-  final bool isActive;
-
-  /// On a trip or driving a transfer right now (staff, D-026).
-  final bool isBusy;
-  final DateTime memberSinceUtc;
-
-  /// The last request from their app (at most 5 minutes stale) and its version.
-  final DateTime? lastSeenAtUtc;
-  final String? appVersion;
-  final AccountLockout? lockout;
-  final ProfileStats thisMonth;
-  final ProfileStats allTime;
-  final List<TripSummary> recentTrips;
-  final List<Transfer> recentTransfers;
-
-  bool get isStaff => role == UserRole.staff;
 }
 
 class LotRef {
@@ -219,22 +44,150 @@ class LotRef {
   final String name;
 }
 
-class StaffRef {
-  const StaffRef({required this.id, required this.loginId, required this.fullName, this.photoUrl});
+/// A guard or admin as shown on a trip, a notification or the audit log.
+class PersonRef {
+  const PersonRef({required this.id, required this.loginId, required this.fullName, this.photoUrl});
 
-  factory StaffRef.fromJson(Json json) => StaffRef(
+  factory PersonRef.fromJson(Json json) => PersonRef(
     id: integer(json, 'id'),
     loginId: str(json, 'loginId'),
     fullName: str(json, 'fullName'),
     photoUrl: strOrNull(json, 'photoUrl'),
   );
 
-  static StaffRef? maybe(Object? json) => json == null ? null : StaffRef.fromJson(asJson(json));
+  static PersonRef? maybe(Object? json) => json == null ? null : PersonRef.fromJson(asJson(json));
 
   final int id;
   final String loginId;
   final String fullName;
   final String? photoUrl;
+}
+
+/// `GET auth/me` and the sign-in response.
+class Me {
+  const Me({
+    required this.id,
+    required this.loginId,
+    required this.role,
+    required this.fullName,
+    required this.mobile,
+    this.email,
+    this.photoUrl,
+    this.lot,
+  });
+
+  factory Me.fromJson(Json json) => Me(
+    id: integer(json, 'id'),
+    loginId: str(json, 'loginId'),
+    role: enumOf(UserRole.values, json['role'], UserRole.guard),
+    fullName: str(json, 'fullName'),
+    mobile: str(json, 'mobile'),
+    email: strOrNull(json, 'email'),
+    photoUrl: strOrNull(json, 'photoUrl'),
+    lot: LotRef.maybe(json['lot']),
+  );
+
+  final int id;
+  final String loginId;
+  final UserRole role;
+  final String fullName;
+  final String mobile;
+  final String? email;
+  final String? photoUrl;
+
+  /// The lot a guard works at, set by an admin (D-072); null for admins and for a guard whose lot isn't set yet.
+  final LotRef? lot;
+
+  String get firstName => fullName.split(' ').first;
+}
+
+/// Activity in a period (`GET auth/me/profile`, `guards/{id}/profile`, `admins/{id}/profile`): trips the person
+/// started (scanned Out; guards only) and trips they ended (a guard's In scans; an admin's forgotten trips, D-063).
+class ProfileStats {
+  const ProfileStats({required this.started, required this.ended});
+
+  factory ProfileStats.fromJson(Json json) =>
+      ProfileStats(started: integer(json, 'started'), ended: integer(json, 'ended'));
+
+  final int started;
+  final int ended;
+}
+
+/// Failed sign-ins since the last good one, and when a current lock-out ends. Only on someone else's profile.
+class AccountLockout {
+  const AccountLockout({required this.failedSignIns, this.lockedUntilUtc});
+
+  factory AccountLockout.fromJson(Json json) =>
+      AccountLockout(failedSignIns: integer(json, 'failedSignIns'), lockedUntilUtc: utcOrNull(json, 'lockedUntilUtc'));
+
+  final int failedSignIns;
+  final DateTime? lockedUntilUtc;
+}
+
+/// A person's profile: account, last use of their app, activity this month and all time, latest trips.
+class Profile {
+  const Profile({
+    required this.id,
+    required this.loginId,
+    required this.role,
+    required this.fullName,
+    required this.mobile,
+    required this.isActive,
+    required this.memberSinceUtc,
+    required this.thisMonth,
+    required this.allTime,
+    this.email,
+    this.photoUrl,
+    this.lot,
+    this.lastSeenAtUtc,
+    this.appVersion,
+    this.lockout,
+    this.recentTrips = const [],
+  });
+
+  factory Profile.fromJson(Json json) => Profile(
+    id: integer(json, 'id'),
+    loginId: str(json, 'loginId'),
+    role: enumOf(UserRole.values, json['role'], UserRole.guard),
+    fullName: str(json, 'fullName'),
+    mobile: str(json, 'mobile'),
+    email: strOrNull(json, 'email'),
+    photoUrl: strOrNull(json, 'photoUrl'),
+    lot: LotRef.maybe(json['lot']),
+    isActive: boolean(json, 'isActive'),
+    memberSinceUtc: utc(json, 'memberSinceUtc'),
+    lastSeenAtUtc: utcOrNull(json, 'lastSeenAtUtc'),
+    appVersion: strOrNull(json, 'appVersion'),
+    lockout: json['lockout'] == null ? null : AccountLockout.fromJson(asJson(json['lockout'])),
+    thisMonth: ProfileStats.fromJson(asJson(json['thisMonth'])),
+    allTime: ProfileStats.fromJson(asJson(json['allTime'])),
+    recentTrips: asList(json['recentTrips'], TripSummary.fromJson),
+  );
+
+  final int id;
+  final String loginId;
+  final UserRole role;
+  final String fullName;
+  final String mobile;
+  final String? email;
+  final String? photoUrl;
+
+  /// A guard's lot (D-072).
+  final LotRef? lot;
+  final bool isActive;
+  final DateTime memberSinceUtc;
+
+  /// The last request from their app (at most 5 minutes stale) and its version.
+  final DateTime? lastSeenAtUtc;
+  final String? appVersion;
+  final AccountLockout? lockout;
+  final ProfileStats thisMonth;
+  final ProfileStats allTime;
+
+  /// Trips the person started or ended, latest first.
+  final List<TripSummary> recentTrips;
+
+  bool get isGuard => role == UserRole.guard;
 }
 
 class VehicleRef {
@@ -290,214 +243,47 @@ class VehicleCard extends VehicleRef {
   final LotRef? currentLot;
 }
 
-/// `GET vehicles/lookup`: the vehicle plus whether this staff member can start a trip with it now.
+/// `GET vehicles/lookup` (G-02, G-04): the scanned vehicle and what the guard can do with it now.
 class VehicleLookup {
-  const VehicleLookup({required this.vehicle, required this.canStart, this.blockReason});
+  const VehicleLookup({
+    required this.vehicle,
+    required this.direction,
+    required this.yourLot,
+    this.blockReason,
+    this.movesToYourLot = false,
+    this.openTrip,
+    this.space,
+  });
 
   factory VehicleLookup.fromJson(Json json) => VehicleLookup(
     vehicle: VehicleCard.fromJson(asJson(json['vehicle'])),
-    canStart: boolean(json, 'canStart'),
-    blockReason: json['blockReason'] == null ? null : Notice.fromJson(asJson(json['blockReason'])),
+    direction: json['direction'] == 'In' ? ScanDirection.comingIn : ScanDirection.goingOut,
+    blockReason: Notice.maybe(json['blockReason']),
+    movesToYourLot: boolean(json, 'movesToYourLot'),
+    openTrip: json['openTrip'] == null ? null : TripSummary.fromJson(asJson(json['openTrip'])),
+    yourLot: LotRef.fromJson(asJson(json['yourLot'])),
+    space: json['space'] == null ? null : LotTypeOccupancy.fromJson(asJson(json['space'])),
   );
 
   final VehicleCard vehicle;
-  final bool canStart;
+  final ScanDirection direction;
+
+  /// Why it can't go out (inactive or under maintenance); null when it can.
   final Notice? blockReason;
-}
 
-class DestinationRef {
-  const DestinationRef({required this.locationId, required this.area, required this.location});
+  /// Going out from another lot or from "Not at a lot": starting moves it to [yourLot] first (logged).
+  final bool movesToYourLot;
 
-  factory DestinationRef.fromJson(Json json) =>
-      DestinationRef(locationId: integer(json, 'locationId'), area: str(json, 'area'), location: str(json, 'location'));
+  /// The trip it is out on; set when [direction] is In.
+  final TripSummary? openTrip;
+  final LotRef yourLot;
 
-  final int locationId;
-  final String area;
-  final String location;
+  /// Spaces for this vehicle's type at [yourLot]; null when the lot sets no capacity for it.
+  final LotTypeOccupancy? space;
 
-  String get label => '$location · $area';
-}
+  bool get isComingIn => direction == ScanDirection.comingIn;
 
-class TripSegment {
-  const TripSegment({
-    required this.seq,
-    required this.kind,
-    required this.staff,
-    required this.vehicle,
-    required this.startedAtUtc,
-    this.endedAtUtc,
-    this.reason,
-    this.outgoingVehicleLot,
-    this.outgoingVehicleNotAtLot = false,
-  });
-
-  factory TripSegment.fromJson(Json json) => TripSegment(
-    seq: integer(json, 'seq'),
-    kind: enumOf(SegmentKind.values, json['kind'], SegmentKind.start),
-    staff: StaffRef.fromJson(asJson(json['staff'])),
-    vehicle: VehicleRef.fromJson(asJson(json['vehicle'])),
-    startedAtUtc: utc(json, 'startedAtUtc'),
-    endedAtUtc: utcOrNull(json, 'endedAtUtc'),
-    reason: strOrNull(json, 'reason'),
-    outgoingVehicleLot: LotRef.maybe(json['outgoingVehicleLot']),
-    outgoingVehicleNotAtLot: boolean(json, 'outgoingVehicleNotAtLot'),
-  );
-
-  final int seq;
-  final SegmentKind kind;
-  final StaffRef staff;
-  final VehicleRef vehicle;
-  final DateTime startedAtUtc;
-  final DateTime? endedAtUtc;
-  final String? reason;
-  final LotRef? outgoingVehicleLot;
-  final bool outgoingVehicleNotAtLot;
-}
-
-class TripCancel {
-  const TripCancel({required this.category, required this.note});
-
-  factory TripCancel.fromJson(Json json) =>
-      TripCancel(category: enumOf(CancelCategory.values, json['category'], CancelCategory.other), note: str(json, 'note'));
-
-  final CancelCategory category;
-  final String note;
-}
-
-class TripDetail {
-  const TripDetail({
-    required this.id,
-    required this.status,
-    required this.startedAtUtc,
-    required this.originLot,
-    required this.destination,
-    required this.currentStaff,
-    required this.currentVehicle,
-    required this.segments,
-    this.endedAtUtc,
-    this.totalSeconds,
-    this.isOverdue = false,
-    this.nextReminderAtUtc,
-    this.signatureUrl,
-    this.returnLot,
-    this.cancel,
-    this.endedBy,
-    this.endNote,
-    this.warnings = const [],
-    this.reminders = const [],
-    this.requests = const [],
-  });
-
-  factory TripDetail.fromJson(Json json) => TripDetail(
-    id: integer(json, 'id'),
-    status: enumOf(TripStatus.values, json['status'], TripStatus.ended),
-    startedAtUtc: utc(json, 'startedAtUtc'),
-    endedAtUtc: utcOrNull(json, 'endedAtUtc'),
-    totalSeconds: intOrNull(json, 'totalSeconds'),
-    isOverdue: boolean(json, 'isOverdue'),
-    nextReminderAtUtc: utcOrNull(json, 'nextReminderAtUtc'),
-    originLot: LotRef.fromJson(asJson(json['originLot'])),
-    destination: DestinationRef.fromJson(asJson(json['destination'])),
-    currentStaff: StaffRef.fromJson(asJson(json['currentStaff'])),
-    currentVehicle: VehicleCard.fromJson(asJson(json['currentVehicle'])),
-    signatureUrl: strOrNull(json, 'signatureUrl'),
-    segments: asList(json['segments'], TripSegment.fromJson),
-    returnLot: LotRef.maybe(json['returnLot']),
-    cancel: json['cancel'] == null ? null : TripCancel.fromJson(asJson(json['cancel'])),
-    endedBy: StaffRef.maybe(json['endedBy']),
-    endNote: strOrNull(json, 'endNote'),
-    warnings: asList(json['warnings'], Notice.fromJson),
-    reminders: asList(json['reminders'], ReminderEntry.fromJson),
-    requests: asList(json['requests'], TripRequestInfo.fromJson),
-  );
-
-  final int id;
-  final TripStatus status;
-  final DateTime startedAtUtc;
-  final DateTime? endedAtUtc;
-  final int? totalSeconds;
-  final bool isOverdue;
-  final DateTime? nextReminderAtUtc;
-  final LotRef originLot;
-  final DestinationRef destination;
-  final StaffRef currentStaff;
-  final VehicleCard currentVehicle;
-  final String? signatureUrl;
-  final List<TripSegment> segments;
-  final LotRef? returnLot;
-  final TripCancel? cancel;
-
-  /// The admin who ended or cancelled the trip (D-063, D-064); null when the driver did.
-  final StaffRef? endedBy;
-
-  /// The admin's reason for ending it (D-063).
-  final String? endNote;
-  final List<Notice> warnings;
-
-  /// Reminders sent so far (TRP-06); filled for admins (A-04).
-  final List<ReminderEntry> reminders;
-
-  /// The driver's emergency requests, newest first (D-064).
-  final List<TripRequestInfo> requests;
-
-  bool get isActive => status == TripStatus.active;
-
-  /// The request waiting for an admin, if any (one per trip).
-  TripRequestInfo? get openRequest => requests.where((r) => r.isOpen).firstOrNull;
-}
-
-/// A driver's emergency request on a trip (D-064). [vehicle] and [driver] are the trip's current ones.
-class TripRequestInfo {
-  const TripRequestInfo({
-    required this.id,
-    required this.tripId,
-    required this.kind,
-    required this.reason,
-    required this.status,
-    required this.requestedBy,
-    required this.createdAtUtc,
-    required this.vehicle,
-    required this.driver,
-    this.handledBy,
-    this.handledAtUtc,
-    this.outcomeNote,
-  });
-
-  factory TripRequestInfo.fromJson(Json json) => TripRequestInfo(
-    id: integer(json, 'id'),
-    tripId: integer(json, 'tripId'),
-    kind: enumOf(TripRequestKind.values, json['kind'], TripRequestKind.cancelRide),
-    reason: str(json, 'reason'),
-    status: enumOf(TripRequestStatus.values, json['status'], TripRequestStatus.closed),
-    requestedBy: StaffRef.fromJson(asJson(json['requestedBy'])),
-    createdAtUtc: utc(json, 'createdAtUtc'),
-    handledBy: StaffRef.maybe(json['handledBy']),
-    handledAtUtc: utcOrNull(json, 'handledAtUtc'),
-    outcomeNote: strOrNull(json, 'outcomeNote'),
-    vehicle: VehicleRef.fromJson(asJson(json['vehicle'])),
-    driver: StaffRef.fromJson(asJson(json['driver'])),
-  );
-
-  final int id;
-  final int tripId;
-  final TripRequestKind kind;
-  final String reason;
-  final TripRequestStatus status;
-  final StaffRef requestedBy;
-  final DateTime createdAtUtc;
-  final StaffRef? handledBy;
-  final DateTime? handledAtUtc;
-  final String? outcomeNote;
-  final VehicleRef vehicle;
-  final StaffRef driver;
-
-  bool get isOpen => status == TripRequestStatus.open;
-
-  /// "Cancel ride" / "Change driver".
-  String get kindLabel => switch (kind) {
-    TripRequestKind.cancelRide => 'Cancel ride',
-    TripRequestKind.changeDriver => 'Change driver',
-  };
+  bool get canStart => !isComingIn && blockReason == null;
 }
 
 class ReminderEntry {
@@ -510,22 +296,102 @@ class ReminderEntry {
   final DateTime sentAtUtc;
 }
 
+/// `GET trips/{id}` and the result of start, end and admin end.
+class TripDetail {
+  const TripDetail({
+    required this.id,
+    required this.status,
+    required this.startedAtUtc,
+    required this.originLot,
+    required this.startedBy,
+    required this.vehicle,
+    this.endedAtUtc,
+    this.totalSeconds,
+    this.isOverdue = false,
+    this.nextReminderAtUtc,
+    this.movedToOrigin = false,
+    this.movedFromLot,
+    this.signatureUrl,
+    this.returnLot,
+    this.endedBy,
+    this.endedByAdmin = false,
+    this.endNote,
+    this.warnings = const [],
+    this.reminders = const [],
+  });
+
+  factory TripDetail.fromJson(Json json) => TripDetail(
+    id: integer(json, 'id'),
+    status: enumOf(TripStatus.values, json['status'], TripStatus.ended),
+    startedAtUtc: utc(json, 'startedAtUtc'),
+    endedAtUtc: utcOrNull(json, 'endedAtUtc'),
+    totalSeconds: intOrNull(json, 'totalSeconds'),
+    isOverdue: boolean(json, 'isOverdue'),
+    nextReminderAtUtc: utcOrNull(json, 'nextReminderAtUtc'),
+    originLot: LotRef.fromJson(asJson(json['originLot'])),
+    movedToOrigin: boolean(json, 'movedToOrigin'),
+    movedFromLot: LotRef.maybe(json['movedFromLot']),
+    startedBy: PersonRef.fromJson(asJson(json['startedBy'])),
+    vehicle: VehicleCard.fromJson(asJson(json['vehicle'])),
+    signatureUrl: strOrNull(json, 'signatureUrl'),
+    returnLot: LotRef.maybe(json['returnLot']),
+    endedBy: PersonRef.maybe(json['endedBy']),
+    endedByAdmin: boolean(json, 'endedByAdmin'),
+    endNote: strOrNull(json, 'endNote'),
+    warnings: asList(json['warnings'], Notice.fromJson),
+    reminders: asList(json['reminders'], ReminderEntry.fromJson),
+  );
+
+  final int id;
+  final TripStatus status;
+  final DateTime startedAtUtc;
+  final DateTime? endedAtUtc;
+  final int? totalSeconds;
+  final bool isOverdue;
+  final DateTime? nextReminderAtUtc;
+
+  /// The lot it went out from: the starting guard's lot.
+  final LotRef originLot;
+
+  /// It was recorded somewhere else and was moved to [originLot] before going out; [movedFromLot] is null when it
+  /// was "Not at a lot".
+  final bool movedToOrigin;
+  final LotRef? movedFromLot;
+  final PersonRef startedBy;
+  final VehicleCard vehicle;
+  final String? signatureUrl;
+
+  /// Where it came back to; null while out, or when an admin left it "Not at a lot".
+  final LotRef? returnLot;
+
+  /// The guard who scanned it In, or the admin who ended it (D-063).
+  final PersonRef? endedBy;
+  final bool endedByAdmin;
+
+  /// The admin's reason for ending it (D-063).
+  final String? endNote;
+  final List<Notice> warnings;
+
+  /// Reminders sent so far; filled for admins (A-04).
+  final List<ReminderEntry> reminders;
+
+  bool get isActive => status == TripStatus.active;
+}
+
 class TripSummary {
   const TripSummary({
     required this.id,
     required this.status,
     required this.startedAtUtc,
     required this.originLot,
-    required this.destination,
-    required this.currentStaff,
-    required this.currentVehicle,
-    required this.segmentCount,
-    this.endedByAdmin = false,
-    this.hasOpenRequest = false,
+    required this.startedBy,
+    required this.vehicle,
     this.endedAtUtc,
     this.totalSeconds,
     this.isOverdue = false,
     this.returnLot,
+    this.endedBy,
+    this.endedByAdmin = false,
   });
 
   factory TripSummary.fromJson(Json json) => TripSummary(
@@ -537,12 +403,10 @@ class TripSummary {
     isOverdue: boolean(json, 'isOverdue'),
     originLot: LotRef.fromJson(asJson(json['originLot'])),
     returnLot: LotRef.maybe(json['returnLot']),
-    destination: DestinationRef.fromJson(asJson(json['destination'])),
-    currentStaff: StaffRef.fromJson(asJson(json['currentStaff'])),
-    currentVehicle: VehicleRef.fromJson(asJson(json['currentVehicle'])),
-    segmentCount: integer(json, 'segmentCount'),
+    startedBy: PersonRef.fromJson(asJson(json['startedBy'])),
+    endedBy: PersonRef.maybe(json['endedBy']),
     endedByAdmin: boolean(json, 'endedByAdmin'),
-    hasOpenRequest: boolean(json, 'hasOpenRequest'),
+    vehicle: VehicleRef.fromJson(asJson(json['vehicle'])),
   );
 
   final int id;
@@ -553,16 +417,27 @@ class TripSummary {
   final bool isOverdue;
   final LotRef originLot;
   final LotRef? returnLot;
-  final DestinationRef destination;
-  final StaffRef currentStaff;
-  final VehicleRef currentVehicle;
-  final int segmentCount;
+  final PersonRef startedBy;
+  final PersonRef? endedBy;
 
-  /// Ended or cancelled by an admin, not the driver (D-063, D-064).
+  /// Ended by an admin, not scanned In (D-063).
   final bool endedByAdmin;
+  final VehicleRef vehicle;
 
-  /// The driver's emergency request is waiting for an admin (D-064).
-  final bool hasOpenRequest;
+  bool get isActive => status == TripStatus.active;
+}
+
+/// `GET trips/mine` (G-05): open trips the guard started (overdue first) and those that ended today (GST).
+class GuardTrips {
+  const GuardTrips({required this.open, required this.endedToday});
+
+  factory GuardTrips.fromJson(Json json) => GuardTrips(
+    open: asList(json['open'], TripSummary.fromJson),
+    endedToday: asList(json['endedToday'], TripSummary.fromJson),
+  );
+
+  final List<TripSummary> open;
+  final List<TripSummary> endedToday;
 }
 
 class PagedResult<T> {
@@ -702,101 +577,6 @@ class Lot {
   LotRef get ref => LotRef(id: id, code: code, name: name);
 }
 
-class Location {
-  const Location({required this.id, required this.name, this.isActive = true});
-
-  factory Location.fromJson(Json json) =>
-      Location(id: integer(json, 'id'), name: str(json, 'name'), isActive: json['isActive'] as bool? ?? true);
-
-  final int id;
-  final String name;
-  final bool isActive;
-}
-
-class Area {
-  const Area({required this.id, required this.name, required this.locations, this.isActive = true});
-
-  factory Area.fromJson(Json json) => Area(
-    id: integer(json, 'id'),
-    name: str(json, 'name'),
-    isActive: json['isActive'] as bool? ?? true,
-    locations: asList(json['locations'], Location.fromJson),
-  );
-
-  final int id;
-  final String name;
-  final bool isActive;
-  final List<Location> locations;
-}
-
-class Transfer {
-  const Transfer({
-    required this.id,
-    required this.status,
-    required this.vehicle,
-    required this.fromLot,
-    required this.toLot,
-    required this.createdBy,
-    required this.createdAtUtc,
-    this.note,
-    this.driver,
-    this.departedAtUtc,
-    this.arrivedBy,
-    this.arrivedAtUtc,
-    this.drivingSeconds,
-    this.isOverdue = false,
-    this.warnings = const [],
-  });
-
-  factory Transfer.fromJson(Json json) => Transfer(
-    id: integer(json, 'id'),
-    status: enumOf(TransferStatus.values, json['status'], TransferStatus.cancelled),
-    vehicle: VehicleRef.fromJson(asJson(json['vehicle'])),
-    fromLot: LotRef.fromJson(asJson(json['fromLot'])),
-    toLot: LotRef.fromJson(asJson(json['toLot'])),
-    note: strOrNull(json, 'note'),
-    createdBy: StaffRef.fromJson(asJson(json['createdBy'])),
-    createdAtUtc: utc(json, 'createdAtUtc'),
-    driver: StaffRef.maybe(json['driver']),
-    departedAtUtc: utcOrNull(json, 'departedAtUtc'),
-    arrivedBy: StaffRef.maybe(json['arrivedBy']),
-    arrivedAtUtc: utcOrNull(json, 'arrivedAtUtc'),
-    drivingSeconds: intOrNull(json, 'drivingSeconds'),
-    isOverdue: boolean(json, 'isOverdue'),
-    warnings: asList(json['warnings'], Notice.fromJson),
-  );
-
-  final int id;
-  final TransferStatus status;
-  final VehicleRef vehicle;
-  final LotRef fromLot;
-  final LotRef toLot;
-  final String? note;
-  final StaffRef createdBy;
-  final DateTime createdAtUtc;
-  final StaffRef? driver;
-  final DateTime? departedAtUtc;
-  final StaffRef? arrivedBy;
-  final DateTime? arrivedAtUtc;
-  final int? drivingSeconds;
-  final bool isOverdue;
-  final List<Notice> warnings;
-}
-
-class TransferTasks {
-  const TransferTasks({required this.awaitingDeparture, required this.inTransit});
-
-  factory TransferTasks.fromJson(Json json) => TransferTasks(
-    awaitingDeparture: asList(json['awaitingDeparture'], Transfer.fromJson),
-    inTransit: asList(json['inTransit'], Transfer.fromJson),
-  );
-
-  final List<Transfer> awaitingDeparture;
-  final List<Transfer> inTransit;
-
-  bool get isEmpty => awaitingDeparture.isEmpty && inTransit.isEmpty;
-}
-
 class AppNotification {
   const AppNotification({
     required this.id,
@@ -825,7 +605,7 @@ class AppNotification {
   final String title;
   final String body;
 
-  /// "Trip" or "Transfer".
+  /// "Trip".
   final String? targetType;
   final int? targetId;
   final DateTime createdAtUtc;

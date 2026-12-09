@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router.dart';
 
-class StaffApp extends ConsumerWidget {
-  const StaffApp({super.key});
+class GuardApp extends ConsumerWidget {
+  const GuardApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-    title: 'DM Staff',
+    title: 'DM Guard',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light(),
     darkTheme: AppTheme.dark(),

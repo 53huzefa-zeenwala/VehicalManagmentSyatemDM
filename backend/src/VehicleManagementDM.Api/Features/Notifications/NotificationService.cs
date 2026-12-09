@@ -45,9 +45,6 @@ public sealed class NotificationService(AppDbContext db, IPushSender pushSender,
     public Task<List<int>> ActiveAdminIdsAsync(CancellationToken cancellationToken) =>
         db.Users.Where(u => u.Role == UserRole.Admin && u.IsActive).Select(u => u.Id).ToListAsync(cancellationToken);
 
-    public Task<List<int>> ActiveStaffIdsAsync(CancellationToken cancellationToken) =>
-        db.Users.Where(u => u.Role == UserRole.Staff && u.IsActive).Select(u => u.Id).ToListAsync(cancellationToken);
-
     public async Task<NotificationPage> ListAsync(int userId, bool unreadOnly, PageQuery page, CancellationToken cancellationToken)
     {
         var mine = db.Notifications.AsNoTracking().Where(n => n.UserId == userId);

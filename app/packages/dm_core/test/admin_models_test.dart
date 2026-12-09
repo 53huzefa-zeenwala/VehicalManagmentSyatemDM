@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 // JSON shaped exactly as the API's admin DTOs return it (API_DOCUMENTATION.md §4.3–4.13).
 const _lotRef = {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'};
-const _staffRef = {'id': 7, 'loginId': 'DM2600001', 'fullName': 'Test Driver One', 'photoUrl': null};
+const _guardRef = {'id': 7, 'loginId': 'DM2600001', 'fullName': 'Test Guard One', 'photoUrl': null};
 const _vehicleRef = {'id': 3, 'registrationNumber': 'TEST-1001', 'category': 'Test Car', 'type': 'Test Sedan'};
 
 void main() {
@@ -38,7 +38,6 @@ void main() {
   test('dashboard parses figures, the 24 hourly counts and needs-attention lists', () {
     final d = Dashboard.fromJson({
       'onTripNow': 14,
-      'transfersInTransit': 2,
       'tripsToday': 63,
       'secondsOutToday': 151200,
       'freeSpaces': 212,
@@ -52,28 +51,49 @@ void main() {
             'startedAtUtc': '2026-11-27T05:00:00Z',
             'isOverdue': true,
             'originLot': _lotRef,
-            'destination': {'locationId': 5, 'area': 'Deira', 'location': 'Fish Market'},
-            'currentStaff': _staffRef,
-            'currentVehicle': _vehicleRef,
-            'segmentCount': 1,
+            'returnLot': null,
+            'startedBy': _guardRef,
+            'endedBy': null,
+            'endedByAdmin': false,
+            'vehicle': _vehicleRef,
           },
         ],
-        'overdueTransfers': 0,
         'vehiclesNotAtLot': 1,
         'vehiclesNotAtLotList': [_vehicleRef],
         'lotsOverCapacity': [
           {'lot': _lotRef, 'capacity': 60, 'occupied': 61},
         ],
-        'transfersWaiting': 0,
-        'transfersWaitingList': <Object>[],
+        'guardsWithoutLot': 1,
+        'guardsWithoutLotList': [_guardRef],
       },
+      'lotFill': [
+        {'lotId': 1, 'name': 'Test Lot A', 'occupied': 61, 'capacity': 60},
+      ],
     });
 
     expect(d.tripsPerHourToday, hasLength(24));
     expect(d.tripsPerHourToday[9].trips, 5);
     expect(d.needsAttention.overdueTripList.single.isOverdue, isTrue);
     expect(d.needsAttention.lotsOverCapacity.single.occupied, 61);
+    expect(d.needsAttention.guardsWithoutLotList.single.loginId, 'DM2600001');
     expect(d.needsAttention.isEmpty, isFalse);
+    expect(d.lotFill.single.isOverCapacity, isTrue);
+  });
+
+  test('a guard keeps their lot, or none until an admin sets it', () {
+    final guard = Guard.fromJson({
+      ..._guardRef,
+      'mobile': '+971500000011',
+      'email': null,
+      'lot': _lotRef,
+      'isActive': true,
+      'createdAtUtc': '2026-11-27T08:00:00Z',
+      'rowVersion': 'AAAAAAAAB9E=',
+    });
+    final noLot = Guard.fromJson({..._guardRef, 'mobile': '+971500000012', 'lot': null, 'isActive': true, 'rowVersion': 'x'});
+
+    expect((guard.lot!.code, guard.rowVersion), ('TEST-A', 'AAAAAAAAB9E='));
+    expect(noLot.lot, isNull);
   });
 
   test('lot input sends no coordinates (D-056) and upper-cases the code', () {
@@ -146,17 +166,14 @@ void main() {
     expect(entry.after!['Status'], 'UnderMaintenance');
   });
 
-  test('staff hours report parses rows and per-day seconds', () {
-    final report = StaffHoursReport.fromJson({
+  test('vehicle hours report parses rows, trip counts and per-day seconds', () {
+    final report = VehicleHoursReport.fromJson({
       'totalSeconds': 7200,
-      'staff': 1,
+      'vehicles': 1,
       'rows': [
         {
-          'staff': _staffRef,
+          'vehicle': _vehicleRef,
           'trips': 1,
-          'transfers': 0,
-          'tripSeconds': 7200,
-          'transferSeconds': 0,
           'totalSeconds': 7200,
           'days': [
             {'date': '2026-11-14', 'seconds': 3600},
@@ -167,7 +184,7 @@ void main() {
     });
 
     expect(report.rows.single.days.map((d) => d.date), ['2026-11-14', '2026-11-15']);
-    expect(report.rows.single.staff.loginId, 'DM2600001');
+    expect((report.rows.single.vehicle.registrationNumber, report.rows.single.trips), ('TEST-1001', 1));
   });
 
   test('a stale rowVersion is recognised as a conflict', () {
@@ -188,49 +205,41 @@ void main() {
 
   test('settings keep the minimum app versions; versions in use parse per app', () {
     final s = AppSettings.fromJson({
-      'staffIdPrefix': 'DM',
+      'guardIdPrefix': 'DM',
       'reminderRepeatMinutes': 30,
-      'minStaffAppVersion': '1.0.2',
+      'minGuardAppVersion': '1.0.2',
       'minAdminAppVersion': null,
       'rowVersion': 'AAAAAAAAB9E=',
     });
-    expect((s.minStaffAppVersion, s.minAdminAppVersion), ('1.0.2', null));
+    expect((s.guardIdPrefix, s.minGuardAppVersion, s.minAdminAppVersion), ('DM', '1.0.2', null));
 
     final v = AppVersions.fromJson({
-      'staff': [
+      'guard': [
         {'version': '1.0.3', 'people': 5},
         {'version': '1.0.2', 'people': 2},
       ],
-      'staffNotSeen': 1,
+      'guardNotSeen': 1,
       'admin': [
         {'version': '1.0.2', 'people': 1},
       ],
       'adminNotSeen': 0,
     });
-    expect(v.staff.map((u) => (u.version, u.people)), [('1.0.3', 5), ('1.0.2', 2)]);
-    expect((v.staffNotSeen, v.admin.single.version, v.adminNotSeen), (1, '1.0.2', 0));
+    expect(v.guard.map((u) => (u.version, u.people)), [('1.0.3', 5), ('1.0.2', 2)]);
+    expect((v.guardNotSeen, v.admin.single.version, v.adminNotSeen), (1, '1.0.2', 0));
   });
 
-  test('parking parses lots with their vehicles, activities, and vehicles out or not at a lot', () {
+  test('parking parses lots with their vehicles, and vehicles out on a trip or not at a lot', () {
     final p = Parking.fromJson({
       'lots': [
         {
           'lot': _lotRef,
           'isActive': true,
-          'total': {'capacity': 10, 'occupied': 2, 'available': 8, 'isFull': false, 'isOverCapacity': false},
+          'total': {'capacity': 10, 'occupied': 1, 'available': 9, 'isFull': false, 'isOverCapacity': false},
           'byType': [
-            {'vehicleTypeId': 2, 'type': 'Test Sedan', 'category': 'Test Car', 'capacity': null, 'baselineOccupied': 0, 'occupied': 2, 'available': null},
+            {'vehicleTypeId': 2, 'type': 'Test Sedan', 'category': 'Test Car', 'capacity': null, 'baselineOccupied': 0, 'occupied': 1, 'available': null},
           ],
           'vehicles': [
-            {..._vehicleRef, 'status': 'Available', 'activity': null},
-            {
-              'id': 4,
-              'registrationNumber': 'TEST-1002',
-              'category': 'Test Car',
-              'type': 'Test Sedan',
-              'status': 'Active',
-              'activity': {'kind': 'TransferOnTheWay', 'id': 8, 'driver': 'Test Driver One', 'place': 'Test Lot B', 'sinceUtc': '2026-12-05T06:00:00Z', 'isOverdue': true},
-            },
+            {..._vehicleRef, 'status': 'Available', 'trip': null},
           ],
         },
       ],
@@ -239,20 +248,18 @@ void main() {
           ..._vehicleRef,
           'id': 5,
           'status': 'Active',
-          'activity': {'kind': 'Trip', 'id': 41, 'driver': 'Test Driver Two', 'place': 'Test Area · Test Mall', 'sinceUtc': '2026-12-05T07:00:00Z', 'isOverdue': false},
+          'trip': {'id': 41, 'startedBy': 'Test Guard One', 'originLot': 'Test Lot A', 'startedAtUtc': '2026-12-05T07:00:00Z', 'isOverdue': true},
         },
       ],
       'notAtLot': [
-        {..._vehicleRef, 'id': 6, 'status': 'UnderMaintenance', 'activity': null},
+        {..._vehicleRef, 'id': 6, 'status': 'UnderMaintenance', 'trip': null},
       ],
     });
 
     final lot = p.lots.single;
-    expect((lot.lot.code, lot.total.available, lot.byType.single.capacity), ('TEST-A', 8, null));
-    final moving = lot.vehicles[1].activity!;
-    expect((moving.kind, moving.place, moving.isOverdue, moving.sinceUtc.isUtc), (ParkingActivityKind.transferOnTheWay, 'Test Lot B', true, true));
-    expect(p.inTransfer, 1);
-    expect((p.onTrip.single.activity!.isTrip, p.onTrip.single.activity!.id), (true, 41));
+    expect((lot.lot.code, lot.total.available, lot.byType.single.capacity, lot.vehicles.single.trip), ('TEST-A', 9, null, null));
+    final trip = p.onTrip.single.trip!;
+    expect((trip.id, trip.startedBy, trip.originLot, trip.isOverdue, trip.startedAtUtc.isUtc), (41, 'Test Guard One', 'Test Lot A', true, true));
     expect(p.notAtLot.single.status, VehicleStatus.underMaintenance);
   });
 

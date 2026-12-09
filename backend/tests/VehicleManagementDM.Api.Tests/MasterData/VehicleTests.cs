@@ -176,11 +176,11 @@ public sealed class VehicleTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Staff_cannot_use_vehicle_management()
+    public async Task Guards_cannot_use_vehicle_management()
     {
-        var staff = await factory.StaffClientAsync();
+        var guard = await factory.GuardClientAsync();
 
-        await ApiAssert.ErrorAsync(await staff.GetAsync("/api/v1/vehicles"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+        await ApiAssert.ErrorAsync(await guard.GetAsync("/api/v1/vehicles"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
     }
 
     private static MultipartFormDataContent PhotoContent(byte[] bytes, string fileName)

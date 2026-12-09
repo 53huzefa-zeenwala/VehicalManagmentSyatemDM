@@ -12,9 +12,13 @@ Phase order approved in D-005. Updated 2026-11-22.
 | 5 | Technical architecture | 🟡 Backend part approved (`ARCHITECTURE.md` v0.3, D-033–D-042) | `ARCHITECTURE.md` | Phase 4; OI-01 (scale), OI-06 (hosting) |
 | 6 | Database design | ✅ v0.2 approved (D-043) | `DATABASE_DESIGN.md` | — |
 | 7 | Backend (.NET 8, D-008, D-028) | ✅ Built and tested (M1–M6, 2026-11-27); deployment pending (`DEPLOYMENT.md`) | API, tests, `API_DOCUMENTATION.md` | Owner's coding instructions; OI-12 (which DB and login); OI-09 (.NET version risk); OI-02, OI-03 |
-| 8 | Flutter apps | 🟡 Staff app built and phone-tested (2026-11-27). Admin app built 2026-11-28: every admin screen (D-057), 33 tests across the workspace | `app/` workspace: `dm_core` + `apps/staff` + `apps/admin` (D-053–D-057) | Admin phone test; live-server check of both apps |
+| 8 | Flutter apps | 🟡 v2.0.0 (Guard rework, D-072) built 2026-12-08: DM Guard (replaces DM Staff) and DM Admin; 87 tests across the workspace. Phone test of 2.0.0 pending | `app/` workspace: `dm_core` + `apps/staff` (DM Guard) + `apps/admin` (D-053–D-057, D-072) | Admin phone test; live-server check of both apps |
 | 9 | Testing and QA | ⬜ Pending | Test plans and reports | Phase 8 |
 | 10 | Deployment and production readiness | ⬜ Pending | Runbooks, monitoring, backups | Phase 9; OI-05, OI-06 |
+
+## v2.0 Guard rework (owner, 2026-12-08)
+
+Decisions D-072 to D-075. Staff become guards with one lot each; the guard app scans vehicles Out (start, guard signs) and In (end); transfers, swap, emergency requests, destinations, trip segments and the Staff hours report are removed. Built 2026-12-08 after the design review (`UI_Mockups_v2.pdf`, approved): API with migration `GuardRework` (tested on old-shape data), DM Guard 2.0.0 (+2008), DM Admin 2.0.0 (+7). Release: back up, deploy the API, hand out both APKs, set each guard's lot (`DEPLOYMENT.md`, "Release v2.0.0").
 
 ## v1.1 change list (owner, 2026-12-05)
 
@@ -31,6 +35,7 @@ Approved decisions D-059 to D-065. Done so far: Firebase project and app registr
 
 ## Next actions
 
+000. **v2.0.0 (D-072–D-075):** built and tested 2026-12-08. Next: phone test of DM Guard and DM Admin 2.0.0 against a local API; then back up, deploy, hand out both APKs and set each guard's lot (`DEPLOYMENT.md`, "Release v2.0.0"). Give the old test drivers (now guards with no lot) a lot, or deactivate them.
 00. **v1.1 (D-061–D-066):** all 6 parts built 2026-12-05; DM Staff 1.1.0 (+2005), DM Admin 1.1.0 (+4). Next: back up the database, place the Firebase key, deploy the API, hand out both APKs, test both apps against the live server, then set both minimums to 1.1.0 (`DEPLOYMENT.md` §4, "Release v1.1"). Owner to confirm what counts as an admin's activity on profiles (D-066).
 0. **API (D-027–D-048):** all milestones M0–M6 done 2026-11-27 (105 tests). D-048 approved. **Deployed 2026-11-27** to IIS on the app server, port 8445 (D-050, D-052): health OK, JSON errors verified. Remaining: first admin, restart/sign-in check, backups. Deploy with `DEPLOYMENT.md` (IIS, 8.0.18, port 8445 per D-050; own SQL login OI-12, data folders, backups). Flutter started (D-054): see item 1.
 1. **Staff app (D-053–D-055):** first cut built 2026-11-27 (`app/apps/staff`) and **tested on a phone** against a local API: every staff flow works after 7 fixes (CHANGELOG). 19 tests pass. Next: you sign in on the phone against the live server.

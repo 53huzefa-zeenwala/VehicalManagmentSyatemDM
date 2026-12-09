@@ -33,7 +33,7 @@ public sealed partial class FileStore
     public static string Segment(FileKind kind) => kind switch
     {
         FileKind.VehiclePhoto => "vehicles",
-        FileKind.StaffPhoto => "staff",
+        FileKind.PersonPhoto => "staff", // folder name kept from before guards (D-072): existing photos and URLs stay valid
         FileKind.Signature => "signatures",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };

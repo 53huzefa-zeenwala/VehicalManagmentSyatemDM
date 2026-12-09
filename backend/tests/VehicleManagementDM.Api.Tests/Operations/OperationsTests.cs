@@ -19,7 +19,7 @@ namespace VehicleManagementDM.Api.Tests.Operations;
 public sealed class OperationsTests(ApiFactory factory)
 {
     [Fact]
-    public async Task Due_trip_reminder_notifies_the_driver_and_admins_and_is_logged_once()
+    public async Task Due_trip_reminder_notifies_admins_only_and_is_logged_once()
     {
         var world = await TripWorld.CreateAsync(factory);
         var trip = await world.StartedTripAsync();
@@ -30,8 +30,8 @@ public sealed class OperationsTests(ApiFactory factory)
         await job.RunOnceAsync(CancellationToken.None);
         await job.RunOnceAsync(CancellationToken.None); // the second run must not send it again
 
-        var staffInbox = await ApiAssert.OkAsync<NotificationPage>(await world.Staff.GetAsync("/api/v1/notifications?unreadOnly=true"));
-        Assert.Single(staffInbox.Items, n => n.Type == NotificationType.TripReminder && n.TargetId == trip.Id);
+        var guardInbox = await ApiAssert.OkAsync<NotificationPage>(await world.Guard.GetAsync("/api/v1/notifications?pageSize=100"));
+        Assert.DoesNotContain(guardInbox.Items, n => n.TargetId == trip.Id); // overdue reminders go to admins only (D-072)
         var adminInbox = await ApiAssert.OkAsync<NotificationPage>(await world.Admin.GetAsync("/api/v1/notifications?pageSize=100"));
         Assert.Single(adminInbox.Items, n => n.Type == NotificationType.TripOverdue && n.TargetId == trip.Id);
 
@@ -39,7 +39,7 @@ public sealed class OperationsTests(ApiFactory factory)
         Assert.Equal([1], detail.Reminders.Select(r => r.Number));
         Assert.True(detail.IsOverdue);
         Assert.True(detail.NextReminderAtUtc > DateTime.UtcNow.AddMinutes(25)); // next one in about 30 minutes
-        Assert.Empty((await ApiAssert.OkAsync<TripDetailResponse>(await world.Staff.GetAsync($"/api/v1/trips/{trip.Id}"))).Reminders);
+        Assert.Empty((await ApiAssert.OkAsync<TripDetailResponse>(await world.Guard.GetAsync($"/api/v1/trips/{trip.Id}"))).Reminders);
     }
 
     [Fact]
@@ -47,23 +47,20 @@ public sealed class OperationsTests(ApiFactory factory)
     {
         var world = await TripWorld.CreateAsync(factory);
         var trip = await world.StartedTripAsync();
-        var replacement = await world.AnotherVehicleAsync();
-        (await world.Staff.PostAsJsonAsync(
-            $"/api/v1/trips/{trip.Id}/swap-vehicle",
-            new { newVehicleQrToken = replacement.QrToken, reason = "Brakes", oldVehicleLotId = world.Lot.Id })).EnsureSuccessStatusCode();
-        var (_, otherAdmin) = (0, await factory.AdminClientAsync());
+        (await world.Admin.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/admin-end", new { note = "Guard forgot to scan it in" })).EnsureSuccessStatusCode();
+        var (_, otherGuard) = await world.AnotherGuardAsync();
 
-        var inbox = await ApiAssert.OkAsync<NotificationPage>(await otherAdmin.GetAsync("/api/v1/notifications?pageSize=100"));
-        var cancelled = Assert.Single(inbox.Items, n => n.Type == NotificationType.VehicleReleased && n.TargetId == trip.Id);
-        Assert.Contains("Brakes", cancelled.Body);
+        var inbox = await ApiAssert.OkAsync<NotificationPage>(await world.Guard.GetAsync("/api/v1/notifications?pageSize=100"));
+        var ended = Assert.Single(inbox.Items, n => n.Type == NotificationType.TripEndedByAdmin && n.TargetId == trip.Id);
+        Assert.Contains("Guard forgot to scan it in", ended.Body);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await otherAdmin.PostAsync($"/api/v1/notifications/{cancelled.Id}/read", null)).StatusCode);
-        var afterOne = await ApiAssert.OkAsync<NotificationPage>(await otherAdmin.GetAsync("/api/v1/notifications?pageSize=100"));
-        Assert.NotNull(afterOne.Items.Single(n => n.Id == cancelled.Id).ReadAtUtc);
+        Assert.Equal(HttpStatusCode.NoContent, (await world.Guard.PostAsync($"/api/v1/notifications/{ended.Id}/read", null)).StatusCode);
+        var afterOne = await ApiAssert.OkAsync<NotificationPage>(await world.Guard.GetAsync("/api/v1/notifications?pageSize=100"));
+        Assert.NotNull(afterOne.Items.Single(n => n.Id == ended.Id).ReadAtUtc);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await otherAdmin.PostAsync("/api/v1/notifications/read-all", null)).StatusCode);
-        Assert.Equal(0, (await ApiAssert.OkAsync<NotificationPage>(await otherAdmin.GetAsync("/api/v1/notifications"))).UnreadCount);
-        await ApiAssert.ErrorAsync(await world.Staff.PostAsync($"/api/v1/notifications/{cancelled.Id}/read", null), HttpStatusCode.NotFound, ErrorCodes.NotFound);
+        Assert.Equal(HttpStatusCode.NoContent, (await world.Guard.PostAsync("/api/v1/notifications/read-all", null)).StatusCode);
+        Assert.Equal(0, (await ApiAssert.OkAsync<NotificationPage>(await world.Guard.GetAsync("/api/v1/notifications"))).UnreadCount);
+        await ApiAssert.ErrorAsync(await otherGuard.PostAsync($"/api/v1/notifications/{ended.Id}/read", null), HttpStatusCode.NotFound, ErrorCodes.NotFound);
     }
 
     [Fact]
@@ -83,7 +80,7 @@ public sealed class OperationsTests(ApiFactory factory)
         Assert.Contains(dashboard.NeedsAttention.OverdueTripList, t => t.Id == trip.Id);
         Assert.True(dashboard.NeedsAttention.VehiclesNotAtLot >= 1);
         Assert.True(dashboard.NeedsAttention.VehiclesNotAtLotList.Any(v => v.Id == lost.Id) || dashboard.NeedsAttention.VehiclesNotAtLot > 20);
-        await ApiAssert.ErrorAsync(await world.Staff.GetAsync("/api/v1/dashboard"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+        await ApiAssert.ErrorAsync(await world.Guard.GetAsync("/api/v1/dashboard"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
     }
 
     [Fact]
@@ -110,23 +107,20 @@ public sealed class OperationsTests(ApiFactory factory)
     {
         var world = await TripWorld.CreateAsync(factory);
         var trip = await world.StartedTripAsync();
-        (await world.Staff.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/end", new { vehicleQrToken = world.Vehicle.QrToken, returnLotId = world.Lot.Id })).EnsureSuccessStatusCode();
+        (await world.EndAsync(trip.Id)).EnsureSuccessStatusCode();
 
         // 23:00 GST on 14 Nov 2026 to 01:00 GST on 15 Nov 2026 (19:00–21:00 UTC on the 14th).
         var start = new DateTime(2026, 11, 14, 19, 0, 0, DateTimeKind.Utc);
-        await factory.WithDbAsync(async db =>
-        {
-            await db.TripSegments.Where(s => s.TripId == trip.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.StartedAtUtc, start).SetProperty(x => x.EndedAtUtc, start.AddHours(2)));
-            await db.Trips.Where(t => t.Id == trip.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.StartedAtUtc, start).SetProperty(x => x.EndedAtUtc, start.AddHours(2)));
-        });
+        await factory.WithDbAsync(db => db.Trips.Where(t => t.Id == trip.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.StartedAtUtc, start).SetProperty(x => x.EndedAtUtc, start.AddHours(2))));
 
-        var staff = await ApiAssert.OkAsync<StaffHoursReport>(await world.Admin.GetAsync($"/api/v1/reports/staff-hours?from=2026-11-14&to=2026-11-15&staffId={world.StaffUser.Id}"));
-        var vehicles = await ApiAssert.OkAsync<VehicleHoursReport>(await world.Admin.GetAsync($"/api/v1/reports/vehicle-hours?from=2026-11-15&to=2026-11-15&vehicleId={world.Vehicle.Id}"));
+        var both = await ApiAssert.OkAsync<VehicleHoursReport>(await world.Admin.GetAsync($"/api/v1/reports/vehicle-hours?from=2026-11-14&to=2026-11-15&vehicleId={world.Vehicle.Id}"));
+        var second = await ApiAssert.OkAsync<VehicleHoursReport>(await world.Admin.GetAsync($"/api/v1/reports/vehicle-hours?from=2026-11-15&to=2026-11-15&vehicleId={world.Vehicle.Id}"));
 
-        var row = Assert.Single(staff.Rows);
-        Assert.Equal(7200, row.TotalSeconds);
+        var row = Assert.Single(both.Rows);
+        Assert.Equal((1, 7200L), (row.Trips, row.TotalSeconds));
         Assert.Equal([new DaySeconds(new DateOnly(2026, 11, 14), 3600), new DaySeconds(new DateOnly(2026, 11, 15), 3600)], row.Days);
-        Assert.Equal(3600, Assert.Single(vehicles.Rows).TotalSeconds); // only the part on the 15th
+        Assert.Equal(3600, Assert.Single(second.Rows).TotalSeconds); // only the part on the 15th
     }
 
     [Fact]
@@ -136,8 +130,8 @@ public sealed class OperationsTests(ApiFactory factory)
         await world.StartedTripAsync();
 
         var utilization = await ApiAssert.OkAsync<LotUtilizationReport>(await world.Admin.GetAsync($"/api/v1/reports/lot-utilization?lotId={world.Lot.Id}"));
-        var log = await ApiAssert.OkAsync<PagedResult<TripSummaryResponse>>(await world.Admin.GetAsync($"/api/v1/reports/trip-log?staffId={world.StaffUser.Id}"));
-        var badRange = await world.Admin.GetAsync("/api/v1/reports/staff-hours?from=2026-11-15&to=2026-11-01");
+        var log = await ApiAssert.OkAsync<PagedResult<TripSummaryResponse>>(await world.Admin.GetAsync($"/api/v1/reports/trip-log?guardId={world.GuardUser.Id}"));
+        var badRange = await world.Admin.GetAsync("/api/v1/reports/vehicle-hours?from=2026-11-15&to=2026-11-01");
 
         Assert.Equal(1, Assert.Single(utilization.Rows).TripsStarted);
         Assert.Single(log.Items);

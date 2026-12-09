@@ -19,7 +19,7 @@ final unreadCountProvider = FutureProvider.autoDispose<int>(
 );
 
 /// C-08: in-app notifications (push is off until a Firebase project exists, D-039). Tapping one marks it read and
-/// calls [onOpen] with it, so each app opens the trip or transfer its own way.
+/// calls [onOpen] with it, so each app opens the trip its own way.
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key, required this.onOpen});
 
@@ -73,7 +73,7 @@ class NotificationsScreen extends ConsumerWidget {
             if (data.items.isEmpty) {
               return ListView(
                 children: const [
-                  EmptyView(icon: Icons.notifications_rounded, title: 'All quiet', message: 'Reminders and transfer tasks show here.'),
+                  EmptyView(icon: Icons.notifications_rounded, title: 'All quiet', message: 'Trip news shows here.'),
                 ],
               );
             }
@@ -130,23 +130,14 @@ class NotificationsScreen extends ConsumerWidget {
   }
 
   static IconData _icon(NotificationType type) => switch (type) {
-    NotificationType.tripReminder || NotificationType.tripOverdue => Icons.schedule_rounded,
+    NotificationType.tripOverdue => Icons.schedule_rounded,
     NotificationType.tripEndedByAdmin => Icons.flag_rounded,
-    NotificationType.tripRequestOpened || NotificationType.tripRequestDismissed => Icons.sos_rounded,
-    NotificationType.tripRequestDone || NotificationType.tripAssigned => Icons.assignment_turned_in_rounded,
-    NotificationType.transferAwaitingDeparture ||
-    NotificationType.transferAwaitingArrival ||
-    NotificationType.transferCancelled ||
-    NotificationType.transferReassigned ||
-    NotificationType.transferReminder ||
-    NotificationType.transferOverdue => Icons.local_shipping_rounded,
-    _ => Icons.info_rounded,
+    NotificationType.unknown => Icons.info_rounded,
   };
 
   static Tone _tone(NotificationType type) => switch (type) {
-    NotificationType.tripOverdue || NotificationType.transferOverdue || NotificationType.tripRequestOpened => Tone.bad,
-    NotificationType.tripReminder || NotificationType.transferReminder => Tone.live,
-    _ => Tone.info,
+    NotificationType.tripOverdue => Tone.bad,
+    NotificationType.tripEndedByAdmin || NotificationType.unknown => Tone.info,
   };
 }
 

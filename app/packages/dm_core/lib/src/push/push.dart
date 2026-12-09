@@ -40,7 +40,7 @@ class PushNotice {
   /// Who it was sent to: a phone can be shared, so a tapped notice is only opened for that person.
   final int? userId;
 
-  /// "Trip", "Transfer" or "Request"; null when it opens nothing.
+  /// "Trip"; null when it opens nothing.
   final String? targetType;
   final int? targetId;
 }
@@ -221,7 +221,7 @@ class PushRegistration {
   void _dispose() => unawaited(_refresh?.cancel());
 }
 
-/// Shows pushes that arrive while the app is open, and opens the trip, transfer or request of a tapped one.
+/// Shows pushes that arrive while the app is open, and opens the trip of a tapped one.
 /// Wraps the app's router (MaterialApp.router `builder`). [onOpen] navigates, given the notice's target;
 /// [onReceived] lets the app reload what the notice is about (its lists have no polling, D-035).
 class PushListener extends ConsumerStatefulWidget {

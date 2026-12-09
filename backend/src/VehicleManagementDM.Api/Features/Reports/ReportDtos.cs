@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using VehicleManagementDM.Api.Common.Paging;
 using VehicleManagementDM.Api.Domain.Enums;
 using VehicleManagementDM.Api.Features.Lots.Dtos;
-using VehicleManagementDM.Api.Features.Transfers;
 using VehicleManagementDM.Api.Features.Trips.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Reports;
@@ -37,7 +36,7 @@ public class ReportRange : IValidatableObject
 
 public sealed class VehicleHoursQuery : ReportRange
 {
-    /// <summary>Trips that started from, and transfers that left, this lot.</summary>
+    /// <summary>Trips that started from this lot.</summary>
     public int? LotId { get; init; }
 
     public int? CategoryId { get; init; }
@@ -47,14 +46,9 @@ public sealed class VehicleHoursQuery : ReportRange
     public int? VehicleId { get; init; }
 }
 
-public sealed class StaffHoursQuery : ReportRange
-{
-    public int? StaffId { get; init; }
-}
-
 public sealed class LotUtilizationQuery
 {
-    /// <summary>Optional GST date range for movement counts; defaults to today.</summary>
+    /// <summary>Optional GST date range for trip counts; defaults to today.</summary>
     public DateOnly? From { get; init; }
 
     public DateOnly? To { get; init; }
@@ -80,13 +74,10 @@ public sealed class AuditLogQuery : PageQuery
 
 public sealed record DaySeconds(DateOnly Date, long Seconds);
 
-public sealed record VehicleHoursRow(VehicleRef Vehicle, long TripSeconds, long TransferSeconds, long TotalSeconds, IReadOnlyList<DaySeconds> Days);
+/// <summary>A vehicle's time out on trips in the range (<see cref="Trips"/>: trips overlapping it), split by GST day.</summary>
+public sealed record VehicleHoursRow(VehicleRef Vehicle, int Trips, long TotalSeconds, IReadOnlyList<DaySeconds> Days);
 
 public sealed record VehicleHoursReport(long TotalSeconds, int Vehicles, IReadOnlyList<VehicleHoursRow> Rows);
-
-public sealed record StaffHoursRow(StaffRef Staff, int Trips, int Transfers, long TripSeconds, long TransferSeconds, long TotalSeconds, IReadOnlyList<DaySeconds> Days);
-
-public sealed record StaffHoursReport(long TotalSeconds, int Staff, IReadOnlyList<StaffHoursRow> Rows);
 
 public sealed record LotUtilizationRow(
     LotRef Lot,
@@ -94,9 +85,7 @@ public sealed record LotUtilizationRow(
     OccupancyTotal Total,
     IReadOnlyList<OccupancyByType> ByType,
     int TripsStarted,
-    int TripsReturned,
-    int TransfersOut,
-    int TransfersIn);
+    int TripsReturned);
 
 public sealed record LotUtilizationReport(DateOnly From, DateOnly To, IReadOnlyList<LotUtilizationRow> Rows);
 
@@ -108,22 +97,12 @@ public sealed record HourCount(int Hour, int Trips);
 /// </summary>
 public sealed record LotAttention(LotRef Lot, int Capacity, int Occupied, string? Category, string? Type);
 
-/// <summary>What a vehicle is doing now, for the Parking view (D-065).</summary>
-public enum ParkingActivityKind
-{
-    Trip,
-    TransferWaiting,
-    TransferOnTheWay,
-}
+/// <summary>A vehicle's open trip, for the Parking view (D-065): who sent it out, from where and when.</summary>
+public sealed record ParkingTrip(int Id, string StartedBy, string OriginLot, DateTime StartedAtUtc, bool IsOverdue);
 
-/// <param name="Id">The trip or transfer.</param>
-/// <param name="Place">Trip: its destination ("Area · Location"). Transfer: the lot it goes to.</param>
-/// <param name="SinceUtc">Trip start, transfer departure, or when a waiting transfer was created.</param>
-public sealed record ParkingActivity(ParkingActivityKind Kind, int Id, string? Driver, string Place, DateTime SinceUtc, bool IsOverdue);
+public sealed record ParkingVehicle(int Id, string RegistrationNumber, string Category, string Type, VehicleStatus Status, ParkingTrip? Trip);
 
-public sealed record ParkingVehicle(int Id, string RegistrationNumber, string Category, string Type, VehicleStatus Status, ParkingActivity? Activity);
-
-/// <summary>A lot with its occupancy and the vehicles counted there (a vehicle on its way out by transfer still counts at its lot, TRF-03).</summary>
+/// <summary>A lot with its occupancy and the vehicles counted there.</summary>
 public sealed record ParkingLotView(
     LotRef Lot,
     bool IsActive,
@@ -137,22 +116,22 @@ public sealed record ParkingResponse(
     IReadOnlyList<ParkingVehicle> OnTrip,
     IReadOnlyList<ParkingVehicle> NotAtLot);
 
+/// <summary>
+/// What admins should act on. <see cref="GuardsWithoutLot"/>: active guards who can't scan until an admin sets their
+/// lot (D-072).
+/// </summary>
 public sealed record NeedsAttention(
     int OverdueTrips,
     IReadOnlyList<TripSummaryResponse> OverdueTripList,
-    int OverdueTransfers,
     int VehiclesNotAtLot,
     IReadOnlyList<VehicleRef> VehiclesNotAtLotList,
     IReadOnlyList<LotAttention> LotsOverCapacity,
-    int TransfersWaiting,
-    IReadOnlyList<TransferResponse> TransfersWaitingList,
-    int OpenRequests,
-    IReadOnlyList<TripRequestResponse> OpenRequestList);
+    int GuardsWithoutLot,
+    IReadOnlyList<PersonRef> GuardsWithoutLotList);
 
 /// <summary>Admin home (A-01, RPT-01). Figures are for the current GST day unless named otherwise.</summary>
 public sealed record DashboardResponse(
     int OnTripNow,
-    int TransfersInTransit,
     int TripsToday,
     long SecondsOutToday,
     int FreeSpaces,

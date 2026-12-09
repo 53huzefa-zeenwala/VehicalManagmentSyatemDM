@@ -11,21 +11,19 @@ internal sealed class AppSettingConfiguration : IEntityTypeConfiguration<AppSett
         builder.ToTable("AppSettings", table =>
         {
             table.HasCheckConstraint("CK_AppSettings_Singleton", $"[Id] = {AppSetting.SingletonId}");
-            table.HasCheckConstraint("CK_AppSettings_ReminderDelay", "[ReminderDelayMinutes] > 0");
             table.HasCheckConstraint("CK_AppSettings_ReminderRepeat", "[ReminderRepeatMinutes] > 0");
         });
 
         builder.Property(s => s.Id).ValueGeneratedNever();
-        builder.Property(s => s.StaffIdPrefix).HasMaxLength(5).IsUnicode(false);
-        builder.Property(s => s.MinStaffAppVersion).HasMaxLength(20).IsUnicode(false);
+        builder.Property(s => s.GuardIdPrefix).HasMaxLength(5).IsUnicode(false);
+        builder.Property(s => s.MinGuardAppVersion).HasMaxLength(20).IsUnicode(false);
         builder.Property(s => s.MinAdminAppVersion).HasMaxLength(20).IsUnicode(false);
         builder.Property(s => s.RowVersion).IsRowVersion();
 
         builder.HasData(new AppSetting
         {
             Id = AppSetting.SingletonId,
-            StaffIdPrefix = "DM",
-            ReminderDelayMinutes = 120,
+            GuardIdPrefix = "DM",
             ReminderRepeatMinutes = 30,
         });
     }

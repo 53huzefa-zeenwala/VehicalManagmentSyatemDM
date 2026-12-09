@@ -11,12 +11,12 @@ namespace VehicleManagementDM.Api.Tests.Files;
 public sealed class FilesEndpointTests(ApiFactory factory)
 {
     [Fact]
-    public async Task Staff_photo_is_served_with_long_private_cache()
+    public async Task Guard_photo_is_served_with_long_private_cache()
     {
-        var name = await StoreAsync(FileKind.StaffPhoto);
-        var client = await factory.StaffClientAsync();
+        var name = await StoreAsync(FileKind.PersonPhoto);
+        var client = await factory.GuardClientAsync();
 
-        var response = await client.GetAsync(FileStore.Url(FileKind.StaffPhoto, name));
+        var response = await client.GetAsync(FileStore.Url(FileKind.PersonPhoto, name));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
@@ -44,7 +44,7 @@ public sealed class FilesEndpointTests(ApiFactory factory)
         var name = await StoreAsync(FileKind.Signature);
         var url = FileStore.Url(FileKind.Signature, name);
 
-        await ApiAssert.ErrorAsync(await (await factory.StaffClientAsync()).GetAsync(url), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+        await ApiAssert.ErrorAsync(await (await factory.GuardClientAsync()).GetAsync(url), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
         Assert.Equal(HttpStatusCode.OK, (await (await factory.AdminClientAsync()).GetAsync(url)).StatusCode);
     }
 
@@ -54,7 +54,7 @@ public sealed class FilesEndpointTests(ApiFactory factory)
     [InlineData("/api/v1/files/secrets/0123456789abcdef0123456789abcdef.png")]
     public async Task Missing_or_invalid_files_are_FILE_NOT_FOUND(string url)
     {
-        var client = await factory.StaffClientAsync();
+        var client = await factory.GuardClientAsync();
 
         await ApiAssert.ErrorAsync(await client.GetAsync(url), HttpStatusCode.NotFound, ErrorCodes.FileNotFound);
     }

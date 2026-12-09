@@ -20,7 +20,7 @@ Future<void> main() async {
   }
 
   // Crash reports go to Sentry when the build has a SENTRY_DSN (D-060), including errors during set-up.
-  await ErrorReporting.run(UserRole.staff, () async {
+  await ErrorReporting.run(UserRole.guard, () async {
     // The server uses a self-signed certificate (D-036): trust it for the API host only, also for images.
     HttpOverrides.global = ApiHostCertificateOverrides(AppConfig.origin.host);
     await AppConfig.loadAppVersion();
@@ -38,9 +38,9 @@ Future<void> main() async {
         overrides: [
           apiClientProvider.overrideWithValue(api),
           pushClientProvider.overrideWithValue(FirebasePushClient()),
-          appRoleProvider.overrideWithValue(UserRole.staff),
+          appRoleProvider.overrideWithValue(UserRole.guard),
         ],
-        child: const StaffApp(),
+        child: const GuardApp(),
       ),
     );
   });

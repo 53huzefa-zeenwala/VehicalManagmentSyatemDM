@@ -1,7 +1,7 @@
 name: staff
-description: DM Staff app (D-053).
+description: DM Guard app (D-053, D-072).
 publish_to: none
-version: 1.1.2+2007
+version: 2.0.0+2008
 resolution: workspace
 
 environment:

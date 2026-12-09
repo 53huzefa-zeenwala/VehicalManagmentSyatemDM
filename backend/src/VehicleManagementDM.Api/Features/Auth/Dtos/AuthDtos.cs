@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using VehicleManagementDM.Api.Domain.Enums;
-using VehicleManagementDM.Api.Features.Trips.Dtos;
+using VehicleManagementDM.Api.Features.Lots.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Auth.Dtos;
 
@@ -38,9 +38,8 @@ public sealed class ChangePasswordRequest
 }
 
 /// <summary>
-/// The signed-in user (API_DOCUMENTATION.md §4.1). For staff: whether a trip is running, and this GST
-/// month's trips and hours (Profile, Home). Admins get <c>hasActiveTrip = false</c> and no stats.
-/// Staff have no assigned lots (D-047).
+/// The signed-in user (API_DOCUMENTATION.md §4.1). <c>Lot</c>: a guard's lot, where they scan (D-072); null for admins
+/// and for a guard whose lot isn't set yet (they can't scan).
 /// </summary>
 public sealed record MeResponse(
     int Id,
@@ -49,7 +48,5 @@ public sealed record MeResponse(
     string FullName,
     string Mobile,
     string? Email,
-    string? LicenceNumber,
     string? PhotoUrl,
-    bool HasActiveTrip = false,
-    MonthStats? ThisMonth = null);
+    LotRef? Lot);

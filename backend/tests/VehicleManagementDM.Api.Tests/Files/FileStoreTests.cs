@@ -32,7 +32,7 @@ public sealed class FileStoreTests : IDisposable
 
     [Theory]
     [InlineData(FileKind.VehiclePhoto, "png")]
-    [InlineData(FileKind.StaffPhoto, "jpg")]
+    [InlineData(FileKind.PersonPhoto, "jpg")]
     [InlineData(FileKind.Signature, "png")]
     public async Task Valid_image_is_stored_under_a_generated_name(FileKind kind, string extension)
     {
@@ -72,10 +72,10 @@ public sealed class FileStoreTests : IDisposable
         var tooBig = Png.Concat(new byte[100]).ToArray();
 
         var error = await Assert.ThrowsAsync<PayloadTooLargeException>(() =>
-            _store.SaveAsync(FileKind.StaffPhoto, new MemoryStream(tooBig), _ => Task.CompletedTask, CancellationToken.None));
+            _store.SaveAsync(FileKind.PersonPhoto, new MemoryStream(tooBig), _ => Task.CompletedTask, CancellationToken.None));
 
         Assert.Equal(ErrorCodes.PayloadTooLarge, error.Code);
-        AssertNoFiles(FileKind.StaffPhoto);
+        AssertNoFiles(FileKind.PersonPhoto);
     }
 
     [Fact]

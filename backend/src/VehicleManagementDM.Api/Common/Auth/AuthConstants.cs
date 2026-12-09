@@ -21,7 +21,7 @@ public static class AuthConstants
 public static class Roles
 {
     public const string Admin = nameof(Domain.Enums.UserRole.Admin);
-    public const string Staff = nameof(Domain.Enums.UserRole.Staff);
+    public const string Guard = nameof(Domain.Enums.UserRole.Guard);
 }
 
 public static class ClaimsPrincipalExtensions

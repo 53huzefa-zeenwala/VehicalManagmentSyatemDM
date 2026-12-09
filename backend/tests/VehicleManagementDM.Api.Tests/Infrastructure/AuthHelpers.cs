@@ -19,12 +19,12 @@ public static class AuthHelpers
         return client;
     }
 
-    /// <summary>A signed-in client for a new staff account.</summary>
-    public static async Task<HttpClient> StaffClientAsync(this ApiFactory factory)
+    /// <summary>A signed-in client for a new guard account, with no lot unless <paramref name="lotId"/> is given.</summary>
+    public static async Task<HttpClient> GuardClientAsync(this ApiFactory factory, int? lotId = null)
     {
-        var staff = await factory.CreateUserAsync(UserRole.Staff);
+        var guard = await factory.CreateUserAsync(UserRole.Guard, lotId: lotId);
         var client = factory.CreateApiClient();
-        (await client.LoginAsync(staff.LoginId, ApiFactory.DefaultPassword)).EnsureSuccessStatusCode();
+        (await client.LoginAsync(guard.LoginId, ApiFactory.DefaultPassword)).EnsureSuccessStatusCode();
         return client;
     }
 }

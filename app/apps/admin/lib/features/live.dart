@@ -8,7 +8,7 @@ import '../state.dart';
 import '../widgets/admin_widgets.dart';
 import '../widgets/live_refresh.dart';
 
-enum LiveView { trips, transfers, parking }
+enum LiveView { trips, parking }
 
 /// Which Live view is showing; other tabs can switch it (e.g. the dashboard's "See all").
 final liveViewProvider = StateProvider<LiveView>((ref) => LiveView.trips);
@@ -19,8 +19,8 @@ void showLiveTab(BuildContext context, LiveView view) {
   context.go('/live');
 }
 
-/// A-02 / A-03: everything moving now. Trips (overdue first, timers ticking on the phone), open transfers, and
-/// Parking: every lot with its vehicles (D-065). The view on screen reloads every 30 s, on return and on pull.
+/// A-02: everything moving now. Trips (overdue first, timers ticking on the phone) and Parking: every lot with its
+/// vehicles (D-065). The view on screen reloads every 30 s, on return and on pull.
 class LiveScreen extends ConsumerWidget {
   const LiveScreen({super.key});
 
@@ -41,11 +41,6 @@ class LiveScreen extends ConsumerWidget {
                 segments: const [
                   ButtonSegment(value: LiveView.trips, label: Text('Trips'), icon: Icon(Icons.route_rounded)),
                   ButtonSegment(
-                    value: LiveView.transfers,
-                    label: Text('Transfers'),
-                    icon: Icon(Icons.local_shipping_rounded),
-                  ),
-                  ButtonSegment(
                     value: LiveView.parking,
                     label: Text('Parking'),
                     icon: Icon(Icons.local_parking_rounded),
@@ -58,19 +53,8 @@ class LiveScreen extends ConsumerWidget {
           ),
         ),
       ),
-      floatingActionButton: view == LiveView.transfers
-          ? FloatingActionButton.extended(
-              onPressed: () async {
-                await context.push('/transfers/new');
-                ref.invalidate(openTransfersProvider);
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('New transfer'),
-            )
-          : null,
       body: switch (view) {
         LiveView.trips => const _LiveTrips(),
-        LiveView.transfers => const _LiveTransfers(),
         LiveView.parking => const _LiveParking(),
       },
     );
@@ -160,7 +144,7 @@ class _LiveTrips extends ConsumerWidget {
   }
 }
 
-/// A trip in a list: plate, driver, route, and a ticking timer while it runs.
+/// A trip in a list: plate, the guard who scanned it Out, its lots, and a ticking timer while it runs.
 class TripRow extends StatelessWidget {
   const TripRow({super.key, required this.trip});
 
@@ -177,11 +161,11 @@ class TripRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              PlateBadge(trip.currentVehicle.registrationNumber),
+              PlateBadge(trip.vehicle.registrationNumber),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${trip.currentVehicle.category} · ${trip.currentVehicle.type}',
+                  '${trip.vehicle.category} · ${trip.vehicle.type}',
                   style: context.text.bodySmall,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -189,30 +173,19 @@ class TripRow extends StatelessWidget {
               tripStatusBadge(trip.status, overdue: trip.isOverdue),
             ],
           ),
-          if (trip.hasOpenRequest) ...[
-            const SizedBox(height: 8),
-            const StatusBadge('Emergency request', tone: Tone.bad, icon: Icons.sos_rounded),
-          ],
           const SizedBox(height: 8),
-          Text(trip.currentStaff.fullName, style: context.text.titleSmall),
-          Text('${trip.originLot.name} → ${trip.destination.label}', style: context.text.bodySmall),
+          Text(trip.startedBy.fullName, style: context.text.titleSmall),
+          Text(
+            trip.returnLot == null ? 'Out from ${trip.originLot.name}' : '${trip.originLot.name} → ${trip.returnLot!.name}',
+            style: context.text.bodySmall,
+          ),
           const SizedBox(height: 4),
           Row(
             children: [
               Text(Gst.dateTime(trip.startedAtUtc), style: context.text.labelSmall),
-              if (trip.segmentCount > 1) ...[
-                const SizedBox(width: 8),
-                Text(
-                  '· ${trip.segmentCount - 1} change${trip.segmentCount > 2 ? 's' : ''}',
-                  style: context.text.labelSmall,
-                ),
-              ],
               if (trip.endedByAdmin) ...[
                 const SizedBox(width: 8),
-                Text(
-                  trip.status == TripStatus.cancelled ? '· cancelled by admin' : '· ended by admin',
-                  style: context.text.labelSmall,
-                ),
+                Text('· ended by admin', style: context.text.labelSmall),
               ],
               const Spacer(),
               if (running)
@@ -224,108 +197,6 @@ class TripRow extends StatelessWidget {
                 )
               else if (trip.totalSeconds != null)
                 Text(formatDuration(Duration(seconds: trip.totalSeconds!)), style: context.text.titleSmall),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LiveTransfers extends ConsumerWidget {
-  const _LiveTransfers();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final transfers = ref.watch(openTransfersProvider);
-    return LiveRefresh(
-      provider: openTransfersProvider,
-      builder: (context, status) => RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(openTransfersProvider);
-          await ref.read(openTransfersProvider.future);
-        },
-        child: AsyncBody(
-          value: transfers,
-          keepDataOnError: true,
-          onRetry: () => ref.invalidate(openTransfersProvider),
-          data: (data) {
-            final (waiting, onTheWay) = data;
-            if (waiting.isEmpty && onTheWay.isEmpty) {
-              return ListView(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 0),
-                    child: Align(alignment: Alignment.centerRight, child: UpdatedLabel(status)),
-                  ),
-                  const EmptyView(
-                    icon: Icons.local_shipping_rounded,
-                    title: 'No open transfers',
-                    message: 'Create a transfer to move a vehicle between lots, and choose who drives it.',
-                  ),
-                ],
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 96),
-              children: [
-                Align(alignment: Alignment.centerRight, child: UpdatedLabel(status)),
-                if (onTheWay.isNotEmpty) ...[
-                  SectionLabel('On the way (${onTheWay.length})'),
-                  for (final t in onTheWay) ...[TransferRow(transfer: t), const SizedBox(height: 8)],
-                ],
-                if (waiting.isNotEmpty) ...[
-                  SectionLabel('Waiting to depart (${waiting.length})'),
-                  for (final t in waiting) ...[TransferRow(transfer: t), const SizedBox(height: 8)],
-                ],
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// A transfer in a list: plate, route, status, driver and driving time.
-class TransferRow extends StatelessWidget {
-  const TransferRow({super.key, required this.transfer});
-
-  final Transfer transfer;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = transfer;
-    return AppCard(
-      onTap: () => context.push('/transfers/${t.id}'),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              PlateBadge(t.vehicle.registrationNumber),
-              const Spacer(),
-              transferStatusBadge(t.status, overdue: t.isOverdue),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('${t.fromLot.name} → ${t.toLot.name}', style: context.text.titleSmall),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  t.driver == null ? 'Created ${Gst.dateTime(t.createdAtUtc)}' : 'Driver ${t.driver!.fullName}',
-                  style: context.text.bodySmall,
-                ),
-              ),
-              if (t.status == TransferStatus.inTransit && t.departedAtUtc != null)
-                Ticker(
-                  builder: (_, now) =>
-                      Text(formatClock(now.difference(t.departedAtUtc!)), style: dmStyle(14, FontWeight.w800, tabular: true)),
-                )
-              else if (t.drivingSeconds != null)
-                Text(formatDuration(Duration(seconds: t.drivingSeconds!)), style: context.text.titleSmall),
             ],
           ),
         ],
@@ -371,7 +242,6 @@ class _LiveParkingState extends ConsumerState<_LiveParking> {
                       runSpacing: 6,
                       children: [
                         StatusBadge('${p.onTrip.length} on a trip', tone: Tone.live, icon: Icons.route_rounded),
-                        StatusBadge('${p.inTransfer} in transfer', tone: Tone.info, icon: Icons.local_shipping_rounded),
                         if (p.notAtLot.isNotEmpty)
                           StatusBadge(
                             '${p.notAtLot.length} not at a lot',
@@ -504,7 +374,7 @@ class _ParkingLotCard extends StatelessWidget {
   }
 }
 
-/// A vehicle in the Parking view: plate, type, and what it is doing (trip, transfer) or its status.
+/// A vehicle in the Parking view: plate, type, and its trip (who scanned it Out, from where, since when) or its status.
 class _ParkingVehicleRow extends StatelessWidget {
   const _ParkingVehicleRow({required this.vehicle});
 
@@ -512,26 +382,12 @@ class _ParkingVehicleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activity = vehicle.activity;
-    final (String? detail, Widget? badge, String target) = switch (activity) {
-      ParkingActivity(kind: ParkingActivityKind.trip) => (
-        '${activity.driver ?? ''} · to ${activity.place} · since ${_since(activity.sinceUtc)}',
-        activity.isOverdue
-            ? const StatusBadge('Overdue', tone: Tone.bad)
-            : const StatusBadge('On trip', tone: Tone.live),
-        '/trips/${activity.id}',
-      ),
-      ParkingActivity(kind: ParkingActivityKind.transferOnTheWay) => (
-        'On the way to ${activity.place}${activity.driver == null ? '' : ' · ${activity.driver}'}',
-        activity.isOverdue
-            ? const StatusBadge('Overdue', tone: Tone.bad)
-            : const StatusBadge('On the way', tone: Tone.info),
-        '/transfers/${activity.id}',
-      ),
-      ParkingActivity(kind: ParkingActivityKind.transferWaiting) => (
-        'Transfer to ${activity.place}${activity.driver == null ? '' : ' · ${activity.driver}'}',
-        const StatusBadge('Waiting', tone: Tone.neutral),
-        '/transfers/${activity.id}',
+    final trip = vehicle.trip;
+    final (String? detail, Widget? badge, String target) = switch (trip) {
+      ParkingTrip() => (
+        '${trip.startedBy} · from ${trip.originLot} · since ${_since(trip.startedAtUtc)}',
+        trip.isOverdue ? const StatusBadge('Overdue', tone: Tone.bad) : const StatusBadge('On trip', tone: Tone.live),
+        '/trips/${trip.id}',
       ),
       null => (
         null,

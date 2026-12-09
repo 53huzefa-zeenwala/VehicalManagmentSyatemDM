@@ -1,7 +1,7 @@
 # Design System — "Emerald Ops"
 
-**Version:** 1.0 · **Date:** 2026-11-22 · **Status:** Proposed (D-017). Awaiting owner review of the PDF.
-**See it:** `docs/design/mockups/UI_Mockups_v1.pdf` (15 pages: 24 screens in light and dark, plus alternative palettes)
+**Version:** 1.1 · **Date:** 2026-12-08 · **Status:** Approved (D-017); 1.1 updates the signature elements for the Guard rework (D-072).
+**See it:** `docs/design/mockups/UI_Mockups_v2.pdf` (Guard rework screens, light and dark); `UI_Mockups_v1.pdf` (original 24 screens and alternative palettes) kept for history
 **Source of truth for the tokens:** `prototype/ui-mock/styles.css`. Re-render with `python3 -I tools/render_mockups.py`.
 **History:** v0.1 "Fleet Signage" (Ink Heather / Putty / Canary, D-015) was rejected by the owner on 2026-11-22. The owner then released the palette (D-017).
 
@@ -11,15 +11,15 @@
 
 **Modern, confident, friendly operations app.**
 - **Emerald** means trust and action: primary buttons, hero cards, active tabs.
-- **Amber** means anything live: the trip timer bar, "on trip" states, breaks in progress.
+- **Amber** means anything live: "on trip" states and a vehicle coming In.
 - **Rich detail:** gradient hero cards with route-line artwork, vehicle illustrations, plate badges, charts and a map.
 - **Dark mode:** a deep "night" base with bright mint accents.
 
 **Signature elements**
-1. **Live bar.** An amber pill pinned under the status bar while a vehicle is out. It shows the plate and a ticking timer, and turns red when the trip is overdue.
+1. **Full-screen scanner.** The DM Guard home is the camera (G-01): lot chip, torch, the last Start or End as a banner, and a glass panel with "Type registration number".
 2. **Plate badge.** Registrations are drawn like UAE plates (code | number).
-3. **Hero card.** An emerald gradient with route lines, used for the one thing that matters now (start a trip, the active trip, live fleet count).
-4. **Centre scan button.** Raised in the middle of the **staff** tab bar, because scanning is the core action (UX-12, D-022). The admin tab bar has 4 plain tabs and no scan button.
+3. **Hero card.** An emerald gradient with route lines, used for the one thing that matters now (live fleet count, sign-in).
+4. **Plain tab bars.** DM Guard: Scan · Trips · Lots · Profile, Scan first because scanning is the core action (D-072). DM Admin: 4 tabs, no scan.
 
 ## 2. Colour tokens
 
@@ -34,11 +34,11 @@
 | primary | `#0B7A62` | Buttons, active tab, links. White on it 5.28 : 1 |
 | primary deep / end | `#06503F` / `#0C7F64` | Hero gradient |
 | primary soft / on | `#DFF3EC` / `#075A48` | Success tints, chips (7.1 : 1) |
-| accent (live) | `#FFB020`, text `#2B1B00` | Live bar, "on trip" (9.1 : 1) |
+| accent (live) | `#FFB020`, text `#2B1B00` | "On trip", "In" (9.1 : 1) |
 | accent soft / text | `#FFF1D6` / `#8A4B00` | Live tints (6.1 : 1) |
 | danger | `#D92D20`, text `#B42318` on `#FDE7E5` | Overdue, cancel (5.6 : 1) |
 | warning | `#B54708` on `#FEF0C7` | Full lot, maintenance (4.8 : 1) |
-| info | `#175CD3` on `#DCEBFF` | Transfers, admin-ended (5.0 : 1) |
+| info | `#175CD3` on `#DCEBFF` | Admin-ended (5.0 : 1) |
 
 ### Dark
 
@@ -70,7 +70,7 @@ Switching palettes is a token change only.
 
 | Role | Size / weight | Use |
 |---|---|---|
-| Timer | 44 / 800, −1.5 tracking | Active trip, summary |
+| Timer | 44 / 800, −1.5 tracking | Large figures (dashboard) |
 | Screen title | 28 / 800 | Tab roots |
 | Section / sheet title | 20 / 800 | Steps, sheets |
 | Card title | 16.5 / 700 | Rows, cards |
@@ -91,7 +91,7 @@ Switching palettes is a token change only.
 
 ## 5. Components (built in `prototype/ui-mock`)
 
-- **Chrome:** status bar, live bar, header (avatar or back + title + actions), tab bar with the centre scan button.
+- **Chrome:** status bar, header (avatar or back + title + actions), tab bar.
 - **Containers:** hero card, card, list row, icon tile.
 - **Buttons:** primary, white (on hero), glass (on hero), secondary, danger, amber.
 - **Labels:** chip, segmented control, status badge, plate badge.
@@ -105,4 +105,4 @@ Switching palettes is a token change only.
 - Tokens become a `ThemeExtension` (colours, gradients, radii) and two `ThemeData` (light and dark).
 - Fonts are bundled as assets, not fetched at runtime.
 - The illustrations are exported as SVG assets.
-- The live bar is an `OverlayEntry` or a scaffold wrapper, so it shows on every staff route.
+- The Guard scanner tab is drawn up to the top edge (light status-bar icons); other tabs sit below the status bar.

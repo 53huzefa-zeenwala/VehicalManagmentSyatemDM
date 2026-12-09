@@ -773,18 +773,13 @@ Widget activeBadge(bool isActive) => isActive
     ? const StatusBadge('Active', tone: Tone.ok, icon: Icons.check_circle_rounded)
     : const StatusBadge('Inactive', tone: Tone.neutral, icon: Icons.block_rounded);
 
-/// Asks for one line of text (names of categories, types, areas, locations). Returns null when cancelled.
+/// Asks for one line of text (names of categories and types). Returns null when cancelled.
 Future<String?> askText(
   BuildContext context, {
   required String title,
   required String label,
   String initial = '',
   String action = 'Save',
-  String? message,
-  String emptyMessage = 'Enter a name.',
-  int minLength = 1,
-  int? maxLength,
-  bool multiline = false,
 }) {
   final controller = TextEditingController(text: initial);
   final form = GlobalKey<FormState>();
@@ -794,22 +789,12 @@ Future<String?> askText(
       title: Text(title),
       content: Form(
         key: form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (message != null) ...[Text(message), const SizedBox(height: 12)],
-            TextFormField(
-              controller: controller,
-              autofocus: true,
-              maxLength: maxLength,
-              minLines: multiline ? 2 : 1,
-              maxLines: multiline ? 4 : 1,
-              textCapitalization: multiline ? TextCapitalization.sentences : TextCapitalization.words,
-              decoration: InputDecoration(labelText: label),
-              validator: (value) => (value ?? '').trim().length < minLength ? emptyMessage : null,
-            ),
-          ],
+        child: TextFormField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(labelText: label),
+          validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
         ),
       ),
       actions: [
