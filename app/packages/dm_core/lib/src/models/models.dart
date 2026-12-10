@@ -427,35 +427,21 @@ class TripSummary {
   bool get isActive => status == TripStatus.active;
 }
 
-/// `GET trips/mine`: open trips the guard started (overdue first) and those that ended today (G-05, GST), and the
-/// guard's last Outs and Ins, newest first (Home, D-076).
+/// `GET trips/mine` (D-078, GST day), each newest first: [open] every trip the guard started that is still out
+/// ("Total Out", overdue first), [outToday] the trips they started today, out or back ("Today's Out"), and [inToday]
+/// the trips they ended today, whoever started them.
 class GuardTrips {
-  const GuardTrips({required this.open, required this.endedToday, required this.recent});
+  const GuardTrips({required this.open, required this.outToday, required this.inToday});
 
   factory GuardTrips.fromJson(Json json) => GuardTrips(
     open: asList(json['open'], TripSummary.fromJson),
-    endedToday: asList(json['endedToday'], TripSummary.fromJson),
-    recent: asList(json['recent'], GuardActionEntry.fromJson),
+    outToday: asList(json['outToday'], TripSummary.fromJson),
+    inToday: asList(json['inToday'], TripSummary.fromJson),
   );
 
   final List<TripSummary> open;
-  final List<TripSummary> endedToday;
-  final List<GuardActionEntry> recent;
-}
-
-/// One Out (the guard started the trip) or In (the guard ended it).
-class GuardActionEntry {
-  const GuardActionEntry({required this.isOut, required this.atUtc, required this.trip});
-
-  factory GuardActionEntry.fromJson(Json json) => GuardActionEntry(
-    isOut: json['action'] == 'Out',
-    atUtc: utc(json, 'atUtc'),
-    trip: TripSummary.fromJson(asJson(json['trip'])),
-  );
-
-  final bool isOut;
-  final DateTime atUtc;
-  final TripSummary trip;
+  final List<TripSummary> outToday;
+  final List<TripSummary> inToday;
 }
 
 class PagedResult<T> {

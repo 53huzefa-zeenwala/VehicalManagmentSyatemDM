@@ -139,6 +139,8 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release DM Guard 2.0.1 (2026-12-10, D-078, D-079), API update, DM Admin unchanged:** no migration; `trips/mine` gains fields, so DM Guard 2.0.0 keeps working. Deploy the API (§4 steps 1–4) **before** handing out DM Guard 2.0.1 (it reads the new fields and shows empty "Today" lists on the old API). When every guard has 2.0.1, set the minimum DM Guard version to 2.0.1.
+
 **Release v2.0.0, Guard rework (D-072, D-073, D-075), DM Guard 2.0.0 (+2008) and DM Admin 2.0.0 (+7):** the API adds migration `GuardRework` (applied on start). It **deletes data and can't be undone**, so:
 1. Back up the database and the files folder first (§5), and keep that backup.
 2. Deploy the API (§4 steps 1–4). The migration turns staff into guards with no lot (everyone is signed out), deletes transfers, emergency requests, areas and locations, turns cancelled trips into "Ended by admin", keeps one vehicle per trip, and sets both minimum app versions to **2.0.0**. From then on DM Staff 1.x and DM Admin 1.x only show "Update required"; they can't work with this API.

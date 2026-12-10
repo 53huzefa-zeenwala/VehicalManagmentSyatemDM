@@ -1,6 +1,6 @@
 # Project Knowledge Base
 
-**Current state as of 2026-12-09 (v2.0.0, Guard rework).** This file holds everything known about the project in one place, reflecting every change up to decision D-077. Older documents may still contain superseded lines; when they disagree, this file and `PROJECT_DECISIONS.md` win.
+**Current state as of 2026-12-09 (v2.0.0, Guard rework).** This file holds everything known about the project in one place, reflecting every change up to decision D-079. Older documents may still contain superseded lines; when they disagree, this file and `PROJECT_DECISIONS.md` win.
 
 **Reading order for a new session:**
 1. This file
@@ -103,7 +103,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 
 - Guard fields: full name, photo, mobile, optional email, Guard ID, **lot** (one active lot, required in the guard form). No driving licence.
 - A guard with no lot can sign in but can't scan. Accounts that existed before 2.0.0 became guards with no lot (D-075); the dashboard lists guards without a lot.
-- **Profiles (D-066):** own Profile (both apps), guard detail and admin detail show status, lot (guards), member since, app version, activity this month and all time, latest trips; others' also show last seen and sign-in state (failed tries, locked until). Guard activity = trips started, trips ended; admin activity = trips ended. "Last seen" = the `UserAppVersions` row, rewritten at least every 5 min while the app is used. Guards and admins have photos (D-068).
+- **Profiles (D-066):** own Profile (both apps), guard detail and admin detail show status, lot (guards), member since, app version, activity this month and all time, latest trips (not on DM Guard's own Profile, D-079); others' also show last seen and sign-in state (failed tries, locked until). Guard activity = trips started, trips ended; admin activity = trips ended. "Last seen" = the `UserAppVersions` row, rewritten at least every 5 min while the app is used. Guards and admins have photos (D-068).
 - The admin resets guard passwords; our team resets the first admin's. There's no forced password change at first login. Users can change their own password.
 - Lockout after 5 failed attempts, for 15 minutes.
 - Deactivated accounts end their sessions immediately.
@@ -125,15 +125,15 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 - **DM Admin tab bar:** Dashboard · Live · Manage · Reports; Profile and notifications from the header. No scan.
 
 **DM Guard screens** (`UI_Mockups_v2.pdf`, built in 2.0.0):
-- **G-00 Home (D-076):** last action confirmed ("Trip started · D 52210 · 08:14"), Scan vehicle button, your lot's free spaces (free of total, fill bar), Recent: last 5 Outs and Ins.
+- **G-00 Home (D-076):** last action confirmed ("Trip started · D 52210 · 08:14"), Scan vehicle button, your lot's free spaces (free of total, fill bar), **Today (D-078)**: Out · n / In · n buttons listing this guard's Outs (still out or back) or Ins of the day.
 - **G-01 Scan:** camera, the guard's lot, torch, "Type registration number".
 - **G-01b No lot:** "No lot set for you yet", Check again (on Home and the Scan tab).
 - **G-02 Vehicle · Out:** details → Start trip, or scan a different vehicle. **G-02b** parked elsewhere: starting moves it to the guard's lot first. **G-02c** can't go out (Inactive, under maintenance).
 - **G-03 Sign and start:** guard signs → Start trip → Home.
 - **G-04 Vehicle · In:** open trip, free spaces at the guard's lot, End trip (one confirm) → Home.
-- **G-05 My trips:** Open (overdue marked) · Today (ended today, incl. by an admin); tap → trip detail.
+- **G-05 My trips (D-078):** **Total Out** (still out, any day, overdue marked) · **Today's Out** (sent out today, out or back, incl. ended by an admin); tap → trip detail.
 - **G-06 My lot (D-076):** only the guard's own lot: free spaces in total and per type. Tap it (or the Home lot card) → **G-06a lot detail (D-077)**: a card per type with fill bar and the plates parked there now; not tappable.
-- **G-07 Profile:** round photo with pencil badge, name, Guard ID, lot, activity, latest trips, theme, change password, log out.
+- **G-07 Profile:** round photo with pencil badge, name, Guard ID, lot, activity, theme, change password, log out. No latest trips (D-079).
 - Also: sign in, update required.
 
 **DM Admin screens** (2.0.0): Dashboard (A-01), Live (A-02: Trips · Parking), Trip detail (A-04), Manage hub (A-08: Vehicles, QR labels, Categories & types · Guards, Admins · Parking lots · Settings (Guard ID prefix, app versions), Audit log), Vehicle (A-10), Lot detail (A-18), Reports (R-1: Vehicle hours, Lot utilisation, Trip log), Guards (list with lot filter and "No lot" badge; guard form A-16 with the lot; guard detail with profile), Admins, Profile, Notifications. No Transfers, Requests or Destinations screens; no Staff hours report.
@@ -234,6 +234,8 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 | D-072 | Staff become Guards: one lot each; scan Out (guard signs) and In (one confirm, any guard); no driver; transfers, swap, emergency requests, destinations, Staff hours report and licence removed; overdue reminders to admins only | Built 2026-12-08 |
 | D-073 | One vehicle per trip: trip segments dropped, old trips migrated | Built 2026-12-08 |
 | D-074 | Guard rework: design review first; old code deleted as replaced, no dead code; `v1.1.2` tag = code before it | Approved |
+| D-079 | DM Guard's own Profile drops "Latest trips" (admin screens keep theirs). DM Guard 2.0.1 | Built 2026-12-10 |
+| D-078 | Guard Home: today's Outs and Ins with Out · n / In · n buttons; Trips: Total Out / Today's Out; `trips/mine` `outToday`, `inToday`. DM Guard 2.0.1 | Built 2026-12-10 |
 | D-077 | Lot detail in both apps: fill bar per type + plates parked there now. Admin: Live → Parking and Manage → Lots, vehicle tap opens it. Guard: own lot only, from Home/My lot. `GET lots/{id}/vehicles` (guard own lot only) | Built 2026-12-09 |
 | D-076 | DM Guard Home tab (Scan button, lot free spaces, last 5 Outs/Ins); tabs Home·Trips·Scan·Lots·Profile; Start/End land on Home; Android back asks before closing both apps; `trips/mine` `recent` | Built 2026-12-09 |
 | D-075 | Data migration `GuardRework`: staff → guards with no lot (signed out); transfers, requests, destinations and removed notification types deleted (backup first); cancelled trips → Ended by admin; one vehicle per trip; both minimum app versions 2.0.0; irreversible | Built 2026-12-08 |
@@ -404,6 +406,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 | 2026-12-09 | Phone test of 2.0.0 on a copy of the live database (`VehicleManagementDM_Rehearsal`, local API): `GuardRework` migrated real data cleanly; admin (dashboard, guard lots, Live) and guard Out/In checks passed. Owner then asked for a Guard Home and a quit prompt (D-076): built, `trips/mine` gains `recent`; 25 trip API tests, 92 Flutter tests pass. |
 | 2026-12-09 | Lot detail in both apps (D-077): fill bar per type with the plates parked there; `GET lots/{id}/vehicles` (guard own lot only). Lot API tests 6/6; Flutter dm_core 50, Guard 17, Admin 30 pass. |
 | 2026-12-09 | **v2.0.0 deployed** (commit `e18cfb5`; build in `test-kit/builds/2026-12-09-v2.0.0`). Owner skipped a fresh backup (not in real use yet); this morning's rehearsal `.bak` is the fallback. `/health` Healthy, `GuardRework` applied. Prod APKs (Guard 2.0.0+2008, Admin 2.0.0+7) installed on the phone; owner signed in. Checked on live: admin Dashboard, Live → Parking → lot detail; guard Home, lot detail, My lot, quit prompt. Guard lots set: Dinesh → Parking 1, Test Driver One → Parking 2, Test Driver Two → Parking 3. Live Out/In passed (Dinesh, TEST-1001 typed, 13:28 Out with signature → 13:29 In; Home banners, free spaces 6→7→6, admin Dashboard 1 trip today, 30 s). Camera permission is off after the reinstall (asked on first scan). Not yet tried on live: QR scan with the camera, push. No per-type capacities set on any lot, so lot detail shows counts without bars. |
+| 2026-12-10 | Owner asked for today's Outs and Ins on Guard Home with Out/In buttons, Trips tabs renamed Total Out / Today's Out (D-078), and no latest trips on the guard's Profile (D-079). API (`trips/mine` `outToday`, `inToday`; additive) deployed by owner; DM Guard 2.0.1 (+2009, `test-kit/builds/2026-12-10-v2.0.1`) installed on the phone. Checked on live as Test Driver One (Parking 2): Total Out 3 (yesterday's, overdue), Profile without trips, TEST-1001 In (In · 1), Out (Out · 1, "Out"), In again ("Back 10:38", In · 2), Today's Out 1. Times are GST; the phone shows IST. 149 backend + 98 Flutter tests pass. DM Admin unchanged (2.0.0). Still out on live: TEST-1002, TEST-1003 (overdue test trips). |
 | 2026-11-28 (night) | **Minimum app versions** (D-058), owner's request (as in Sufizz Bikes) plus "admin can't enter a wrong version": apps send the real installed version; API blocks older apps with 426 and records versions in use; admin picks a minimum from that list with a blocking confirm. 129 backend + 39 Flutter tests pass. Staff 1.0.3+2004, admin 1.0.2+3. Not yet deployed |
 | 2026-11-28 (evening) | **Every admin page tested** on the owner's phone (with the staff side of each flow) against a local API; 8 more fixes (staff running trip after switching user, scanner message when camera denied, reset-then-deactivate conflict, history refresh, report formatting). Phone-testing lessons: the owner's phone is in daily use, so input is only sent while a DM app has window focus; Google Password Manager prompts are dismissed (never saved, never "Never"). 114 backend + 33 Flutter tests pass |
 | 2026-11-28 (later) | Admin app tested on the owner's phone with the staff app against a local API (transfer created in admin, driven in staff, seen live in admin). Fixes: staff version code (split-APK 2001 blocked universal updates → staff now 1.0.1+2002, universal builds only), readable vehicle history, admin layout details. 113 backend + 33 Flutter tests pass |

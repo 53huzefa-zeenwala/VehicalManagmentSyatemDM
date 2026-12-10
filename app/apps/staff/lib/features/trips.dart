@@ -7,7 +7,8 @@ import '../state.dart';
 
 enum _View { open, today }
 
-/// G-05 My trips: vehicles this guard sent out that haven't come back yet (overdue first), and today's ended trips.
+/// G-05 My trips (D-078): Total Out, the vehicles this guard sent out that haven't come back yet (overdue first), and
+/// Today's Out, the vehicles they sent out today, still out or back.
 class TripsScreen extends ConsumerStatefulWidget {
   const TripsScreen({super.key});
 
@@ -35,10 +36,13 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
           SegmentedButton<_View>(
             showSelectedIcon: false,
             segments: [
-              ButtonSegment(value: _View.open, label: Text(counts == null ? 'Open' : 'Open · ${counts.open.length}')),
+              ButtonSegment(
+                value: _View.open,
+                label: Text(counts == null ? 'Total Out' : 'Total Out · ${counts.open.length}'),
+              ),
               ButtonSegment(
                 value: _View.today,
-                label: Text(counts == null ? 'Today' : 'Today · ${counts.endedToday.length}'),
+                label: Text(counts == null ? "Today's Out" : "Today's Out · ${counts.outToday.length}"),
               ),
             ],
             selected: {_view},
@@ -59,12 +63,12 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                 ),
               ),
               _View.today => _List(
-                caption: 'Vehicles you sent out that came back today.',
-                trips: data.endedToday,
+                caption: 'Vehicles you sent out today, still out or back.',
+                trips: data.outToday,
                 empty: const EmptyView(
                   icon: Icons.route_rounded,
-                  title: 'None ended today',
-                  message: 'Trips you started show here once they end.',
+                  title: 'Nothing sent out today',
+                  message: 'Vehicles you scan Out today show here.',
                 ),
               ),
             },

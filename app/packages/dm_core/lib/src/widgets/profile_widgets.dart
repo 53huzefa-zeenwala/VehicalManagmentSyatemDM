@@ -33,13 +33,15 @@ class ProfileSections extends StatelessWidget {
   const ProfileSections({
     super.key,
     required this.profile,
-    required this.onOpenTrip,
+    this.onOpenTrip,
     this.own = false,
     this.showActive = true,
   });
 
   final Profile profile;
-  final void Function(int tripId) onOpenTrip;
+
+  /// Opens a trip from the latest-trips list. Null leaves the list out (DM Guard's own Profile, D-079).
+  final void Function(int tripId)? onOpenTrip;
   final bool own;
 
   /// False where the screen's header already shows Active / Inactive.
@@ -66,11 +68,13 @@ class ProfileSections extends StatelessWidget {
         ),
         const SectionLabel('Activity'),
         _ActivityCard(profile: p),
-        SectionLabel(p.isGuard ? 'Latest trips' : 'Trips ended'),
-        if (p.recentTrips.isEmpty)
-          _None(p.isGuard ? 'No trips yet.' : 'No trips ended yet.')
-        else
-          for (final trip in p.recentTrips) ...[_RecentTrip(trip: trip, onTap: () => onOpenTrip(trip.id)), const SizedBox(height: 8)],
+        if (onOpenTrip case final open?) ...[
+          SectionLabel(p.isGuard ? 'Latest trips' : 'Trips ended'),
+          if (p.recentTrips.isEmpty)
+            _None(p.isGuard ? 'No trips yet.' : 'No trips ended yet.')
+          else
+            for (final trip in p.recentTrips) ...[_RecentTrip(trip: trip, onTap: () => open(trip.id)), const SizedBox(height: 8)],
+        ],
       ],
     );
   }

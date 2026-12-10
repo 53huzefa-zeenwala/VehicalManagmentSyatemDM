@@ -6,8 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../state.dart';
 import 'scan.dart';
 
-/// G-00 Home (D-076): the first screen. The Scan button, the guard's lot and its free spaces, and their last Outs
-/// and Ins. After a Start or End the guard lands here, with the action confirmed at the top.
+/// G-00 Home (D-076): the first screen. The Scan button, the guard's lot and its free spaces, and today's Outs and Ins
+/// (D-078). After a Start or End the guard lands here, with the action confirmed at the top.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -41,23 +41,7 @@ class HomeScreen extends ConsumerWidget {
             _SpaceCard(lotId: lot.id),
           ],
           const SizedBox(height: 22),
-          Text('Recent', style: context.text.titleMedium),
-          const SizedBox(height: 10),
-          AsyncBody(
-            value: ref.watch(myTripsProvider),
-            onRetry: () => ref.invalidate(myTripsProvider),
-            data: (data) => data.recent.isEmpty
-                ? const EmptyView(
-                    icon: Icons.qr_code_scanner_rounded,
-                    title: 'Nothing yet',
-                    message: 'Vehicles you send out or bring in show here.',
-                  )
-                : Column(
-                    children: [
-                      for (final action in data.recent) ...[_RecentRow(action: action), const SizedBox(height: 8)],
-                    ],
-                  ),
-          ),
+          const _TodaySection(),
         ],
       ),
     );
@@ -176,23 +160,101 @@ class _SpaceCard extends ConsumerWidget {
   }
 }
 
-/// One Out or In: plate, what and when; opens the trip.
-class _RecentRow extends StatelessWidget {
-  const _RecentRow({required this.action});
+/// Today's Outs (vehicles this guard sent out today, still out or back) or Ins (vehicles they brought in today), picked
+/// with the Out · n | In · n buttons; opens on Out (D-078).
+class _TodaySection extends ConsumerStatefulWidget {
+  const _TodaySection();
 
-  final GuardActionEntry action;
+  @override
+  ConsumerState<_TodaySection> createState() => _TodaySectionState();
+}
+
+class _TodaySectionState extends ConsumerState<_TodaySection> {
+  bool _showOut = true;
 
   @override
   Widget build(BuildContext context) {
-    final day = Gst.dayLabel(action.atUtc);
-    final trip = action.trip;
-    final where = action.isOut ? 'from ${trip.originLot.name}' : 'at ${trip.returnLot?.name ?? 'your lot'}';
+    final trips = ref.watch(myTripsProvider);
+    final counts = trips.valueOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Today', style: context.text.titleMedium),
+        const SizedBox(height: 10),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.logout_rounded),
+              label: Text(counts == null ? 'Out' : 'Out · ${counts.outToday.length}'),
+            ),
+            ButtonSegment(
+              value: false,
+              icon: const Icon(Icons.login_rounded),
+              label: Text(counts == null ? 'In' : 'In · ${counts.inToday.length}'),
+            ),
+          ],
+          selected: {_showOut},
+          onSelectionChanged: (value) => setState(() => _showOut = value.first),
+        ),
+        const SizedBox(height: 12),
+        AsyncBody(
+          value: trips,
+          onRetry: () => ref.invalidate(myTripsProvider),
+          data: (data) {
+            final list = _showOut ? data.outToday : data.inToday;
+            if (list.isEmpty) {
+              return EmptyView(
+                icon: _showOut ? Icons.logout_rounded : Icons.login_rounded,
+                title: _showOut ? 'Nothing sent out today' : 'Nothing brought in today',
+                message: _showOut ? 'Vehicles you scan Out show here.' : 'Vehicles you scan In show here.',
+              );
+            }
+            return Column(
+              children: [
+                for (final trip in list) ...[_TodayRow(trip: trip, isOut: _showOut), const SizedBox(height: 8)],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// One Out ("15:16 · from Parking 2", and when it came back) or In ("15:20 · at Parking 2"); opens the trip.
+class _TodayRow extends StatelessWidget {
+  const _TodayRow({required this.trip, required this.isOut});
+
+  final TripSummary trip;
+  final bool isOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final ended = trip.endedAtUtc;
+    final String line;
+    if (isOut) {
+      final back = switch (ended) {
+        null => '',
+        _ when trip.endedByAdmin => ' · ended by admin ${Gst.time(ended)}',
+        _ => ' · back ${Gst.time(ended)}',
+      };
+      line = '${Gst.time(trip.startedAtUtc)} · from ${trip.originLot.name}$back';
+    } else {
+      line = '${Gst.time(ended ?? trip.startedAtUtc)} · at ${trip.returnLot?.name ?? 'your lot'}';
+    }
+    final Widget badge = !isOut
+        ? const StatusBadge('In', tone: Tone.live, icon: Icons.login_rounded)
+        : trip.isActive
+        ? const StatusBadge('Out', tone: Tone.ok, icon: Icons.logout_rounded)
+        : const StatusBadge('Back', tone: Tone.neutral, icon: Icons.task_alt_rounded);
     return AppCard(
       padding: const EdgeInsets.all(12),
       onTap: () => context.push('/trips/${trip.id}'),
       child: Row(
         children: [
-          IconTile(action.isOut ? Icons.logout_rounded : Icons.login_rounded, tone: Tone.neutral, size: 40),
+          IconTile(isOut ? Icons.logout_rounded : Icons.login_rounded, tone: Tone.neutral, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -200,18 +262,12 @@ class _RecentRow extends StatelessWidget {
               children: [
                 PlateBadge(trip.vehicle.registrationNumber),
                 const SizedBox(height: 4),
-                Text(
-                  '$day · ${Gst.time(action.atUtc)} · $where',
-                  style: context.text.bodySmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                Text(line, style: context.text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          action.isOut
-              ? const StatusBadge('Out', tone: Tone.ok, icon: Icons.logout_rounded)
-              : const StatusBadge('In', tone: Tone.live, icon: Icons.login_rounded),
+          badge,
         ],
       ),
     );

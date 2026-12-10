@@ -86,6 +86,8 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-075 | 2026-12-08 | Database | Guard rework data migration: removed features' rows deleted (backup first), cancelled trips become admin-ended, removed notification types deleted, both minimum app versions set to 2.0.0 | Approved |
 | D-076 | 2026-12-09 | UX/UI | DM Guard opens on a Home tab (Scan button, own lot's free spaces, last 5 Outs/Ins); tabs Home · Trips · Scan (raised centre) · My lot · Profile; My lot shows only the guard's own lot; after Start/End the guard lands on Home; Android back asks before closing either app | Approved |
 | D-077 | 2026-12-09 | UX/UI | Lot detail in both apps: a fill bar per vehicle type with the vehicles parked there now listed under it. Admin opens it from Live → Parking (cards no longer expand) and Manage → Lots; tapping a vehicle opens it. Guard opens it from the Home lot card and My lot, own lot only (API refuses other lots); vehicles not tappable. New `GET lots/{id}/vehicles` | Approved |
+| D-078 | 2026-12-10 | UX/UI | DM Guard Home lists the whole day's Outs and Ins of this guard with Out · n / In · n buttons (opens on Out), replacing "last 5"; Trips tabs renamed Total Out (still out, any day) and Today's Out (sent out today, out or back). `trips/mine` gains `outToday`, `inToday` | Approved |
+| D-079 | 2026-12-10 | UX/UI | DM Guard's own Profile no longer lists latest trips (Home and Trips show them); admins' guard and admin detail screens keep theirs | Approved |
 
 ---
 
@@ -1290,3 +1292,27 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Alternatives considered:** a flat list with a type column; expanding the Live card in place (kept the screen long); letting guards view other lots.
 - **Status:** Approved
 - **Impact:** `LotsController`, `LotService.VehiclesAsync`, `LotVehicleResponse`; dm_core (`LotVehicle`, `lotVehicles`, `LotTypeBreakdown`); admin Live Parking and lot detail; guard `/lot` (G-06a), Home and My lot. UX_ARCHITECTURE, API_DOCUMENTATION, CHANGELOG, KNOWLEDGE_BASE.
+
+## D-078 — Guard Home: today's Outs and Ins; Trips: Total Out and Today's Out
+
+- **Date:** 2026-12-10
+- **Category:** UX/UI
+- **Decision:** Owner's request after the 2.0.0 deploy ("on home page show in out of whole day with in out button; change Open to Total Out and Today to Today's Out"), with answers to four questions:
+  - **Home "Today"** replaces "Recent" (last 5): two buttons **Out · n** and **In · n** with today's counts (GST day); the list shows one of them, opening on Out. **Only this guard's own**: Out = vehicles they sent out today (still out shows "Out", already back shows "Back" and the time); In = vehicles they brought in today, whoever sent them out. Tap opens the trip.
+  - **Trips tab:** "Open" → **Total Out** (every vehicle this guard sent out that hasn't come back, any day; unchanged content). "Today" → **Today's Out**: every vehicle they sent out today, still out or back (was: their trips that ended today).
+  - The empty space under the list stays empty.
+- **API:** `GET trips/mine` gains `outToday` and `inToday` (additive). `endedToday` and `recent` stay for DM Guard 2.0.0 until the minimum Guard version is 2.0.1.
+- **Reasoning:** Owner's request and answers (2026-12-10).
+- **Alternatives considered:** all Outs/Ins at the lot (any guard); All | Out | In; counts only; renaming Today without changing its content.
+- **Status:** Approved
+- **Impact:** Supersedes D-076's "last 5 Outs and Ins" on Home. `TripQueries.GuardTripsAsync`, `GuardTripsResponse`; dm_core `GuardTrips` (drops `endedToday`, `recent`, `GuardActionEntry`); Guard Home and Trips; DM Guard 2.0.1 (+2009). UX_ARCHITECTURE G-00/G-05, API_DOCUMENTATION, CHANGELOG, KNOWLEDGE_BASE, DEPLOYMENT.
+
+## D-079 — No latest trips on DM Guard's own Profile
+
+- **Date:** 2026-12-10
+- **Category:** UX/UI
+- **Decision:** Owner's request ("remove latest trip from profile") while looking at DM Guard's Profile. The "Latest trips" list is removed from the guard's own Profile; account details, activity counts, theme, change password and log out stay. The admin app is unchanged: a guard's detail (A-16) and an admin's (A-17) still list latest trips, and an admin's own Profile still lists the trips they ended.
+- **Reasoning:** Owner's request; the guard already sees their trips on Home (today's Outs and Ins) and in Trips (D-078).
+- **Alternatives considered:** removing it from the admin screens too (not asked).
+- **Status:** Approved
+- **Impact:** dm_core `ProfileSections` (`onOpenTrip` optional: null hides the list); Guard Profile. The API still sends `recentTrips` (DM Guard 2.0.0 and the admin app use it). Part of DM Guard 2.0.1. UX_ARCHITECTURE G-07, KNOWLEDGE_BASE, CHANGELOG.

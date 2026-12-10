@@ -48,11 +48,8 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
           switch (profile) {
-            AsyncValue(:final value?) => ProfileSections(
-              profile: value,
-              own: true,
-              onOpenTrip: (id) => context.push('/trips/$id'),
-            ),
+            // No latest trips here: Home and Trips list them (D-079).
+            AsyncValue(:final value?) => ProfileSections(profile: value, own: true),
             AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(myProfileProvider)),
             _ => const SkeletonList(count: 3, height: 70),
           },

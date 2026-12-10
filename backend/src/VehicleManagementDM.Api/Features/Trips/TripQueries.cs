@@ -87,6 +87,17 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
             .ToListAsync(cancellationToken);
 
         var todayStart = Hours.GstDayStartUtc(DateOnly.FromDateTime(Gst.Now(timeProvider).DateTime));
+        var outToday = await Summaries(mine
+                .Where(t => t.StartedAtUtc >= todayStart)
+                .OrderByDescending(t => t.StartedAtUtc)
+                .ThenByDescending(t => t.Id))
+            .ToListAsync(cancellationToken);
+        var inToday = await Summaries(db.Trips.AsNoTracking()
+                .Where(t => t.EndedByUserId == guardId && t.EndedAtUtc >= todayStart)
+                .OrderByDescending(t => t.EndedAtUtc)
+                .ThenByDescending(t => t.Id))
+            .ToListAsync(cancellationToken);
+
         var endedToday = await Summaries(mine
                 .Where(t => t.Status == TripStatus.Ended && t.EndedAtUtc >= todayStart)
                 .OrderByDescending(t => t.EndedAtUtc)
@@ -107,7 +118,7 @@ public sealed class TripQueries(AppDbContext db, TimeProvider timeProvider)
             .OrderByDescending(a => a.AtUtc)
             .Take(RecentActions)
             .ToList();
-        return new GuardTripsResponse(open, endedToday, recent);
+        return new GuardTripsResponse(open, outToday, inToday, endedToday, recent);
     }
 
     /// <summary>The vehicle's open trip, if any, as a list row (the In scan).</summary>

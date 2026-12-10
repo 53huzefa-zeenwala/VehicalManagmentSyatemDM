@@ -131,4 +131,17 @@ void main() {
     expect(find.text('Trips started'), findsNothing);
     expect(find.text('Trips ended'), findsNWidgets(2)); // activity row and section
   });
+
+  testWidgets("without a trip action the latest trips aren't shown (a guard's own Profile)", (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SingleChildScrollView(child: ProfileSections(profile: Profile.fromJson(_profile()), own: true))),
+      ),
+    );
+
+    expect(find.text('Trips started'), findsOneWidget); // activity stays
+    expect(find.text('Latest trips'), findsNothing);
+    expect(find.text('Test Lot A → Test Lot B'), findsNothing);
+  });
 }

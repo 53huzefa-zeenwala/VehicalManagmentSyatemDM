@@ -114,19 +114,18 @@ void main() {
     expect((coming.isComingIn, coming.canStart, coming.openTrip!.originLot.code), (true, false, 'TEST-B'));
   });
 
-  test('my trips lists open trips, those ended today and the last Outs and Ins', () {
+  test("my trips lists Total Out, today's Outs and today's Ins", () {
     final mine = GuardTrips.fromJson({
       'open': [_openTrip],
-      'endedToday': <Object>[],
-      'recent': [
-        {'action': 'In', 'atUtc': '2026-12-09T06:30:00Z', 'trip': _openTrip},
-        {'action': 'Out', 'atUtc': '2026-12-09T06:00:00Z', 'trip': _openTrip},
-      ],
+      'outToday': [_openTrip],
+      'inToday': <Object>[],
+      'endedToday': <Object>[], // still sent for DM Guard 2.0.0; ignored
+      'recent': <Object>[],
     });
 
     expect(mine.open.single.id, 42);
-    expect(mine.endedToday, isEmpty);
-    expect(mine.recent.map((a) => (a.isOut, a.atUtc.hour, a.trip.id)), [(false, 6, 42), (true, 6, 42)]);
+    expect(mine.outToday.single.id, 42);
+    expect(mine.inToday, isEmpty);
   });
 
   test('lot parses totals and per-type capacity (null when not set)', () {

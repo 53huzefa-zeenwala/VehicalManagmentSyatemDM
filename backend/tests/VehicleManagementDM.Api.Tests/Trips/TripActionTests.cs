@@ -79,23 +79,36 @@ public sealed class TripActionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task My_trips_lists_open_trips_I_started_those_ended_today_and_my_last_Outs_and_Ins()
+    public async Task My_trips_lists_what_I_sent_out_still_out_today_and_what_I_brought_in_today()
     {
         var world = await TripWorld.CreateAsync(factory);
+        var (_, colleague) = await world.AnotherGuardAsync();
+        var yesterday = await world.StartedTripAsync(vehicle: await world.AnotherVehicleAsync());
+        var yesterdayIn = await world.StartedTripAsync(colleague, await world.AnotherVehicleAsync());
+        (await world.EndAsync(yesterdayIn.Id)).EnsureSuccessStatusCode();
+        await factory.WithDbAsync(db => db.Trips.Where(t => t.Id == yesterday.Id || t.Id == yesterdayIn.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.StartedAtUtc, t => t.StartedAtUtc.AddDays(-1))
+                .SetProperty(t => t.EndedAtUtc, t => t.EndedAtUtc == null ? null : t.EndedAtUtc.Value.AddDays(-1))));
         var open = await world.StartedTripAsync();
         var done = await world.StartedTripAsync(vehicle: await world.AnotherVehicleAsync());
-        var (_, colleague) = await world.AnotherGuardAsync();
-        (await world.EndAsync(done.Id, colleague)).EnsureSuccessStatusCode(); // ended by someone else: still mine
+        (await world.EndAsync(done.Id, colleague)).EnsureSuccessStatusCode(); // brought in by someone else: still my Out
         var theirs = await world.StartedTripAsync(colleague, await world.AnotherVehicleAsync());
 
         var mine = await ApiAssert.OkAsync<GuardTripsResponse>(await world.Guard.GetAsync("/api/v1/trips/mine"));
 
-        Assert.Equal([open.Id], mine.Open.Select(t => t.Id));
-        Assert.Equal([done.Id], mine.EndedToday.Select(t => t.Id));
-        Assert.Equal([(GuardAction.Out, done.Id), (GuardAction.Out, open.Id)], mine.Recent.Select(a => (a.Action, a.Trip.Id)));
+        Assert.Equal([open.Id, yesterday.Id], mine.Open.Select(t => t.Id)); // Total Out: still out, from any day
+        Assert.Equal([done.Id, open.Id], mine.OutToday.Select(t => t.Id)); // Today's Out: sent out today, out or back
+        Assert.Empty(mine.InToday); // yesterday's In doesn't count today
+        Assert.Equal([done.Id], mine.EndedToday.Select(t => t.Id)); // kept for DM Guard 2.0.0
+        Assert.Equal(
+            [(GuardAction.Out, done.Id), (GuardAction.Out, open.Id), (GuardAction.In, yesterdayIn.Id), (GuardAction.Out, yesterday.Id)],
+            mine.Recent.Select(a => (a.Action, a.Trip.Id)));
         var colleagues = await ApiAssert.OkAsync<GuardTripsResponse>(await colleague.GetAsync("/api/v1/trips/mine"));
-        Assert.Equal([(GuardAction.Out, theirs.Id), (GuardAction.In, done.Id)], colleagues.Recent.Select(a => (a.Action, a.Trip.Id)));
-        await ApiAssert.ErrorAsync(await world.Guard.GetAsync($"/api/v1/trips/{theirs.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
+        Assert.Equal([theirs.Id], colleagues.OutToday.Select(t => t.Id));
+        Assert.Equal([done.Id], colleagues.InToday.Select(t => t.Id)); // they brought my trip in
+        Assert.Equal([(GuardAction.Out, theirs.Id), (GuardAction.In, done.Id)], colleagues.Recent.Take(2).Select(a => (a.Action, a.Trip.Id)));
+
         await ApiAssert.ErrorAsync(await world.Guard.GetAsync($"/api/v1/trips/{theirs.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
         Assert.Equal(HttpStatusCode.OK, (await colleague.GetAsync($"/api/v1/trips/{done.Id}")).StatusCode); // they ended it
         await ApiAssert.ErrorAsync(await world.Guard.GetAsync("/api/v1/trips"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);

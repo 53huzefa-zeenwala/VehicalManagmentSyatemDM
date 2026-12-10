@@ -196,7 +196,7 @@ void main() {
     expect(find.text('The ID or password is incorrect.'), findsOneWidget);
   });
 
-  testWidgets('G-00: Home confirms the last action, opens Scan, shows free spaces and the last Outs and Ins', (tester) async {
+  testWidgets("G-00: Home confirms the last action, shows free spaces and today's Outs, then Ins", (tester) async {
     final now = DateTime.now().toUtc();
     await _pump(
       tester,
@@ -206,12 +206,9 @@ void main() {
         lotsProvider.overrideWith((ref) async => [Lot.fromJson(_lot(_lotB)), Lot.fromJson(_lot(_lotA))]),
         myTripsProvider.overrideWith(
           (ref) async => GuardTrips.fromJson({
-            'open': <Object>[],
-            'endedToday': <Object>[],
-            'recent': [
-              {'action': 'In', 'atUtc': now.toIso8601String(), 'trip': _summary(open: false, startedBy: _otherGuard)},
-              {'action': 'Out', 'atUtc': now.toIso8601String(), 'trip': _summary(id: 43)},
-            ],
+            'open': [_summary(id: 43)],
+            'outToday': [_summary(id: 43), _summary(id: 45, open: false)],
+            'inToday': [_summary(id: 44, open: false, startedBy: _otherGuard)],
           }),
         ),
       ],
@@ -223,14 +220,20 @@ void main() {
     expect(find.text('20'), findsOneWidget);
     expect(find.text('free of 30'), findsOneWidget);
     expect(find.text('Test Lot A'), findsOneWidget); // only your lot
-    await tester.scrollUntilVisible(find.textContaining('from Test Lot B'), 200);
-    expect(find.textContaining('at Test Lot A'), findsOneWidget);
-    expect(find.widgetWithText(StatusBadge, 'Out'), findsOneWidget);
-    expect(find.widgetWithText(StatusBadge, 'In'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('In · 1'), 200);
+    expect(find.text('Out · 2'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('· back '), 200);
+    expect(find.widgetWithText(StatusBadge, 'Out'), findsOneWidget); // still out
+    expect(find.widgetWithText(StatusBadge, 'Back'), findsOneWidget); // sent out today, already back
+    expect(find.textContaining('at Test Lot A'), findsNothing);
 
-    await tester.tap(find.textContaining('from Test Lot B'));
+    await tester.tap(find.text('In · 1'));
+    await tester.pump();
+    await tester.scrollUntilVisible(find.textContaining('at Test Lot A'), 200);
+    expect(find.widgetWithText(StatusBadge, 'In'), findsOneWidget);
+    await tester.tap(find.textContaining('at Test Lot A'));
     await tester.pumpAndSettle();
-    expect(find.text('trip 43'), findsOneWidget);
+    expect(find.text('trip 44'), findsOneWidget);
   });
 
   testWidgets('G-00: Scan vehicle on Home opens the Scan tab', (tester) async {
@@ -240,13 +243,13 @@ void main() {
       overrides: [
         lotsProvider.overrideWith((ref) async => <Lot>[]),
         myTripsProvider.overrideWith(
-          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'endedToday': <Object>[], 'recent': <Object>[]}),
+          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'outToday': <Object>[], 'inToday': <Object>[]}),
         ),
       ],
     );
     await tester.pump();
 
-    expect(find.text('Nothing yet'), findsOneWidget);
+    expect(find.text('Nothing sent out today'), findsOneWidget);
     await tester.tap(find.text('Scan vehicle'));
     await tester.pumpAndSettle();
     expect(find.text('scanner'), findsOneWidget);
@@ -259,7 +262,7 @@ void main() {
       me: _meNoLot,
       overrides: [
         myTripsProvider.overrideWith(
-          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'endedToday': <Object>[], 'recent': <Object>[]}),
+          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'outToday': <Object>[], 'inToday': <Object>[]}),
         ),
       ],
     );
@@ -373,30 +376,30 @@ void main() {
     expect(tester.widget<FilledButton>(start).onPressed, isNull);
   });
 
-  testWidgets('G-05: open trips first, overdue marked; Today lists ended ones, admin ends labelled', (tester) async {
+  testWidgets("G-05: Total Out lists what is still out, overdue marked; Today's Out lists today's, back or not", (tester) async {
     await _pump(
       tester,
       const TripsScreen(),
       overrides: [
         myTripsProvider.overrideWith(
           (ref) async => GuardTrips.fromJson({
-            'recent': <Object>[],
             'open': [_summary(overdue: true)],
-            'endedToday': [
+            'outToday': [
               _summary(id: 43, open: false),
               _summary(id: 44, open: false, byAdmin: true),
             ],
+            'inToday': <Object>[],
           }),
         ),
       ],
     );
 
-    expect(find.text('Open · 1'), findsOneWidget);
-    expect(find.text('Today · 2'), findsOneWidget);
+    expect(find.text('Total Out · 1'), findsOneWidget);
+    expect(find.text("Today's Out · 2"), findsOneWidget);
     expect(find.text('Overdue'), findsOneWidget);
     expect(find.textContaining('from Test Lot B'), findsOneWidget);
 
-    await tester.tap(find.text('Today · 2'));
+    await tester.tap(find.text("Today's Out · 2"));
     await tester.pump();
     expect(find.textContaining('at Test Lot A'), findsOneWidget);
     expect(find.textContaining('ended by admin'), findsOneWidget);

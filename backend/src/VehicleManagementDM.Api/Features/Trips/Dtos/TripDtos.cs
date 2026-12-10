@@ -175,11 +175,15 @@ public sealed record TripSummaryResponse(
     VehicleRef Vehicle);
 
 /// <summary>
-/// The guard's trips: every open trip they started and those that ended today (G-05, GST), and their last Outs and
-/// Ins, newest first (Home, D-076).
+/// The guard's trips (GST day): every open trip they started ("Total Out", G-05), the trips they started today, open
+/// or back ("Today's Out", G-05, Home), and the trips they ended today ("In", Home), each newest first (D-078).
+/// <see cref="EndedToday"/> and <see cref="Recent"/> are what DM Guard 2.0.0 shows; drop them once the minimum DM Guard
+/// version is 2.0.1 or later.
 /// </summary>
 public sealed record GuardTripsResponse(
     IReadOnlyList<TripSummaryResponse> Open,
+    IReadOnlyList<TripSummaryResponse> OutToday,
+    IReadOnlyList<TripSummaryResponse> InToday,
     IReadOnlyList<TripSummaryResponse> EndedToday,
     IReadOnlyList<GuardActionResponse> Recent);
 

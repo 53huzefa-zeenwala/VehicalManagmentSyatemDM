@@ -2,6 +2,13 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-12-10 — DM Guard 2.0.1: today's Outs and Ins, no trips on Profile (D-078, D-079)
+
+- **DM Guard 2.0.1 (+2009):** Home's "Recent" (last 5) becomes **Today** with **Out · n** / **In · n** buttons: the guard's Outs of the day (still out, or "Back" with the time) or Ins of the day. Trips tabs renamed **Total Out** (still out, any day) and **Today's Out** (sent out today, out or back; was "Today", trips that ended today).
+- **API:** `GET trips/mine` gains `outToday` and `inToday`. `endedToday` and `recent` stay for DM Guard 2.0.0.
+- **DM Guard Profile:** "Latest trips" removed (D-079); admin screens keep theirs.
+- DM Admin unchanged (2.0.0).
+
 ## 2026-12-09 — v2.0.0: Lot detail with vehicles per type (D-077)
 
 - **Both apps:** lot detail shows a card per vehicle type (occupied / capacity, free, fill bar) with the plates parked there now under it.

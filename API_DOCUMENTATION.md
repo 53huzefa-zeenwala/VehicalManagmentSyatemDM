@@ -271,7 +271,7 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
 |---|---|---|---|
 | POST | `trips` | G | Out: start a trip at my lot → 201 TripDetail |
 | POST | `trips/{id}/end` | G | In: end an open trip at my lot (no body) → TripDetail |
-| GET | `trips/mine` | G | `{ "open": [TripSummary], "endedToday": [TripSummary], "recent": [{ "action": "Out" \| "In", "atUtc", "trip": TripSummary }] }`: every open trip I started (overdue first, then newest), mine that ended today (GST), latest first, and my last 5 Outs (trips I started) and Ins (trips I ended, whoever started them), newest first (Home, D-076) |
+| GET | `trips/mine` | G | `{ "open": [TripSummary], "outToday": [TripSummary], "inToday": [TripSummary], "endedToday": [TripSummary], "recent": [{ "action": "Out" \| "In", "atUtc", "trip": TripSummary }] }` (GST day): `open` every open trip I started ("Total Out", overdue first, then newest); `outToday` trips I started today, open or ended, newest first ("Today's Out", Home Out); `inToday` trips I ended today, whoever started them, newest first (Home In) (D-078). `endedToday` (mine that ended today) and `recent` (my last 5 Outs and Ins, D-076) are kept for DM Guard 2.0.0 only |
 | GET | `trips?from=&to=&status=&guardId=&vehicleId=&lotId=&page=&pageSize=` | A | All trips, newest first. `from`/`to` = GST dates of the start; `guardId` = trips that guard started or ended; `lotId` = origin lot |
 | GET | `trips/live?lotId=&typeId=` | A | Open trips, overdue first, then oldest first (TRP-05). `lotId` = origin lot, `typeId` = vehicle type |
 | GET | `trips/{id}` | A,G | TripDetail. Guards: only trips they started or ended, otherwise 404. `reminders` for admins only |
@@ -422,6 +422,7 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
 |---|---|---|
 | 0.1 | 2026-11-26 | First contract draft (M0) |
 | 0.2 | 2026-11-26 | Approved; cancel / swap-out vehicle rule (D-043) |
+| 2.2 | 2026-12-10 | D-078: `trips/mine` gains `outToday` and `inToday`; `endedToday` and `recent` kept for DM Guard 2.0.0. D-077: `lots/{id}/vehicles` |
 | 2.1 | 2026-12-09 | D-076: `trips/mine` gains `recent` (the guard's last 5 Outs and Ins) |
 | 2.0 | 2026-12-08 | D-072, D-073, D-075 Guard rework. Role `Staff` → `Guard`: `staff/*` → `guards/*` with `lotId` (no licence number), `auth/me` gains `lot` (trip stats removed), profile stats `started` / `ended`. Lookup returns `direction` (Out/In), `movesToYourLot`, `openTrip`, `yourLot`, `space`. Start: the guard's lot, signature, no destination; `trips/{id}/end` takes no body; `trips/mine` replaces `trips/active`; `GET trips` admin only, `guardId` filter. TripDetail / TripSummary: `vehicle`, `startedBy`, `endedBy`, `movedToOrigin`, `movedFromLot`; status `Cancelled` gone. Removed: transfers, swap, hand-over, cancel, emergency requests, destinations (areas, locations), `staff/{id}/trips`, `reports/staff-hours`, `reports/transfers`, their codes and notification types. Added `GUARD_HAS_NO_LOT`; dashboard `guardsWithoutLot`; parking `trip` replaces `activity`. Notifications: `TripOverdue` (admins), `TripEndedByAdmin`. Settings `guardIdPrefix`, `minGuardAppVersion`; both minimums 2.0.0 |
 | 1.10 | 2026-12-08 | D-070: dashboard `lotFill` (active lots: `lotId`, `name`, `occupied`, `capacity`, fullest first) |
