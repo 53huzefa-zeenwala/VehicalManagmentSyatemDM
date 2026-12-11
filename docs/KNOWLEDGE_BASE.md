@@ -1,6 +1,6 @@
 # Project Knowledge Base
 
-**Current state as of 2026-12-09 (v2.0.0, Guard rework).** This file holds everything known about the project in one place, reflecting every change up to decision D-079. Older documents may still contain superseded lines; when they disagree, this file and `PROJECT_DECISIONS.md` win.
+**Current state as of 2026-12-09 (v2.0.0, Guard rework).** This file holds everything known about the project in one place, reflecting every change up to decision D-080. Older documents may still contain superseded lines; when they disagree, this file and `PROJECT_DECISIONS.md` win.
 
 **Reading order for a new session:**
 1. This file
@@ -235,6 +235,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 | D-073 | One vehicle per trip: trip segments dropped, old trips migrated | Built 2026-12-08 |
 | D-074 | Guard rework: design review first; old code deleted as replaced, no dead code; `v1.1.2` tag = code before it | Approved |
 | D-079 | DM Guard's own Profile drops "Latest trips" (admin screens keep theirs). DM Guard 2.0.1 | Built 2026-12-10 |
+| D-080 | Owner's logos as launcher icons (adaptive, themed, legacy) and sign-in logo; `tools/make_app_icons.py`, sources in `docs/design/brand/`. DM Guard 2.0.2, DM Admin 2.0.1 | Built 2026-12-11 |
 | D-078 | Guard Home: today's Outs and Ins with Out · n / In · n buttons; Trips: Total Out / Today's Out; `trips/mine` `outToday`, `inToday`. DM Guard 2.0.1 | Built 2026-12-10 |
 | D-077 | Lot detail in both apps: fill bar per type + plates parked there now. Admin: Live → Parking and Manage → Lots, vehicle tap opens it. Guard: own lot only, from Home/My lot. `GET lots/{id}/vehicles` (guard own lot only) | Built 2026-12-09 |
 | D-076 | DM Guard Home tab (Scan button, lot free spaces, last 5 Outs/Ins); tabs Home·Trips·Scan·Lots·Profile; Start/End land on Home; Android back asks before closing both apps; `trips/mine` `recent` | Built 2026-12-09 |
@@ -260,7 +261,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 | OI-01 | Scale: vehicles, lots, guards, trips per day | Phase 5 |
 | OI-02 | Privacy policy text and retention. Smaller now: no attendance photos or GPS; signatures and phone numbers remain | Phase 7 |
 | ~~OI-03~~ | Not needed: no map in v1 (D-056) | Closed |
-| OI-04 | App name, icon, logo (placeholder "Fleet & Parking") | Phase 4 |
+| OI-04 | ~~Icon, logo~~ done (D-080). Left: the "Fleet & Parking" title on the sign-in screen | Owner |
 | OI-05 | App store accounts and distribution | Phase 10 |
 | OI-06 | Hosting: the server that already runs the Sufizz Bikes backend (D-028). Its SQL Server is 2019 Express RTM (15.0.2000.5) | Phase 5 |
 | OI-07 | Development machine: Windows 11 (D-025). Install missing tools when their phase starts | Phase 7 |
@@ -278,7 +279,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 - Old test drivers are now guards with no lot: give them a lot or deactivate them.
 - Confirm the IIS app pool is AlwaysRunning (overdue reminders pause while the API is stopped).
 - Confirm what counts as an admin's activity on profiles (D-066).
-- App icon and name still placeholders (OI-04).
+- Sign-in title "Fleet & Parking" still a placeholder (OI-04); icons and logo done (D-080).
 
 ## 10. Environment and tooling
 
@@ -344,6 +345,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 | `docs/design/mockups/` | Current deliverable: PNGs (light/dark) + `UI_Mockups_v2.pdf` (Guard review); `UI_Mockups_v1.pdf` kept for history |
 | `2026-11-26-…vehicleandpar.txt` (repo root) | The owner's export of the full working session (raw history), up to 2026-11-26 21:56. Later work (knowledge base rewrite, GitHub push, completeness audit) is reflected in the files themselves |
 | `tools/seed-test-data.ps1` | TEST master data through the API (2 lots, 5 vehicles, 2 guards, one per lot); idempotent |
+| `tools/make_app_icons.py` | Launcher icons (adaptive, themed, legacy), sign-in logos and store icons from `docs/design/brand/logo-*.png` (D-080) |
 | `tools/check_contrast.py` | Re-checks every Emerald Ops colour pair against WCAG (26/26 pass) |
 | `tools/setup-push.ps1` | Server-side push setup (DEPLOYMENT.md §4b): validates and installs the Firebase key, locks the secrets folder to admins/SYSTEM/app pool, sets the setting, restarts, checks `/health` and the event log |
 
@@ -407,6 +409,7 @@ One vehicle per trip (D-073). Every Out and In a guard records happens at **thei
 | 2026-12-09 | Lot detail in both apps (D-077): fill bar per type with the plates parked there; `GET lots/{id}/vehicles` (guard own lot only). Lot API tests 6/6; Flutter dm_core 50, Guard 17, Admin 30 pass. |
 | 2026-12-09 | **v2.0.0 deployed** (commit `e18cfb5`; build in `test-kit/builds/2026-12-09-v2.0.0`). Owner skipped a fresh backup (not in real use yet); this morning's rehearsal `.bak` is the fallback. `/health` Healthy, `GuardRework` applied. Prod APKs (Guard 2.0.0+2008, Admin 2.0.0+7) installed on the phone; owner signed in. Checked on live: admin Dashboard, Live → Parking → lot detail; guard Home, lot detail, My lot, quit prompt. Guard lots set: Dinesh → Parking 1, Test Driver One → Parking 2, Test Driver Two → Parking 3. Live Out/In passed (Dinesh, TEST-1001 typed, 13:28 Out with signature → 13:29 In; Home banners, free spaces 6→7→6, admin Dashboard 1 trip today, 30 s). Camera permission is off after the reinstall (asked on first scan). Not yet tried on live: QR scan with the camera, push. No per-type capacities set on any lot, so lot detail shows counts without bars. |
 | 2026-12-10 | Owner asked for today's Outs and Ins on Guard Home with Out/In buttons, Trips tabs renamed Total Out / Today's Out (D-078), and no latest trips on the guard's Profile (D-079). API (`trips/mine` `outToday`, `inToday`; additive) deployed by owner; DM Guard 2.0.1 (+2009, `test-kit/builds/2026-12-10-v2.0.1`) installed on the phone. Checked on live as Test Driver One (Parking 2): Total Out 3 (yesterday's, overdue), Profile without trips, TEST-1001 In (In · 1), Out (Out · 1, "Out"), In again ("Back 10:38", In · 2), Today's Out 1. Times are GST; the phone shows IST. 149 backend + 98 Flutter tests pass. DM Admin unchanged (2.0.0). Still out on live: TEST-1002, TEST-1003 (overdue test trips). |
+| 2026-12-11 | Owner sent two logos (admin with a gear, guard plain) and asked to set them up as the app icons (D-080). Cleaned and cropped into `docs/design/brand/`; `tools/make_app_icons.py` writes adaptive + monochrome + legacy/round icons for both apps, the sign-in logos (dm_core `assets/brand/`) and 512 px store icons. Checked against circle and squircle masks. Push icon stays the bell. 98 Flutter tests pass. DM Guard 2.0.2 (+2010) and DM Admin 2.0.1 (+8) built in `test-kit/builds/2026-12-11-v2.0.2-icons`; no API change. Installed on the phone over the live apps (still signed in); owner checked the icons. |
 | 2026-11-28 (night) | **Minimum app versions** (D-058), owner's request (as in Sufizz Bikes) plus "admin can't enter a wrong version": apps send the real installed version; API blocks older apps with 426 and records versions in use; admin picks a minimum from that list with a blocking confirm. 129 backend + 39 Flutter tests pass. Staff 1.0.3+2004, admin 1.0.2+3. Not yet deployed |
 | 2026-11-28 (evening) | **Every admin page tested** on the owner's phone (with the staff side of each flow) against a local API; 8 more fixes (staff running trip after switching user, scanner message when camera denied, reset-then-deactivate conflict, history refresh, report formatting). Phone-testing lessons: the owner's phone is in daily use, so input is only sent while a DM app has window focus; Google Password Manager prompts are dismissed (never saved, never "Never"). 114 backend + 33 Flutter tests pass |
 | 2026-11-28 (later) | Admin app tested on the owner's phone with the staff app against a local API (transfer created in admin, driven in staff, seen live in admin). Fixes: staff version code (split-APK 2001 blocked universal updates → staff now 1.0.1+2002, universal builds only), readable vehicle history, admin layout details. 113 backend + 33 Flutter tests pass |

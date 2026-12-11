@@ -38,4 +38,5 @@ flutter:
       fonts:
         - asset: assets/fonts/PlusJakartaSans.ttf
   assets:
+    - assets/brand/
     - assets/illustrations/

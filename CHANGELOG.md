@@ -2,6 +2,12 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 2026-12-11 — DM Guard 2.0.2, DM Admin 2.0.1: app icons and logo (D-080)
+
+- **Both apps:** launcher icon from the owner's logos (DM Admin with the gear, DM Guard without): adaptive icon on white, themed icon on Android 13+, square and round icons on Android 7. The sign-in screen shows the logo.
+- `tools/make_app_icons.py` regenerates every size from `docs/design/brand/logo-*.png`.
+- No API change.
+
 ## 2026-12-10 — DM Guard 2.0.1: today's Outs and Ins, no trips on Profile (D-078, D-079)
 
 - **DM Guard 2.0.1 (+2009):** Home's "Recent" (last 5) becomes **Today** with **Out · n** / **In · n** buttons: the guard's Outs of the day (still out, or "Back" with the time) or Ins of the day. Trips tabs renamed **Total Out** (still out, any day) and **Today's Out** (sent out today, out or back; was "Today", trips that ended today).

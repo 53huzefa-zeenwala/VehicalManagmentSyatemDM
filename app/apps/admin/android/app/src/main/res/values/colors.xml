@@ -2,4 +2,6 @@
 <resources>
     <!-- Emerald Ops primary (D-017), tints push notifications (D-061). -->
     <color name="notification_accent">#0B7A62</color>
+    <!-- Adaptive launcher icon background (D-080); the logo is drawn on white. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

@@ -139,6 +139,8 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release DM Guard 2.0.2 and DM Admin 2.0.1 (2026-12-11, D-080), app icons only:** no API change, nothing to deploy on the server. Hand out both APKs; they install over the current apps and keep everyone signed in. Old versions keep working, so the minimum versions don't need to change.
+
 **Release DM Guard 2.0.1 (2026-12-10, D-078, D-079), API update, DM Admin unchanged:** no migration; `trips/mine` gains fields, so DM Guard 2.0.0 keeps working. Deploy the API (§4 steps 1–4) **before** handing out DM Guard 2.0.1 (it reads the new fields and shows empty "Today" lists on the old API). When every guard has 2.0.1, set the minimum DM Guard version to 2.0.1.
 
 **Release v2.0.0, Guard rework (D-072, D-073, D-075), DM Guard 2.0.0 (+2008) and DM Admin 2.0.0 (+7):** the API adds migration `GuardRework` (applied on start). It **deletes data and can't be undone**, so:

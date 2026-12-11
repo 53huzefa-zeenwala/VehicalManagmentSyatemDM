@@ -37,6 +37,7 @@
 | `prototype/ui-mock/` | Dummy app (HTML/CSS) whose screens are rendered for review. `styles.css` holds the design tokens. |
 | `tools/seed-test-data.ps1` | Creates TEST master data (categories, lots, destinations, vehicles, staff) through the API as an admin; safe to re-run. |
 | `tools/setup-push.ps1` | Run on the server as admin: installs the Firebase key (locked down), sets `Firebase:ServiceAccountKeyPath`, restarts the API, reports whether push started. |
+| `tools/make_app_icons.py` | Builds both apps' launcher icons, sign-in logos and store icons from `docs/design/brand/logo-*.png` (D-080). |
 | `tools/render_mockups.py` | Renders the dummy app to PNG (3×) and builds the PDF. Flags: `--check-only`, `--deck-only`. |
 | `docs/design/mockups/` | Rendered PNGs (light, dark) + `UI_Mockups_v2.pdf` (Guard rework, D-072); `UI_Mockups_v1.pdf` kept for history. The review deliverable (D-018). |
 | `docs/design/ui-preview.html` | v0.1 "Fleet Signage" preview. Rejected (D-015); kept for history. |

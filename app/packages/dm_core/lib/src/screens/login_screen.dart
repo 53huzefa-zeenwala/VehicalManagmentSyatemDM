@@ -86,11 +86,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           Container(
                             width: 52,
                             height: 52,
+                            padding: const EdgeInsets.all(5),
                             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                            child: Icon(
-                              isAdmin ? Icons.admin_panel_settings_rounded : Icons.local_shipping_rounded,
-                              color: c.isDark ? c.pDeep : c.primary,
-                              size: 30,
+                            // App logo (D-080), the same mark as the launcher icon.
+                            child: Image.asset(
+                              'packages/dm_core/assets/brand/logo-${isAdmin ? 'admin' : 'guard'}.png',
+                              semanticLabel: isAdmin ? 'DM Admin' : 'DM Guard',
                             ),
                           ),
                           const SizedBox(height: 18),

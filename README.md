@@ -90,6 +90,6 @@ docs/source/      client inputs (original PDF, clarifications, staff mock-up, pa
 docs/ux/          UX architecture + low-fi wireframes
 docs/design/      design system, mock-up PDF and PNGs
 prototype/ui-mock dummy app used for the mock-ups
-tools/            render, seed and push-setup scripts
+tools/            render, seed, push-setup and app-icon scripts
 backend/          API solution (src/VehicleManagementDM.Api, tests/VehicleManagementDM.Api.Tests)
 ```
