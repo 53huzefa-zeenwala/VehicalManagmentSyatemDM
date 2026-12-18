@@ -1,6 +1,6 @@
 # Architecture — Backend API
 
-**Version:** 2.0 · **Date:** 2026-12-08 · **Status:** Approved (D-033); open points answered by the owner (D-034 to D-037, §12); implementation plan and 20 MB photo limit (D-038 to D-042). Implemented (M1–M6, §13), including the Guard rework (D-072 to D-075).
+**Version:** 2.1 · **Date:** 2026-12-17 · **Status:** Approved (D-033); open points answered by the owner (D-034 to D-037, §12); implementation plan and 20 MB photo limit (D-038 to D-042). Implemented (M1–M6, §13), including the Guard rework (D-072 to D-075) and release 3.0 (soft delete D-082, optional signature D-086, one app D-088).
 **Related:** data model in `DATABASE_DESIGN.md`; endpoints in `API_DOCUMENTATION.md`.
 **Scope:** the API's structure, conventions and cross-cutting behaviour (database migrations, authentication, errors, logging, files), and the mobile apps' structure (§14). The data model is in `DATABASE_DESIGN.md` and the endpoint contract in `API_DOCUMENTATION.md`.
 
@@ -118,7 +118,7 @@ Developer changes an entity / configuration
 - EF Core can't change the database without a migration file; the `migrations add` step is what turns a model change into a schema change. A test runs `dotnet ef migrations has-pending-model-changes` (available from EF Core 8) and **fails if a model change has no migration**, so nothing slips through.
 - **Startup never crashes because of the database.** If the database is unreachable at startup, the API still starts, logs the failure, and retries the migration in the background. Until it succeeds every request gets the JSON error `503 DATABASE_NOT_READY` (§5), after waiting up to `Database:StartupWaitSeconds` (default 15 s) in case startup finishes meanwhile; so the first request after IIS starts the app (cold start) is answered normally. Reason: a crashed .NET app on IIS shows IIS's own HTML error page, which D-032 forbids.
 - **First admin (AUTH-06):** when the Users table is empty after migrating, the initializer creates the first admin from configuration (`Seed:FirstAdmin:*`, set as server environment variables, never in git). With no seed configured it does nothing.
-- **Destructive changes** (dropping or renaming columns) are reviewed by hand in the generated migration before commit. Records are never deleted (BR-08), so most changes are additive. The exception is `GuardRework` (D-075): it converts existing data and deletes removed features' rows, can't be undone (`Down` refuses), so a database backup is taken before deploying it (`DATABASE_DESIGN.md` §8).
+- **Destructive changes** (dropping or renaming columns) are reviewed by hand in the generated migration before commit. Records are never hard-deleted (BR-08; vehicles, lots, categories and accounts are soft-deleted with `DeletedAtUtc` since D-082), so most changes are additive. The exception is `GuardRework` (D-075): it converts existing data and deletes removed features' rows, can't be undone (`Down` refuses), so a database backup is taken before deploying it (`DATABASE_DESIGN.md` §8).
 - **SQL login [Proposed]:** the app gets its own SQL login, `db_owner` of its own database only (needed to run migrations), never `sa`/sysadmin. The first database creation needs `dbcreator`, or our team creates the empty database once by hand.
 - **Concurrency:** `rowversion` columns on accounts, vehicles, trips, lots and settings, plus a filtered unique index (one open trip per vehicle). Two guards scanning the same vehicle at the same moment: one succeeds, the other gets `409`.
 - **Times:** stored as UTC `datetime2`; the API returns ISO-8601 UTC (`...Z`); the app shows GST (BR-01). Reports split hours by GST calendar day on the server (RPT-04).
@@ -249,7 +249,7 @@ Success responses are the plain resource JSON (no wrapper); the HTTP status says
 | IDs | `int` identity keys internally. QR codes carry a random, non-guessable token, never an ID (QR-01) |
 | Validation | DataAnnotations on request DTOs; cross-field rules via `IValidatableObject`; business rules in services |
 | Mapping | Hand-written entity ↔ DTO mapping; entities never leave the API |
-| Transactions | Multi-step actions (start trip with its signature, end trip, admin end) run in one transaction |
+| Transactions | Multi-step actions (start trip with its signature when one is sent, end trip, admin end) run in one transaction |
 | Live data (D-035) | No SignalR. Each screen loads data when opened and on manual pull-to-refresh; the admin Live and Parking views reload every 30 s while on screen (D-065). Alerts reach phones as push notifications (D-061) |
 | Health | `GET /health` → app + database status (built-in health checks) |
 | Swagger | On in Development; off in Production unless a setting enables it |
@@ -288,7 +288,7 @@ QR images and PDF labels are built in the Flutter app; the API only returns labe
 | Where | A folder on the server, set by `Storage:RootPath`. **Outside the publish folder**, so a deploy never overwrites or deletes files. Subfolders: `vehicles/`, `staff/` (people's photos, guards and admins; name kept so existing files and URLs stay valid, D-072), `signatures/`. The app-pool / service account needs write access |
 | Name | The API generates every name: a new GUID + the extension of the **detected** type, e.g. `3f2a9c0e1b7d4e6f9a8b2c4d6e8f0a1b.jpg`. The client's file name is ignored |
 | Database | Stores **only the file name** (e.g. `Vehicle.PhotoFileName`, `Trip.SignatureFileName`). The folder comes from configuration, so the storage can move without touching data |
-| Upload | Photos: `multipart/form-data` to the owning record (e.g. `PUT /api/v1/vehicles/{id}/photo`). Signature: a base64 PNG inside the start-trip request, so the trip and its signature are saved in one call |
+| Upload | Photos: `multipart/form-data` to the owning record (e.g. `PUT /api/v1/vehicles/{id}/photo`). Signature: optional since D-086 (DM 3.0 sends none); DM Guard 2.0.x still sends a base64 PNG inside the start-trip request, saved with the trip in one call. Old signatures stay viewable |
 | Validation | JPEG or PNG only (signatures PNG only), checked by the file's content (magic bytes), not its name. Limits (settings): **photo 20 MB** (D-042), signature 512 KB. Otherwise `INVALID_FILE` / `PAYLOAD_TOO_LARGE` |
 | Request size | Photo endpoints accept 21 MB (`[RequestSizeLimit]` + multipart limit); every other endpoint 1 MB. 20 MB is under Kestrel's 30 MB and IIS's ~28.6 MB defaults; `web.config` sets it explicitly. Uploads stream to disk, never fully into memory |
 | Who can view | Vehicle and people's photos: everyone logged in. Signatures: admins, and the guards who can see the trip: the one who started and signed it, and the one who ended it |
@@ -322,6 +322,7 @@ QR images and PDF labels are built in the Flutter app; the API only returns labe
 | M5 ✅ (2026-11-27) | Notifications + admin views | Reminder job, notifications, dashboard, live trips, 5 reports, audit log |
 | M6 ✅ (2026-11-27) | Release readiness | Publish profile, `web.config`, deployment notes, final docs, pre-deploy checks (OI-12, OI-13) |
 | Guard rework ✅ (2026-12-08) | D-072 to D-075 | Staff → Guard with one lot each; scan Out (start, signature) and In (end, any guard); one vehicle per trip; admin end kept. Removed: transfers, swap, hand-over, cancel, emergency requests, destinations, the staff hours report. Migration `GuardRework`; API 2.0, both apps 2.0.0 |
+| Release 3.0 ✅ (2026-12-17, not deployed) | D-082 to D-089 | `DELETE` for vehicles, lots, categories, guards, admins (soft delete, migration `SoftDelete`); vehicles' last Out / In; start-trip signature optional. Apps merged into one DM app (§14) |
 
 The owner reviews after each milestone. Dev and test databases are on the server (D-038).
 
@@ -333,26 +334,27 @@ The owner reviews after each milestone. Dev and test databases are on the server
 - **M5–M6:** the reminder job (`BackgroundJobs/ReminderJob`) claims each due reminder with a conditional update so it is sent once; push goes through `IPushSender`: a bounded queue (`QueuedPushSender`) drained by `PushDispatcher`, which looks up each recipient's `DeviceTokens` (active accounts only) and sends through Firebase Admin (`FirebasePushTransport`), or does nothing when no usable key is configured (`DisabledPushTransport`) (D-061, superseding the no-op of D-039). Release: `Properties/PublishProfiles/FolderProfile.pubxml` (framework-dependent), `web.config` (JSON errors pass through IIS, 21 MB request filter), `appsettings.Development.json` excluded from publish; runbook in `DEPLOYMENT.md`.
 - The ASP.NET Core exception-middleware log is silenced in `appsettings.json` because `ErrorLogWriter` already logs every error once.
 
-## 14. Mobile apps (D-053, D-054, D-055, D-057, D-058, D-072)
+## 14. Mobile app (D-054, D-055, D-057, D-058, D-072, D-088)
 
 ```
 app/                         pub workspace (one pubspec.lock)
   packages/dm_core/          shared: AppConfig, ApiClient (dio + persistent cookie jar), ApiException,
                              SessionController, models, Repos + AdminRepos (one method per endpoint), push,
-                             Emerald Ops theme (tokens light/dark, Plus Jakarta Sans), GST helpers, shared widgets
-                             (trip cards, photos, profile) and the screens both apps use (sign-in, notifications,
-                             change password, Update required)
-  apps/staff/                DM Guard (folder and package name kept, same app ID, D-072): go_router (tabs
-                             Scan · Trips · Lots · Profile + pushed vehicle, signature and trip detail screens),
-                             camera scanning (mobile_scanner), signature pad (signature), Riverpod state,
-                             screens in lib/features/
-  apps/admin/                DM Admin: go_router (tabs Dashboard · Live · Manage · Reports + pushed details and
-                             forms), QR labels drawn in the app (qr + Canvas → PNG; print via printing/pdf, share
+                             Navy Signal theme (D-089; tokens light/dark, Plus Jakarta Sans), GST helpers, shared
+                             widgets (trip cards, photos, profile) and shared screens (sign-in with the Staff / Admin
+                             toggle, notifications, change password, Update required)
+  apps/dm/                   DM (D-088; app ID com.dm.vms.staff, DM Guard's): app.dart picks the guard or admin
+                             router by the signed-in role; Riverpod state
+    lib/guard/               go_router (tabs Home · Trips · Scan · My lot · Profile + pushed vehicle and trip
+                             detail), camera scanning (mobile_scanner, 1.5 s steady read), screens in features/
+    lib/admin/               go_router (tabs Dashboard · Live · Manage · Reports + pushed details and forms), one
+                             vehicle's QR label drawn in the app (qr + Canvas → PNG; print via printing/pdf, share
                              via share_plus, save via gal), photos via image_picker (resized on the phone)
-  dart_defines/              build-time API_BASE_URL per app (real files git-ignored)
+  dart_defines/              build-time API_BASE_URL and SENTRY_DSN: dm.json, dm.local.json (git-ignored),
+                             dm.example.json
 ```
 
-- **Session:** the API's `vms.auth` cookie, stored by `PersistCookieJar` in the app's support folder; sign-in always asks for "remember me" (30 days). Start-up calls `auth/me`. Any `UNAUTHENTICATED` / `ACCOUNT_DEACTIVATED` answer clears the cookie and shows sign-in with the server's message. Each app accepts only its own role.
+- **Session:** the API's `vms.auth` cookie, stored by `PersistCookieJar` in the app's support folder; sign-in always asks for "remember me" (30 days). Start-up calls `auth/me`. Any `UNAUTHENTICATED` / `ACCOUNT_DEACTIVATED` answer clears the cookie and shows sign-in with the server's message. Sign-in accepts only the role picked on the Staff / Admin toggle: otherwise the app ends the session and shows `WRONG_ROLE` (a client-side check; the API still checks every call by role). A stored session opens as the account's own role (D-088).
 - **App version (D-058):** read from the installed APK at start-up (`package_info_plus`) and sent as `X-App-Version`. The API's `AppVersionGate` (middleware + sign-in) refuses versions below the minimum for the caller's role with `426 UPDATE_REQUIRED`; the app then shows the Update required screen (C-12: Check again, Sign out) in place of every route. Minimums are cached 60 s per server process and refreshed on save; versions in use are kept in `UserAppVersions`.
 - **Crash reports (D-060):** `ErrorReporting.run` starts Sentry before the app's set-up when `SENTRY_DSN` is defined. Reported: crashes; API failures chosen by `ErrorReporting.reportLevel` (Dio interceptor in `ApiClient`, with endpoint, status, code and server `traceId`); unreadable API answers; errors caught by screens (`reportCaught`) and providers (`providerObserver`). Context: tag `app`, release, account (ID, login ID, role), `screen` tag and a trail of screens (router listener) and API calls. **Firebase (D-059):** started at launch from the git-ignored `firebase_options.dart`.
 - **Errors:** every failure is an `ApiException` built from the API's error envelope (or a network/timeout case); screens show `detail`, field errors inline, and the `traceId` as "Ref".
@@ -363,5 +365,5 @@ app/                         pub workspace (one pubspec.lock)
 - **Edits (admin):** every edit sends the record's `rowVersion`; a `409 CONCURRENCY_CONFLICT` shows "Changed by someone else — Reload".
 - **Lists (admin):** paged endpoints load page by page as the list scrolls (`PagedListView`); filters restart from page 1.
 - **No map (D-056):** lots have no coordinates; there is no map in either app.
-- **Tests:** `dm_core` unit tests (error envelope, model parsing from API-shaped JSON incl. admin shapes, profiles, push, error reporting, time formatting); Guard widget tests (sign-in validation and errors, no lot set, scan results Out / moved from another lot / blocked / In, signature step, trips, lots, profile, trip ended by an admin); admin widget tests (sign-in wording, dashboard and lot fill, parking and 30 s reloads, vehicle form validation, conflict dialog, QR label PNG size, app-version picker and blocking confirm, Update required screen, admin end trip, guard list and form with lot, admin detail, photos).
+- **Tests:** `dm_core` unit tests (error envelope, model parsing from API-shaped JSON incl. admin shapes, profiles, push, error reporting, time formatting); `apps/dm/test/guard_test.dart` (sign-in validation and errors, no lot set, scan results Out / moved from another lot / blocked / In, Start trip without a signature, trips, lots, profile, trip ended by an admin); `apps/dm/test/admin_test.dart` (sign-in wording, dashboard and lot fill, parking and 30 s reloads, vehicle form validation, conflict dialog, QR label PNG size, app-version picker and blocking confirm, Update required screen, admin end trip, guard list and form with lot, admin detail, photos).
 

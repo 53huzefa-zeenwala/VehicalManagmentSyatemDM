@@ -5,7 +5,7 @@ using VehicleManagementDM.Api.Data;
 namespace VehicleManagementDM.Api.Common.Database;
 
 /// <summary>
-/// SQL Server application locks that serialise actions on the same vehicle or trip (ARCHITECTURE.md §13, M3). Must be called inside a transaction; released at commit or rollback.
+/// SQL Server application locks that serialise actions on the same vehicle or trip (ARCHITECTURE.md §13, M3), and admin account deletes (D-082). Must be called inside a transaction; released at commit or rollback.
 /// </summary>
 public static class AppLocks
 {
@@ -14,6 +14,9 @@ public static class AppLocks
     public static string Vehicle(int id) => $"vms:vehicle:{id}";
 
     public static string Trip(int id) => $"vms:trip:{id}";
+
+    /// <summary>Admin account deletes, so two admins deleting each other at once can't remove the last active admin.</summary>
+    public const string AdminAccounts = "vms:admins";
 
     /// <summary>Takes exclusive locks, always in the same order so two actions can't deadlock.</summary>
     public static async Task LockAsync(this AppDbContext db, CancellationToken cancellationToken, params string[] resources)
@@ -29,7 +32,7 @@ public static class AppLocks
                     StatusCodes.Status503ServiceUnavailable,
                     ErrorCodes.DatabaseTimeout,
                     "Busy",
-                    "Another action on this vehicle is in progress. Try again.");
+                    "Another action on this record is in progress. Try again.");
             }
         }
     }

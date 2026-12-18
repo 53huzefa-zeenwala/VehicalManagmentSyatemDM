@@ -1,13 +1,13 @@
 # Requirements — Vehicle & Parking Management System
 
-**Version:** 2.0 · **Date:** 2026-12-08 · **Status:** v1.0 approved 2026-11-22 (D-013); v1.1 changes approved 2026-11-23 to 2026-12-08 (D-020 to D-071); v2.0 "Guard rework" approved 2026-12-08 (D-072 to D-075). §0 lists what changed.
+**Version:** 3.0 · **Date:** 2026-12-17 · **Status:** v1.0 approved 2026-11-22 (D-013); v1.1 changes approved 2026-11-23 to 2026-12-08 (D-020 to D-071); v2.0 "Guard rework" approved 2026-12-08 (D-072 to D-075); v3.0 approved 2026-12-17 (D-082 to D-089). §0 lists what changed.
 **Phase 1 deliverables in this file:** PRD/FRD (§1–§6), role matrix (§4), workflows (§7), non-functional requirements (§8), open items and proposals (§11).
 
 **Sources, in priority order:**
-1. `PROJECT_DECISIONS.md` (D-001 to D-075)
+1. `PROJECT_DECISIONS.md` (D-001 to D-089)
 2. `docs/source/client-clarifications-2026-11-18.md`
 3. `docs/source/requirements-v1-revised.pdf`
-4. `docs/source/staff-ui-mockup.pdf` (workflow reference only; it shows the old driver workflow)
+4. `docs/source/staff-ui-mockup.pdf` (its look is the app's look since 3.0, D-089; its workflow is the old driver one and doesn't apply)
 
 **Tags:**
 - `[D-0xx]` approved decision
@@ -18,6 +18,19 @@
 ---
 
 ## 0. Changes
+
+### v3.0: one app, client change list (2026-12-17)
+
+| Change | Decision | Replaces |
+|---|---|---|
+| **One app, DM**, for guards and admins; a Staff / Admin toggle at sign-in, the wrong side is refused | D-088 | AUTH-01 (one app per role), D-053 |
+| **Delete** vehicles, lots, categories, admins and guards: hidden for good, kept in history; refused while in use (vehicle on a trip, lot with vehicles or guards, category with vehicles, yourself, the last admin) | D-082 | BR-08 for these five |
+| Vehicles show their **last Out and last In** times in the list and detail | D-083 | — |
+| Add vehicle without where or status; **assign to a lot** afterwards. One vehicle's QR label stays; the bulk QR Labels screen is gone | D-084 | QR-03 |
+| **No lot fill percentages** or fill bars; counts stay | D-085 | D-070, RPT-01 (lot fill) |
+| **No guard signature**: Start trip starts the trip. Old trips keep theirs (admins see them) | D-086 | TRP-01, TRP-03 (signature) |
+| The scanner reads a code only after it stays in view ~1.5 s | D-087 | — |
+| New look from the client mockup ("Navy Signal") | D-089 | D-017 |
 
 ### v2.0: Guard rework (2026-12-08)
 
@@ -129,7 +142,7 @@ The server enforces every permission. Each app only shows what its role can use 
 
 | ID | Requirement | Source |
 |---|---|---|
-| AUTH-01 | One login screen per app: ID + password. The role comes from the account; each app accepts only its own role | D-007, D-053 |
+| AUTH-01 | One login screen with a **Staff / Admin** toggle (Staff by default): ID + password. The role comes from the account; signing in on the wrong side is refused | D-007, D-053, D-088 |
 | AUTH-02 | "Remember me" keeps the session on the device | Mockup, P-19 |
 | AUTH-03 | Guard IDs are generated as `{prefix}{YY}{NNNNN}` (e.g. `DM2600042`). The prefix is an admin setting (default `DM`, never `ADM`). Admin IDs are `ADM{YY}{NNNNN}` (e.g. `ADM2600001`), a separate sequence (D-037). Numbers are never reused. Login ignores letter case | D-011, D-037, D-072 |
 | AUTH-04 | The admin creates guard accounts with an initial password. No forced change at first login | D-009 |
@@ -152,7 +165,7 @@ The server enforces every permission. Each app only shows what its role can use 
 | ID | Requirement | Source |
 |---|---|---|
 | VEH-01 | Manage categories and types. Each type belongs to one category | D-009 |
-| VEH-02 | Manage vehicles. Fields: registration number (unique), category and type, brand, model, colour, photo | Client |
+| VEH-02 | Manage vehicles. Fields: registration number (unique among vehicles not deleted), category and type, brand, model, colour, photo. A new vehicle is Available and "Not at a lot" until the admin assigns it to a lot (D-084). Each vehicle shows its last Out and last In (D-083). Admins can delete a vehicle that isn't on a trip (D-082) | Client, D-082–D-084 |
 | VEH-03 | Statuses: **Available**, **Active** (set automatically while on a trip), **Inactive** and **Under maintenance** (set by the admin). A vehicle that is Inactive or Under maintenance can't go out | D-009, D-072 |
 | VEH-04 | Current location: one lot, or "Not at a lot". A vehicle on a trip is at no lot | D-012, D-072 |
 | VEH-05 | Vehicle history: trips and changes made by admins | PDF |
@@ -163,7 +176,7 @@ The server enforces every permission. Each app only shows what its role can use 
 |---|---|---|
 | QR-01 | Every vehicle gets a unique QR code when it's created. The code holds no readable data | PDF, D-009 |
 | QR-02 | Download one QR as an image, or as a printable PDF label (QR + registration number + type) | D-009 |
-| QR-03 | Bulk print: select vehicles → one PDF sheet of labels | D-009 |
+| ~~QR-03~~ | ~~Bulk print: select vehicles → one PDF sheet of labels~~ Removed: each label is printed from its vehicle (D-084) | D-009, D-084 |
 | QR-04 | A damaged sticker is reprinted with the same code | D-009 |
 | QR-05 | Scanning is for guards only; admins don't scan (D-021). If a scan fails, the guard can type the registration number | D-009, D-021, D-072 |
 | QR-06 | An unknown QR code, or one for a vehicle that can't go out, shows a clear error and the reason | P-19 |
@@ -184,13 +197,13 @@ The server enforces every permission. Each app only shows what its role can use 
 
 | ID | Requirement | Source |
 |---|---|---|
-| TRP-01 | **Out** (guard): scan the vehicle QR or type the registration number → **Vehicle details** (photo, registration, category and type, brand, model, colour, status, where it's parked) → **Start trip** → **the guard signs** on screen → **Start trip**. The server records the start time. The trip starts at the guard's lot | Client, D-072 |
+| TRP-01 | **Out** (guard): scan the vehicle QR or type the registration number → **Vehicle details** (photo, registration, category and type, brand, model, colour, status, where it's parked) → **Start trip**, which starts the trip at once (no signature since D-086). The server records the start time. The trip starts at the guard's lot | Client, D-072, D-086 |
 | TRP-02 | Out checks: the vehicle has no open trip and isn't Inactive or Under maintenance; the guard has a lot and it is active. A vehicle recorded at another lot, or "Not at a lot", can still go out: it is first moved to the guard's lot, the screen says so before Start, and the trip records the lot it was moved from | D-009, D-072 |
-| TRP-03 | Recorded at start: vehicle, origin lot (the guard's lot), the guard who started it and their signature, start date and time, and the lot it was moved from (if it was) | Client, D-072, D-073 |
+| TRP-03 | Recorded at start: vehicle, origin lot (the guard's lot), the guard who started it, start date and time, and the lot it was moved from (if it was). No signature since D-086; trips from before keep theirs | Client, D-072, D-073, D-086 |
 | TRP-05 | The admin sees every open trip with elapsed time (the timer ticks on the phone; the list reloads every 30 s while on screen and on pull, D-065) | Client, D-035, D-065 |
 | TRP-06 | **Reminders:** a trip still open at midnight (GST) after the day it started is overdue. Every active admin gets a push and in-app alert then, repeated every 30 minutes until the trip ends. Guards get no reminders | D-009, D-069, D-072 |
 | TRP-09 | **In** (any guard, any open trip): scanning a vehicle with an open trip shows the vehicle and its trip (out from, out at, started by, comes in to: the guard's lot, free spaces for its type) and one **End trip** button: one confirm, no return-lot step, no summary. The server records the end time; the vehicle becomes Available at the ending guard's lot. A full lot or type gives a warning, never a block | Client, D-072 |
-| TRP-10 | **Trip record** (trip detail): vehicle, origin lot, started by and signature, start, return lot (or "Not at a lot"), ended by (a guard, or "Ended by admin" with the reason), end, total duration | Client, D-063, D-073 |
+| TRP-10 | **Trip record** (trip detail): vehicle, origin lot, started by (and, for trips before D-086, the signature, admins only), start, return lot (or "Not at a lot"), ended by (a guard, or "Ended by admin" with the reason), end, total duration | Client, D-063, D-073 |
 | TRP-11 | **Admin end (D-063):** on an open trip the admin gives a required reason (pushed to the guard who started the trip) and where the vehicle is (an active lot or "Not at a lot"); the trip ends **now** (no back-dating). Recorded as ended by that admin, shown as "Ended by admin", audited (`TripEnd`) | D-009, D-063, D-072 |
 | TRP-12 | Trip history: guards see the trips they started (open, and those ended today) and the detail of any trip they started or ended; admins see all trips, with filters (dates, status, guard, vehicle, lot) | Client, D-072 |
 | TRP-13 | **One vehicle at a time:** after Start or End, DM Guard goes back to the scanner, which confirms the last action ("Trip started · plate · time") and shows any capacity warning | D-072 |
@@ -207,7 +220,7 @@ The server enforces every permission. Each app only shows what its role can use 
 
 | ID | Requirement | Source |
 |---|---|---|
-| RPT-01 | Admin dashboard: vehicles on a trip now, today's trips, hours out and free spaces, lot fill (D-070), trips per hour, and **Needs attention**: overdue trips, vehicles "Not at a lot", lots over capacity, guards with no lot | PDF, Client, D-070, D-072 |
+| RPT-01 | Admin dashboard: vehicles on a trip now, today's trips, hours out and free spaces, lot spaces as counts (no fill %, D-085), trips per hour, and **Needs attention**: overdue trips, vehicles "Not at a lot", lots over capacity, guards with no lot | PDF, Client, D-070, D-072 |
 | RPT-02 | Reports on screen with filters: **vehicle running hours** (dates, lot, category or type, vehicle) · **lot utilization** · **trip log** (dates, status, guard, vehicle, lot; including trips ended by an admin, D-063) | PDF, D-009, D-012, D-072 |
 | RPT-03 | No exports in v1 | D-012 |
 | RPT-04 | Hours that cross midnight are split by calendar day in date-filtered reports | P-12 |
@@ -232,7 +245,7 @@ The server enforces every permission. Each app only shows what its role can use 
 | BR-05 | A lot's occupied spaces (per type and in total) = the baseline count + vehicles located there (a vehicle on a trip is at no lot). Available spaces = capacity − occupied | Client, D-009, D-010 |
 | BR-06 | Vehicle hours = the total of its trip durations. Guards have no hours; their profile counts the trips they started and ended | D-072, D-073 |
 | BR-07 | Hours count for trips an admin ended, up to the end time (D-063) | D-010, D-063 |
-| BR-08 | Records are deactivated, never deleted. Deactivated records stay in history and reports | D-009 |
+| BR-08 | Records are deactivated, never deleted. Deactivated records stay in history and reports. Exception (D-082): vehicles, lots, categories, admins and guards can be deleted, which hides them for good but keeps them in history and reports | D-009, D-082 |
 | BR-09 | Capacity warnings never block an action | D-009 |
 | BR-10 | Trip states: Active (open) → Ended, by a guard scanning it In, or by an admin (D-063). Trips cancelled before v2.0 now show as "Ended by admin" with their reason (D-075) | D-063, D-072, D-075 |
 
@@ -242,7 +255,7 @@ The server enforces every permission. Each app only shows what its role can use 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Active: A guard scans it Out at their lot (signature)
+    [*] --> Active: A guard scans it Out at their lot
     Active --> Ended: A guard scans it In (back at that guard's lot), or an admin ends a forgotten trip (reason; a lot or Not at a lot, D-063)
     Ended --> [*]
 ```
@@ -251,8 +264,8 @@ Reminders run while a trip is Active: the first at midnight (GST) after the day 
 
 ### 7.2 Key journeys
 
-1. **Admin setup:** categories and types → lots (capacity, baseline count) → vehicles (QR generated) → print labels → guards, each with their lot.
-2. **Out:** Scan → vehicle details (Out) → Start trip → the guard signs → Start trip → the scanner reopens with "Trip started".
+1. **Admin setup:** categories and types → lots (capacity, baseline count) → vehicles (QR generated) → assign each to a lot and print its label → guards, each with their lot.
+2. **Out:** Scan → vehicle details (Out) → Start trip → Home shows "Trip started" (no signature, D-086).
 3. **In:** Scan → vehicle details (In, with its open trip) → End trip → the scanner reopens with "Trip ended" (and a warning if the lot is full).
 4. **Forgotten trip:** overdue reminders to the admins → a guard scans it In, or an admin ends it with a reason (D-063) and the guard who started it gets a push.
 5. **Monitoring:** dashboard → live open trips and parking → reports with filters.

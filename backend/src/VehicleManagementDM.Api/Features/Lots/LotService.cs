@@ -7,8 +7,11 @@ using VehicleManagementDM.Api.Features.Lots.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Lots;
 
-/// <summary>Parking lots, capacities, baselines and occupancy (LOT-01..07, BR-05, DATABASE_DESIGN.md §4).</summary>
-public sealed class LotService(AppDbContext db)
+/// <summary>
+/// Parking lots, capacities, baselines and occupancy (LOT-01..07, BR-05, DATABASE_DESIGN.md §4). Deleted lots (D-082)
+/// are left out of everything here; trips and reports still name them.
+/// </summary>
+public sealed class LotService(AppDbContext db, TimeProvider timeProvider)
 {
     /// <summary>
     /// Vehicles whose current lot is this one (parked, under maintenance or inactive; the same vehicles the occupancy
@@ -25,7 +28,7 @@ public sealed class LotService(AppDbContext db)
             }
         }
 
-        if (!await db.ParkingLots.AnyAsync(l => l.Id == lotId, cancellationToken))
+        if (!await db.ParkingLots.AnyAsync(l => l.Id == lotId && l.DeletedAtUtc == null, cancellationToken))
         {
             throw new NotFoundException("Parking lot not found.");
         }
@@ -78,7 +81,7 @@ public sealed class LotService(AppDbContext db)
 
     public async Task<LotResponse> UpdateAsync(int id, UpdateLotRequest request, CancellationToken cancellationToken)
     {
-        var lot = await db.ParkingLots.Include(l => l.TypeCapacities).SingleOrDefaultAsync(l => l.Id == id, cancellationToken)
+        var lot = await db.ParkingLots.Include(l => l.TypeCapacities).SingleOrDefaultAsync(l => l.Id == id && l.DeletedAtUtc == null, cancellationToken)
             ?? throw new NotFoundException("Parking lot not found.");
         db.ExpectRowVersion(lot, request.RowVersion);
         await ApplyAsync(lot, request, cancellationToken);
@@ -90,17 +93,52 @@ public sealed class LotService(AppDbContext db)
     /// <summary>Inactive lots can't be used to start or end trips, or be given to a guard (LOT-07).</summary>
     public async Task<LotResponse> SetStatusAsync(int id, LotStatusRequest request, CancellationToken cancellationToken)
     {
-        var lot = await db.ParkingLots.SingleOrDefaultAsync(l => l.Id == id, cancellationToken)
-            ?? throw new NotFoundException("Parking lot not found.");
+        var lot = await FindAsync(id, cancellationToken);
         db.ExpectRowVersion(lot, request.RowVersion);
         lot.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(lot.Id, includeInactive: true, cancellationToken);
     }
 
+    /// <summary>
+    /// Deletes a lot (D-082): inactive and gone from every list; trips that started or ended there keep its name. Not
+    /// while a vehicle is recorded there or a guard works there: they are moved to another lot first.
+    /// </summary>
+    public async Task DeleteAsync(int id, CancellationToken cancellationToken)
+    {
+        var lot = await FindAsync(id, cancellationToken);
+        var vehicles = await db.Vehicles.CountAsync(v => v.CurrentLotId == id && v.DeletedAtUtc == null, cancellationToken);
+        var guards = await db.Users.CountAsync(u => u.LotId == id && u.DeletedAtUtc == null, cancellationToken);
+        if (vehicles > 0 || guards > 0)
+        {
+            var holds = string.Join(" and ", new[] { Count(vehicles, "vehicle"), Count(guards, "guard") }.Where(part => part is not null));
+            throw new ConflictException(
+                ErrorCodes.LotInUse,
+                "Lot in use",
+                $"{lot.Name} still has {holds}. Move them to another lot before deleting it.");
+        }
+
+        lot.DeletedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        lot.IsActive = false;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>"1 vehicle", "3 guards", or null for none.</summary>
+    private static string? Count(int count, string noun) => count switch
+    {
+        0 => null,
+        1 => $"1 {noun}",
+        _ => $"{count} {noun}s",
+    };
+
+    private async Task<ParkingLot> FindAsync(int id, CancellationToken cancellationToken) =>
+        await db.ParkingLots.SingleOrDefaultAsync(l => l.Id == id && l.DeletedAtUtc == null, cancellationToken)
+        ?? throw new NotFoundException("Parking lot not found.");
+
     private IQueryable<ParkingLot> LotsWithCapacities() =>
         db.ParkingLots
             .AsNoTracking()
+            .Where(l => l.DeletedAtUtc == null)
             .Include(l => l.TypeCapacities)
             .ThenInclude(c => c.VehicleType)
             .ThenInclude(t => t.Category);
@@ -113,7 +151,10 @@ public sealed class LotService(AppDbContext db)
             throw BadRequestException.ForField("typeCapacities", "Each vehicle type can appear only once.");
         }
 
-        var knownTypes = await db.VehicleTypes.Where(t => typeIds.Contains(t.Id)).Select(t => t.Id).ToListAsync(cancellationToken);
+        var knownTypes = await db.VehicleTypes
+            .Where(t => typeIds.Contains(t.Id) && t.Category.DeletedAtUtc == null)
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken);
         if (knownTypes.Count != typeIds.Count)
         {
             throw BadRequestException.ForField("typeCapacities", "One of the vehicle types doesn't exist.");

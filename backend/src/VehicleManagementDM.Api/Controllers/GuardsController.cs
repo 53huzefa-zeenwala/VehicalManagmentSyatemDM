@@ -43,6 +43,14 @@ public sealed class GuardsController(AccountService accounts, ProfileService pro
         return await accounts.GetGuardAsync(id, cancellationToken);
     }
 
+    /// <summary>Deletes a guard (D-082): signed out, can't sign in, leaves their lot; their trips keep their name.</summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await accounts.DeleteAsync(id, UserRole.Guard, User.GetUserId(), cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{id:int}/reset-password")]
     public async Task<IActionResult> ResetPassword(int id, ResetPasswordRequest request, CancellationToken cancellationToken)
     {

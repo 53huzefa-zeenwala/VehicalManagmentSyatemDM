@@ -1,6 +1,6 @@
 # API Documentation
 
-**Version:** 2.1 · **Date:** 2026-12-09 · **Status:** Implemented, Guard rework included (D-072, D-073, D-075); tests in `backend/tests`. This file is the contract for DM Guard and DM Admin 2.0.0.
+**Version:** 2.3 · **Date:** 2026-12-17 · **Status:** Implemented, Guard rework included (D-072, D-073, D-075) and the release 3.0 API changes (planned as 2.1, shipped in 3.0, D-088: D-082 deletes, D-083 last Out / In, D-086 no signature); tests in `backend/tests`. This file is the contract for DM Guard and DM Admin 2.0.0 and later, and for the single DM app 3.0.0 (D-088).
 **Related:** conventions and error design in `ARCHITECTURE.md` (§4–§7, §11); tables in `DATABASE_DESIGN.md`.
 
 Section numbers stay stable (code comments cite them); §4.6 and §4.10 are free since D-072.
@@ -25,6 +25,7 @@ Section numbers stay stable (code comments cite them); §4.6 and §4.10 are free
 | Body size | 1 MB, except photo uploads (21 MB, photos ≤ 20 MB) |
 | Optimistic concurrency | Records several admins can edit (vehicles, lots, guards, admins, settings) return `rowVersion` (base64). Every `PUT` on them must send it back; if the record changed in between → `409 CONCURRENCY_CONFLICT` (reload and retry) |
 | Inactive records | Lists hide inactive categories, types and lots unless an admin passes `?includeInactive=true`; guards never see them |
+| Deleted records | Vehicles, lots, categories (with their types), guards and admins an admin deleted (D-082) are gone from every list, picker and lookup, even with `includeInactive`: getting, editing or deleting one again → `404 NOT_FOUND`, a scan → `404 VEHICLE_NOT_FOUND`, sign-in → `401 INVALID_CREDENTIALS`. Trips, reports, vehicle history and the audit log still show their names |
 
 **Roles:** `A` = admin, `G` = guard, `A,G` = both, `—` = anonymous.
 
@@ -59,6 +60,11 @@ The app shows `detail`, branches on `code`, highlights fields from `errors`, and
 | `CANNOT_DEACTIVATE_SELF` | Admin deactivating their own account |
 | `STATUS_CHANGE_NOT_ALLOWED` | Changing the status of a vehicle that is out on a trip |
 | `INVALID_ID_PREFIX` (400) | Guard ID prefix `ADM` (reserved for admin IDs) |
+| `VEHICLE_ON_TRIP` | Deleting a vehicle that is out on a trip (D-082) |
+| `LOT_IN_USE` | Deleting a lot where vehicles are recorded or guards work (D-082); `detail` gives the counts |
+| `CATEGORY_IN_USE` | Deleting a category that still has vehicles (D-082) |
+| `CANNOT_DELETE_SELF` | Admin deleting their own account (D-082) |
+| `LAST_ADMIN` | Deleting the last active admin (D-082) |
 
 **Unknown routes:** every endpoint needs a session unless marked otherwise (`401 UNAUTHENTICATED` when signed out). A URL that matches no endpoint answers `404 ROUTE_NOT_FOUND` to everyone, and a wrong method `405 METHOD_NOT_ALLOWED` (D-044). An endpoint for the other role answers `403 FORBIDDEN`.
 
@@ -116,7 +122,8 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 { "id": 7, "loginId": "DM2600042", "role": "Guard", "fullName": "Imran Tahir",
   "mobile": "+971…", "email": null, "photoUrl": null,
   "lot": { "id": 3, "code": "AQD", "name": "Al Qusais Depot" } }   // the guard's lot (D-072); null for admins and for a guard with no lot yet
-// 401 INVALID_CREDENTIALS | ACCOUNT_LOCKED (detail says until when) | ACCOUNT_DEACTIVATED; 429 TOO_MANY_REQUESTS; 426 UPDATE_REQUIRED
+// 401 INVALID_CREDENTIALS (also for a deleted account, D-082) | ACCOUNT_LOCKED (detail says until when) | ACCOUNT_DEACTIVATED;
+//     429 TOO_MANY_REQUESTS; 426 UPDATE_REQUIRED
 // A guard with no lot can sign in; every scan answers 409 GUARD_HAS_NO_LOT until an admin sets one.
 
 // POST auth/change-password
@@ -157,7 +164,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 ```
 - Send exactly one of `qr` or `registration` (registration ignores case, spaces and dashes); otherwise `400 VALIDATION_FAILED`.
 - `blockReason.code`: `VEHICLE_NOT_AVAILABLE` (Out: under maintenance or inactive), `LOT_INACTIVE` (your lot is inactive; Out and In).
-- `409 GUARD_HAS_NO_LOT` when the guard has no lot; `404 VEHICLE_NOT_FOUND` for unknown codes; admins get 403 (no scanning, D-021).
+- `409 GUARD_HAS_NO_LOT` when the guard has no lot; `404 VEHICLE_NOT_FOUND` for unknown codes and deleted vehicles (D-082); admins get 403 (no scanning, D-021).
 
 ### 4.3 Vehicles (admin, M2)
 
@@ -167,6 +174,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | GET | `vehicles/{id}` | A | Detail with QR token |
 | POST | `vehicles` | A | Create (QR token generated) |
 | PUT | `vehicles/{id}` | A | Edit details |
+| DELETE | `vehicles/{id}` | A | Delete (D-082) → 204: inactive, no longer counted at its lot, gone from lists and scans; its registration number can be used again. `409 VEHICLE_ON_TRIP` while out on a trip. Audited as `Delete` |
 | PUT | `vehicles/{id}/status` | A | `{ "status": "UnderMaintenance", "rowVersion" }` (Available, Inactive, UnderMaintenance; `Active` → 400). `409 STATUS_CHANGE_NOT_ALLOWED` while on a trip (D-043) |
 | PUT | `vehicles/{id}/location` | A | `{ "lotId": 3, "rowVersion" }`: place at an active lot, e.g. to resolve "Not at a lot". `409 VEHICLE_NOT_AVAILABLE` while on a trip |
 | PUT | `vehicles/{id}/photo` | A | Multipart `file`, ≤ 20 MB, JPEG/PNG |
@@ -181,12 +189,15 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 { "id": 12, "registrationNumber": "D 01423", "categoryId": 1, "category": "Truck", "vehicleTypeId": 2,
   "type": "Garbage truck", "brand": "Isuzu", "model": "NPR", "colour": "White", "photoUrl": null,
   "status": "Available", "currentLot": { "id": 3, "code": "AQD", "name": "Al Qusais Depot" },
-  "isNotAtLot": false, "qrToken": "q8Jd0…", "createdAtUtc": "…", "updatedAtUtc": "…", "rowVersion": "AAAAAAAAB9E=" }
+  "isNotAtLot": false,
+  "lastOutAtUtc": "…",   // start of its latest trip; null = never out (D-083)
+  "lastInAtUtc": "…",    // end of its latest ended trip; null = never back
+  "qrToken": "q8Jd0…", "createdAtUtc": "…", "updatedAtUtc": "…", "rowVersion": "AAAAAAAAB9E=" }
 // 409 DUPLICATE_VALUE (registrationNumber); 400 for an unknown or inactive type, or an unknown or inactive lot
 // PUT vehicles/{id}: same fields without lotId and status, plus rowVersion
 
 // GET vehicles/{id}/history → Page of
-{ "atUtc": "…", "endedAtUtc": "…", "kind": "Trip",   // or an audit action: Create, Update, StatusChange, LocationResolve
+{ "atUtc": "…", "endedAtUtc": "…", "kind": "Trip",   // or an audit action: Create, Update, StatusChange, LocationResolve, Delete
   "description": "Out from Karama Lot by Ravi Sharma (moved from Al Qusais Lot) · in at Jebel Ali Lot by Omar Rashid",
   "durationSeconds": 5400, "tripId": 501 }           // trips only; a running trip counts up to now
 
@@ -200,6 +211,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | GET | `vehicle-categories?includeInactive=` | A,G | Categories with their types |
 | POST | `vehicle-categories` | A | `{ "name": "Truck" }` |
 | PUT | `vehicle-categories/{id}` | A | `{ "name": "…", "isActive": true }` |
+| DELETE | `vehicle-categories/{id}` | A | Delete (D-082) → 204: the category and its types become inactive and leave every list and picker, and lots drop the capacities set for its types; the name can be used again. `409 CATEGORY_IN_USE` while any vehicle (not deleted) has one of its types. Its types then answer 404 to `PUT vehicle-types/{id}` and 400 on `vehicleTypeId` |
 | POST | `vehicle-categories/{id}/types` | A | `{ "name": "Garbage truck" }` |
 | PUT | `vehicle-types/{id}` | A | `{ "name": "…", "isActive": true }` |
 
@@ -213,6 +225,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | POST | `lots` | A | Create |
 | PUT | `lots/{id}` | A | Edit, including capacities and baselines (`typeCapacities` replaces the whole list), plus `rowVersion` |
 | PUT | `lots/{id}/status` | A | `{ "isActive": false, "rowVersion" }`. Guards of an inactive lot can't scan (`LOT_INACTIVE`) |
+| DELETE | `lots/{id}` | A | Delete (D-082) → 204: inactive and gone from every list and picker; its code can be used again; trips that started or ended there keep its name. `409 LOT_IN_USE` while vehicles are recorded there or guards (active or not) work there: move them first |
 
 ```jsonc
 // POST lots
@@ -232,6 +245,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | POST | `guards` | A | Create; returns the generated Guard ID |
 | PUT | `guards/{id}` | A | Edit name, mobile, email, lot, plus `rowVersion` |
 | PUT | `guards/{id}/status` | A | `{ "isActive": false, "rowVersion" }` → Guard; deactivation ends sessions and unlinks phones at once (AUTH-07) |
+| DELETE | `guards/{id}` | A | Delete (D-082) → 204: signed out everywhere, phones unlinked, lot cleared; sign-in answers as for an unknown ID. Their trips keep their name. The Guard ID is never reused |
 | POST | `guards/{id}/reset-password` | A | `{ "newPassword": "…" }` (8–128 characters) → 204; unlocks the account and ends its sessions |
 | PUT | `guards/{id}/photo` | A | Multipart field `file`, JPEG or PNG ≤ 20 MB → Guard |
 | DELETE | `guards/{id}/photo` | A | Removes the photo (D-068) → Guard |
@@ -261,11 +275,12 @@ A guard's trips: `GET trips?guardId={id}` (§4.9).
 | POST | `admins` | A | `{ "fullName", "mobile", "email", "password" }` → `ADM2600002` |
 | PUT | `admins/{id}` | A | Edit name, mobile, email, plus `rowVersion` |
 | PUT | `admins/{id}/status` | A | `{ "isActive", "rowVersion" }` → Admin; not yourself (`CANNOT_DEACTIVATE_SELF`) |
+| DELETE | `admins/{id}` | A | Delete (D-082) → 204, like a guard's. Not yourself (`409 CANNOT_DELETE_SELF`) or the last active admin (`409 LAST_ADMIN`) |
 | POST | `admins/{id}/reset-password` | A | AUTH-05 → 204 |
 
 ### 4.9 Trips (D-072, D-073)
 
-A trip is one vehicle's time out: a guard scans it **Out** at their lot and signs; **any guard** scans it **In** at their own lot, or an admin ends it (D-063). No driver is recorded. A guard can have any number of open trips.
+A trip is one vehicle's time out: a guard scans it **Out** at their lot (no signature since D-086); **any guard** scans it **In** at their own lot, or an admin ends it (D-063). No driver is recorded. A guard can have any number of open trips.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
@@ -279,13 +294,14 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
 
 ```jsonc
 // POST trips
-{ "vehicleQrToken": "q8Jd0…",   // or "vehicleRegistration": "D 01423" (exactly one)
-  "signaturePngBase64": "iVBORw0KGgo…" }   // the guard's signature; "data:image/png;base64,…" also accepted
+{ "vehicleQrToken": "q8Jd0…" }   // or "vehicleRegistration": "D 01423" (exactly one)
+// Optional (D-086): "signaturePngBase64": "iVBORw0KGgo…". DM 3.0 sends none; DM Guard 2.0.x still sends the guard's
+//   signature ("data:image/png;base64,…" also accepted), which is then checked and stored. Missing or empty = no signature.
 // 201 → TripDetail. The origin is the guard's lot. A vehicle recorded at another lot, or not at a lot, is moved
 //   there first: movedToOrigin true, movedFromLot = where it was (null = not at a lot).
 // 409 GUARD_HAS_NO_LOT | LOT_INACTIVE (your lot) | VEHICLE_NOT_AVAILABLE (already out, under maintenance, inactive);
-// 404 VEHICLE_NOT_FOUND; 400 VALIDATION_FAILED (vehicle or signature missing),
-//     INVALID_FILE (signature not base64, not a PNG, or over 512 KB)
+// 404 VEHICLE_NOT_FOUND (unknown or deleted); 400 VALIDATION_FAILED (vehicle missing),
+//     INVALID_FILE (a signature was sent but is not base64, not a PNG, or over 512 KB)
 
 // POST trips/{id}/end   (no body)
 // 200 → TripDetail: vehicle Available at the ending guard's lot (returnLot), endedBy = that guard, and
@@ -299,9 +315,9 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
   "isOverdue": false, "nextReminderAtUtc": "…",   // 00:00 GST after the start day, then every 30 min (D-069); null once ended
   "originLot": { /* LotRef: the starting guard's lot */ },
   "movedToOrigin": false, "movedFromLot": null,
-  "startedBy": { /* PersonRef: the guard who scanned it Out and signed */ },
+  "startedBy": { /* PersonRef: the guard who scanned it Out */ },
   "vehicle": { /* VehicleCard */ },
-  "signatureUrl": "/api/v1/files/signatures/….png",   // null only on trips migrated without one
+  "signatureUrl": "/api/v1/files/signatures/….png",   // null when started without a signature (D-086)
   "returnLot": null,                     // where it came back; null while open, or "not at a lot" after an admin end
   "endedBy": null,                       // PersonRef: the guard who scanned it In, or the admin who ended it
   "endedByAdmin": false,
@@ -405,7 +421,7 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
 | GET | `settings` | `{ "guardIdPrefix": "DM", "reminderRepeatMinutes": 30, "minGuardAppVersion": "2.0.0" \| null, "minAdminAppVersion": "2.0.0" \| null, "rowVersion" }` |
 | PUT | `settings` | `{ "guardIdPrefix": "DM", "minGuardAppVersion", "minAdminAppVersion", "rowVersion" }`. Prefix 1–5 letters, not `ADM` (`INVALID_ID_PREFIX`); repeat fixed at 30 (D-045); the first reminder is at midnight GST after the start day (D-069). Minimums (D-058): `major.minor.patch` or null (none); a new value must be a version some app of that kind has reported, and the admin minimum can't be above the caller's own `X-App-Version` (both `VALIDATION_FAILED` on the field). Applies at once |
 | GET | `settings/app-versions` | D-058: versions in use by active people, newest first, for picking a minimum: `{ "guard": [ { "version": "2.0.0", "people": 5 } ], "guardNotSeen": 1, "admin": [ … ], "adminNotSeen": 0 }`. `…NotSeen` = active people whose app has not reported a version yet (blocked by any minimum) |
-| GET | `audit-logs?userId=&entityType=&entityId=&from=&to=&page=&pageSize=` | AUD-02: `{ items: [ { "id", "atUtc", "user": { "id", "loginId", "fullName" }, "action", "entityType", "entityId", "before": { … }, "after": { … } } ], … }`, newest first. Actions: Create, Update, Delete, Deactivate, Reactivate, StatusChange, LocationResolve, PasswordReset, PasswordChange, TripEnd |
+| GET | `audit-logs?userId=&entityType=&entityId=&from=&to=&page=&pageSize=` | AUD-02: `{ items: [ { "id", "atUtc", "user": { "id", "loginId", "fullName" }, "action", "entityType", "entityId", "before": { … }, "after": { … } } ], … }`, newest first. Actions: Create, Update, Delete (a deleted record, D-082, or a removed per-type lot capacity), Deactivate, Reactivate, StatusChange, LocationResolve, PasswordReset, PasswordChange, TripEnd |
 
 **Minimum app versions (D-058):** a signed-in request whose `X-App-Version` is missing or below the minimum for the caller's app (guards → DM Guard, admins → DM Admin) gets `426 UPDATE_REQUIRED` ("This version of DM Guard (1.2.0) is no longer supported. Install version 2.0.0 or newer from your admin."). Sign-in checks it too, after the password. Open regardless: `auth/logout`, `DELETE devices/push-token`, `files/…`, `/health`. The `GuardRework` migration sets both minimums to 2.0.0 (D-075).
 
@@ -413,7 +429,7 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `files/{kind}/{name}` | A,G | `kind` = `vehicles` \| `staff` (people's photos, guards and admins; segment kept so existing URLs stay valid, D-072) \| `signatures`. Photos: everyone signed in. Signatures: admins, and the guards who can see the trip (who started and signed it, who ended it); anyone else `403 FORBIDDEN` (ARCHITECTURE §11). `Cache-Control: private, max-age=31536000, immutable` |
+| GET | `files/{kind}/{name}` | A,G | `kind` = `vehicles` \| `staff` (people's photos, guards and admins; segment kept so existing URLs stay valid, D-072) \| `signatures`. Photos: everyone signed in. Signatures: admins, and the guards who can see the trip (who started it, who ended it); anyone else `403 FORBIDDEN` (ARCHITECTURE §11). `Cache-Control: private, max-age=31536000, immutable` |
 | GET | `/health` | — | `{ "status": "Healthy", "database": "Healthy" }` (outside `/api/v1`) |
 
 ## 5. Change log
@@ -422,6 +438,7 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot and sign
 |---|---|---|
 | 0.1 | 2026-11-26 | First contract draft (M0) |
 | 0.2 | 2026-11-26 | Approved; cancel / swap-out vehicle rule (D-043) |
+| 2.3 | 2026-12-17 | Release 3.0 (planned as 2.1, D-088). D-082 deletes: `DELETE vehicles/{id}`, `lots/{id}`, `vehicle-categories/{id}`, `guards/{id}`, `admins/{id}` → 204; codes `VEHICLE_ON_TRIP`, `LOT_IN_USE`, `CATEGORY_IN_USE`, `CANNOT_DELETE_SELF`, `LAST_ADMIN`; deleted records leave lists, lookups and sign-in; registration numbers, lot codes and category names reusable. D-083: Vehicle `lastOutAtUtc`, `lastInAtUtc`. D-086: `signaturePngBase64` optional on `POST trips` |
 | 2.2 | 2026-12-10 | D-078: `trips/mine` gains `outToday` and `inToday`; `endedToday` and `recent` kept for DM Guard 2.0.0. D-077: `lots/{id}/vehicles` |
 | 2.1 | 2026-12-09 | D-076: `trips/mine` gains `recent` (the guard's last 5 Outs and Ins) |
 | 2.0 | 2026-12-08 | D-072, D-073, D-075 Guard rework. Role `Staff` → `Guard`: `staff/*` → `guards/*` with `lotId` (no licence number), `auth/me` gains `lot` (trip stats removed), profile stats `started` / `ended`. Lookup returns `direction` (Out/In), `movesToYourLot`, `openTrip`, `yourLot`, `space`. Start: the guard's lot, signature, no destination; `trips/{id}/end` takes no body; `trips/mine` replaces `trips/active`; `GET trips` admin only, `guardId` filter. TripDetail / TripSummary: `vehicle`, `startedBy`, `endedBy`, `movedToOrigin`, `movedFromLot`; status `Cancelled` gone. Removed: transfers, swap, hand-over, cancel, emergency requests, destinations (areas, locations), `staff/{id}/trips`, `reports/staff-hours`, `reports/transfers`, their codes and notification types. Added `GUARD_HAS_NO_LOT`; dashboard `guardsWithoutLot`; parking `trip` replaces `activity`. Notifications: `TripOverdue` (admins), `TripEndedByAdmin`. Settings `guardIdPrefix`, `minGuardAppVersion`; both minimums 2.0.0 |

@@ -15,10 +15,10 @@ using VehicleManagementDM.Api.Features.Vehicles;
 namespace VehicleManagementDM.Api.Features.Trips;
 
 /// <summary>
-/// Trip actions (D-072): a guard scans a vehicle Out at their lot and signs, a guard at any lot scans it In, and an
-/// admin ends a trip that was never scanned In (D-063). Every action runs in one transaction under application locks
-/// on the vehicle and trip, so two phones can never send one vehicle out twice or end one trip twice; the filtered
-/// unique index on open trips is the final guard.
+/// Trip actions (D-072): a guard scans a vehicle Out at their lot (no signature since D-086), a guard at any lot scans
+/// it In, and an admin ends a trip that was never scanned In (D-063). Every action runs in one transaction under
+/// application locks on the vehicle and trip, so two phones can never send one vehicle out twice or end one trip twice;
+/// the filtered unique index on open trips is the final guard.
 /// </summary>
 public sealed class TripService(
     AppDbContext db,
@@ -54,12 +54,13 @@ public sealed class TripService(
     }
 
     /// <summary>
-    /// Out: the vehicle leaves the guard's lot, signed by the guard (D-072). A vehicle recorded at another lot, or at
-    /// none, is first moved to the guard's lot, and the trip records where it was.
+    /// Out: the vehicle leaves the guard's lot (D-072). A vehicle recorded at another lot, or at none, is first moved to
+    /// the guard's lot, and the trip records where it was. No signature is needed (D-086); one sent by an older DM Guard
+    /// is still checked and stored.
     /// </summary>
     public async Task<TripDetailResponse> StartAsync(int guardId, StartTripRequest request, CancellationToken cancellationToken)
     {
-        var signature = DecodeSignature(request.SignaturePngBase64);
+        var signature = string.IsNullOrWhiteSpace(request.SignaturePngBase64) ? null : DecodeSignature(request.SignaturePngBase64);
         var lot = await GuardLotAsync(guardId, cancellationToken);
         ThrowIfBlocked(LotBlock(lot), "Can't start this trip");
         var identified = await FindVehicleAsync(request.VehicleQrToken, request.VehicleRegistration, cancellationToken);
@@ -68,6 +69,11 @@ public sealed class TripService(
         await db.LockAsync(cancellationToken, AppLocks.Vehicle(identified.Id));
 
         var vehicle = await db.Vehicles.SingleAsync(v => v.Id == identified.Id, cancellationToken);
+        if (vehicle.DeletedAtUtc is not null)
+        {
+            throw VehicleNotFound(request.VehicleQrToken); // deleted by an admin while this request waited for the lock (D-082)
+        }
+
         if (await db.Trips.AnyAsync(t => t.VehicleId == vehicle.Id && t.Status == TripStatus.Active, cancellationToken))
         {
             throw new ConflictException(ErrorCodes.VehicleNotAvailable, "Already out", $"{vehicle.RegistrationNumber} is already out on a trip. Scan it again to end that trip.");
@@ -91,13 +97,21 @@ public sealed class TripService(
         vehicle.CurrentLotId = null;
         db.Trips.Add(trip);
 
-        // The signature file only gets its final name once the trip is committed (D-034).
-        await fileStore.SaveAsync(FileKind.Signature, new MemoryStream(signature), async name =>
+        if (signature is null)
         {
-            trip.SignatureFileName = name;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-        }, cancellationToken);
+        }
+        else
+        {
+            // The signature file only gets its final name once the trip is committed (D-034).
+            await fileStore.SaveAsync(FileKind.Signature, new MemoryStream(signature), async name =>
+            {
+                trip.SignatureFileName = name;
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }, cancellationToken);
+        }
 
         return await queries.GetDetailAsync(trip.Id, guardId, viewerIsAdmin: false, null, cancellationToken);
     }
@@ -233,9 +247,13 @@ public sealed class TripService(
             : throw new ConflictException(ErrorCodes.TripNotActive, "Trip already ended", $"This trip with {trip.Vehicle.RegistrationNumber} has already ended.");
     }
 
+    /// <summary>The scanned or typed vehicle; a deleted one (D-082) is unknown.</summary>
     private async Task<Vehicle> FindVehicleAsync(string? qrToken, string? registration, CancellationToken cancellationToken)
     {
-        var vehicles = db.Vehicles.AsNoTracking().Include(v => v.VehicleType).ThenInclude(t => t.Category).Include(v => v.CurrentLot);
+        var vehicles = db.Vehicles.AsNoTracking()
+            .Where(v => v.DeletedAtUtc == null)
+            .Include(v => v.VehicleType).ThenInclude(t => t.Category)
+            .Include(v => v.CurrentLot);
         Vehicle? vehicle;
         if (!string.IsNullOrWhiteSpace(qrToken))
         {
@@ -248,14 +266,16 @@ public sealed class TripService(
             vehicle = key.Length == 0 ? null : await vehicles.SingleOrDefaultAsync(v => v.RegistrationKey == key, cancellationToken);
         }
 
-        return vehicle ?? throw new NotFoundException(
-            !string.IsNullOrWhiteSpace(qrToken) ? "This QR code doesn't belong to any vehicle." : "No vehicle has this registration number.",
-            ErrorCodes.VehicleNotFound);
+        return vehicle ?? throw VehicleNotFound(qrToken);
     }
+
+    private static NotFoundException VehicleNotFound(string? qrToken) => new(
+        !string.IsNullOrWhiteSpace(qrToken) ? "This QR code doesn't belong to any vehicle." : "No vehicle has this registration number.",
+        ErrorCodes.VehicleNotFound);
 
     private async Task<ParkingLot> EnsureActiveLotAsync(int lotId, CancellationToken cancellationToken)
     {
-        var lot = await db.ParkingLots.AsNoTracking().SingleOrDefaultAsync(l => l.Id == lotId, cancellationToken)
+        var lot = await db.ParkingLots.AsNoTracking().SingleOrDefaultAsync(l => l.Id == lotId && l.DeletedAtUtc == null, cancellationToken)
             ?? throw BadRequestException.ForField("vehicleLotId", "This parking lot doesn't exist.");
         ThrowIfBlocked(LotBlock(lot), "Lot inactive");
         return lot;

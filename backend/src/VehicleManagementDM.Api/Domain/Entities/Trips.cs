@@ -3,8 +3,9 @@ using VehicleManagementDM.Api.Domain.Enums;
 namespace VehicleManagementDM.Api.Domain.Entities;
 
 /// <summary>
-/// One vehicle's time outside a lot (D-072, D-073): a guard scans it Out at their lot and signs; a guard at any lot
-/// scans it In, or an admin ends it when it was forgotten (D-063). No driver is recorded. Admin actions are audited.
+/// One vehicle's time outside a lot (D-072, D-073): a guard scans it Out at their lot (signing only before D-086); a
+/// guard at any lot scans it In, or an admin ends it when it was forgotten (D-063). No driver is recorded. Admin
+/// actions are audited.
 /// </summary>
 public class Trip : IAuditable
 {
@@ -31,12 +32,15 @@ public class Trip : IAuditable
 
     public ParkingLot? MovedFromLot { get; set; }
 
-    /// <summary>The guard who scanned the vehicle Out and signed.</summary>
+    /// <summary>The guard who scanned the vehicle Out.</summary>
     public int StartedByUserId { get; set; }
 
     public User StartedBy { get; set; } = null!;
 
-    /// <summary>The starting guard's signature (D-034); null only for trips migrated without one.</summary>
+    /// <summary>
+    /// The starting guard's signature (D-034), when one was sent: only older DM Guard apps sign (D-086). Null for trips
+    /// started without one.
+    /// </summary>
     public string? SignatureFileName { get; set; }
 
     public DateTime StartedAtUtc { get; set; }

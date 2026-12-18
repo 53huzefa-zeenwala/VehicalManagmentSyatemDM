@@ -382,6 +382,10 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -417,7 +421,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique()
-                        .HasDatabaseName("UX_ParkingLots_Code");
+                        .HasDatabaseName("UX_ParkingLots_Code")
+                        .HasFilter("[DeletedAtUtc] IS NULL");
 
                     b.ToTable("ParkingLots", null, t =>
                         {
@@ -570,6 +575,10 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -698,6 +707,10 @@ namespace VehicleManagementDM.Api.Data.Migrations
                     b.Property<int?>("CurrentLotId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -753,7 +766,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
                     b.HasIndex("RegistrationKey")
                         .IsUnique()
-                        .HasDatabaseName("UX_Vehicles_RegistrationKey");
+                        .HasDatabaseName("UX_Vehicles_RegistrationKey")
+                        .HasFilter("[DeletedAtUtc] IS NULL");
 
                     b.HasIndex("Status");
 
@@ -776,6 +790,10 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -792,7 +810,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
                     b.HasIndex("Name")
                         .IsUnique()
-                        .HasDatabaseName("UX_VehicleCategories_Name");
+                        .HasDatabaseName("UX_VehicleCategories_Name")
+                        .HasFilter("[DeletedAtUtc] IS NULL");
 
                     b.ToTable("VehicleCategories", (string)null);
                 });

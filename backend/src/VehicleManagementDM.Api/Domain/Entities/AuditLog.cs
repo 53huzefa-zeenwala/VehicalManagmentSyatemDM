@@ -10,7 +10,7 @@ public class AuditLog
     /// <summary>The admin who made the change.</summary>
     public int UserId { get; set; }
 
-    /// <summary>Create, Update, Deactivate, Reactivate, StatusChange, PasswordReset, LocationResolve, Delete.</summary>
+    /// <summary>Create, Update, Deactivate, Reactivate, StatusChange, PasswordReset, LocationResolve, Delete (soft delete, D-082, or a removed join row).</summary>
     public string Action { get; set; } = string.Empty;
 
     public string EntityType { get; set; } = string.Empty;

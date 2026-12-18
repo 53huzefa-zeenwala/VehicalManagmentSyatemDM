@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Time;
 using VehicleManagementDM.Api.Domain.Enums;
@@ -125,6 +126,26 @@ public sealed class TripStartTests(ApiFactory factory)
         // A colleague who scans it In can open the trip, signature included.
         (await world.EndAsync(trip.Id, colleague)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.OK, (await colleague.GetAsync(trip.SignatureUrl)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_trip_starts_without_a_signature()
+    {
+        var world = await TripWorld.CreateAsync(factory);
+        var unsigned = await world.AnotherVehicleAsync();
+
+        var withoutField = await world.Guard.PostAsJsonAsync("/api/v1/trips", new { vehicleQrToken = world.Vehicle.QrToken });
+        var empty = await world.Guard.PostAsJsonAsync("/api/v1/trips", new { vehicleQrToken = unsigned.QrToken, signaturePngBase64 = "" });
+
+        foreach (var response in new[] { withoutField, empty })
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var trip = await ApiAssert.OkAsync<TripDetailResponse>(response);
+            Assert.Equal(TripStatus.Active, trip.Status);
+            Assert.Null(trip.SignatureUrl);
+            var stored = await factory.WithDbAsync((db, _) => db.Trips.Where(t => t.Id == trip.Id).Select(t => t.SignatureFileName).SingleAsync());
+            Assert.Null(stored);
+        }
     }
 
     [Fact]

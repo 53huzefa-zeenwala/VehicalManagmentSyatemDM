@@ -7,11 +7,13 @@ import '../time/gst.dart';
 import 'flow.dart';
 import 'widgets.dart';
 
-/// Read-only trip card (G-05 detail, A-04): vehicle, out from where and by whom, in to where, times, signature.
+/// Read-only trip card (G-05 detail, A-04): vehicle, out from where and by whom, in to where, times, and the guard's
+/// signature on trips from before D-086 when [showSignature] (DM Admin only).
 class TripFactsCard extends StatelessWidget {
-  const TripFactsCard({super.key, required this.trip});
+  const TripFactsCard({super.key, required this.trip, this.showSignature = false});
 
   final TripDetail trip;
+  final bool showSignature;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +46,7 @@ class TripFactsCard extends StatelessWidget {
           if (trip.totalSeconds != null) KeyValueRow('Time out', formatDuration(Duration(seconds: trip.totalSeconds!))),
           if (trip.isActive)
             Ticker(builder: (_, now) => KeyValueRow('Out for', formatClock(now.difference(trip.startedAtUtc)))),
-          if (trip.signatureUrl != null) ...[
+          if (showSignature && trip.signatureUrl != null) ...[
             const SizedBox(height: 8),
             Text('Signature', style: context.text.bodySmall),
             const SizedBox(height: 6),

@@ -11,6 +11,9 @@ public class VehicleCategory : IHasTimestamps, IAuditable
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>When an admin deleted it (D-082): hidden from lists, pickers and lookups; history keeps its name.</summary>
+    public DateTime? DeletedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }
@@ -69,6 +72,9 @@ public class Vehicle : IHasTimestamps, IAuditable
 
     public ParkingLot? CurrentLot { get; set; }
 
+    /// <summary>When an admin deleted it (D-082): hidden from lists, pickers and lookups; history keeps its name.</summary>
+    public DateTime? DeletedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }
@@ -104,6 +110,9 @@ public class ParkingLot : IHasTimestamps, IAuditable
     public int BaselineOccupied { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>When an admin deleted it (D-082): hidden from lists, pickers and lookups; history keeps its name.</summary>
+    public DateTime? DeletedAtUtc { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

@@ -95,15 +95,13 @@ class AdminRepos {
   Future<VehicleDetail> vehicle(int id) =>
       _api.get('vehicles/$id', parse: (json) => VehicleDetail.fromJson(asJson(json)));
 
-  /// [lotId] null = "Not at a lot".
+  /// A new vehicle is Available and "Not at a lot"; the admin assigns its lot afterwards (D-084).
   Future<VehicleDetail> createVehicle({
     required String registrationNumber,
     required int vehicleTypeId,
     required String brand,
     required String model,
     required String colour,
-    required int? lotId,
-    required VehicleStatus status,
   }) => _api.post(
     'vehicles',
     body: {
@@ -112,8 +110,6 @@ class AdminRepos {
       'brand': brand.trim(),
       'model': model.trim(),
       'colour': colour.trim(),
-      'lotId': lotId,
-      'status': apiName(status),
     },
     parse: (json) => VehicleDetail.fromJson(asJson(json)),
   );
@@ -167,6 +163,9 @@ class AdminRepos {
     parse: (json) => PagedResult.fromJson(asJson(json), VehicleHistoryEntry.fromJson),
   );
 
+  /// Deletes for good (D-082): gone from every list, kept in trips, reports and the audit log. 409 while it is out on a trip.
+  Future<void> deleteVehicle(int id) => _api.deleteNoContent('vehicles/$id');
+
   /// Label data for 1–500 vehicles (D-040).
   Future<List<QrLabel>> qrLabels(List<int> vehicleIds) => _api.get(
     'vehicles/qr-labels',
@@ -187,6 +186,9 @@ class AdminRepos {
 
   Future<void> updateCategory(int id, {required String name, required bool isActive}) =>
       _api.put('vehicle-categories/$id', body: {'name': name.trim(), 'isActive': isActive}, parse: (_) {});
+
+  /// Deletes for good (D-082); 409 while it still has vehicles.
+  Future<void> deleteCategory(int id) => _api.deleteNoContent('vehicle-categories/$id');
 
   Future<void> createType(int categoryId, String name) =>
       _api.post('vehicle-categories/$categoryId/types', body: {'name': name.trim()}, parse: (_) {});
@@ -212,6 +214,9 @@ class AdminRepos {
           body: {...input.toJson(), 'rowVersion': rowVersion},
           parse: (json) => Lot.fromJson(asJson(json)),
         );
+
+  /// Deletes for good (D-082); 409 while vehicles are parked there or guards work there.
+  Future<void> deleteLot(int id) => _api.deleteNoContent('lots/$id');
 
   Future<Lot> setLotActive(int id, {required bool isActive, required String rowVersion}) => _api.put(
     'lots/$id/status',
@@ -269,6 +274,9 @@ class AdminRepos {
   );
 
   /// Deactivating ends the person's sessions at once (AUTH-07).
+  /// Deletes for good (D-082); signed out at once.
+  Future<void> deleteGuard(int id) => _api.deleteNoContent('guards/$id');
+
   Future<Guard> setGuardActive(int id, {required bool isActive, required String rowVersion}) => _api.put(
     'guards/$id/status',
     body: {'isActive': isActive, 'rowVersion': rowVersion},
@@ -339,6 +347,9 @@ class AdminRepos {
   );
 
   /// Not allowed on yourself (CANNOT_DEACTIVATE_SELF).
+  /// Deletes for good (D-082); signed out at once; 409 for yourself or the last admin.
+  Future<void> deleteAdmin(int id) => _api.deleteNoContent('admins/$id');
+
   Future<AdminAccount> setAdminActive(int id, {required bool isActive, required String rowVersion}) => _api.put(
     'admins/$id/status',
     body: {'isActive': isActive, 'rowVersion': rowVersion},

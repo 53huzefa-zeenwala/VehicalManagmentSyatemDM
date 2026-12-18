@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Auth;
+using VehicleManagementDM.Api.Common.Database;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Paging;
 using VehicleManagementDM.Api.Common.Storage;
@@ -13,13 +14,15 @@ using VehicleManagementDM.Api.Features.Lots.Dtos;
 namespace VehicleManagementDM.Api.Features.Accounts;
 
 /// <summary>
-/// Guard and admin accounts (STF-01..02, AUTH-03..07, D-072). Records are deactivated, never deleted (BR-08).
-/// Deactivation and password resets rotate the security stamp, which ends every session at once (AUTH-07).
+/// Guard and admin accounts (STF-01..02, AUTH-03..07, D-072). Deleted accounts (D-082) keep their row, so trips and the
+/// audit log still name them, but are left out of everything here. Deactivation, deletion and password resets rotate
+/// the security stamp, which ends every session at once (AUTH-07).
 /// </summary>
 public sealed class AccountService(
     AppDbContext db,
     LoginIdGenerator loginIdGenerator,
-    FileStore fileStore)
+    FileStore fileStore,
+    TimeProvider timeProvider)
 {
     private static readonly Expression<Func<User, GuardResponse>> ToGuard = u => new GuardResponse(
         u.Id,
@@ -48,7 +51,7 @@ public sealed class AccountService(
 
     public Task<PagedResult<GuardResponse>> ListGuardsAsync(GuardQuery query, CancellationToken cancellationToken)
     {
-        var guards = db.Users.AsNoTracking().Where(u => u.Role == UserRole.Guard);
+        var guards = db.Users.AsNoTracking().Where(u => u.Role == UserRole.Guard && u.DeletedAtUtc == null);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var text = query.Search.Trim();
@@ -69,7 +72,7 @@ public sealed class AccountService(
     }
 
     public async Task<GuardResponse> GetGuardAsync(int id, CancellationToken cancellationToken) =>
-        await db.Users.AsNoTracking().Where(u => u.Id == id && u.Role == UserRole.Guard).Select(ToGuard).SingleOrDefaultAsync(cancellationToken)
+        await db.Users.AsNoTracking().Where(u => u.Id == id && u.Role == UserRole.Guard && u.DeletedAtUtc == null).Select(ToGuard).SingleOrDefaultAsync(cancellationToken)
         ?? throw new NotFoundException("Guard not found.");
 
     public async Task<GuardResponse> CreateGuardAsync(CreateGuardRequest request, CancellationToken cancellationToken)
@@ -92,10 +95,14 @@ public sealed class AccountService(
     // ----- Admins -----
 
     public async Task<IReadOnlyList<AdminResponse>> ListAdminsAsync(CancellationToken cancellationToken) =>
-        await db.Users.AsNoTracking().Where(u => u.Role == UserRole.Admin).OrderBy(u => u.FullName).Select(ToAdmin).ToListAsync(cancellationToken);
+        await db.Users.AsNoTracking()
+            .Where(u => u.Role == UserRole.Admin && u.DeletedAtUtc == null)
+            .OrderBy(u => u.FullName)
+            .Select(ToAdmin)
+            .ToListAsync(cancellationToken);
 
     public async Task<AdminResponse> GetAdminAsync(int id, CancellationToken cancellationToken) =>
-        await db.Users.AsNoTracking().Where(u => u.Id == id && u.Role == UserRole.Admin).Select(ToAdmin).SingleOrDefaultAsync(cancellationToken)
+        await db.Users.AsNoTracking().Where(u => u.Id == id && u.Role == UserRole.Admin && u.DeletedAtUtc == null).Select(ToAdmin).SingleOrDefaultAsync(cancellationToken)
         ?? throw new NotFoundException("Admin not found.");
 
     public async Task<AdminResponse> CreateAdminAsync(CreateAdminRequest request, CancellationToken cancellationToken)
@@ -135,6 +142,44 @@ public sealed class AccountService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes an account (D-082): it can't sign in (as if it never existed), is signed out everywhere, its phones stop
+    /// getting push, and a guard leaves their lot. Admins can't delete themselves or the last active admin; admin deletes
+    /// take one lock, so two admins deleting each other at the same moment can't both succeed.
+    /// </summary>
+    public async Task DeleteAsync(int id, UserRole role, int actingUserId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (role == UserRole.Admin)
+        {
+            await db.LockAsync(cancellationToken, AppLocks.AdminAccounts);
+        }
+
+        var user = await FindAsync(id, role, cancellationToken);
+        if (id == actingUserId)
+        {
+            throw new ConflictException(ErrorCodes.CannotDeleteSelf, "Not allowed", "You can't delete your own account.");
+        }
+
+        if (role == UserRole.Admin
+            && user.IsActive
+            && !await db.Users.AnyAsync(u => u.Role == UserRole.Admin && u.IsActive && u.DeletedAtUtc == null && u.Id != id, cancellationToken))
+        {
+            throw new ConflictException(
+                ErrorCodes.LastAdmin,
+                "Last admin",
+                $"{user.FullName} is the last active admin. Add or reactivate another admin first.");
+        }
+
+        user.DeletedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        user.IsActive = false;
+        user.LotId = null;
+        user.SecurityStamp = User.NewSecurityStamp();
+        await ForgetPhonesAsync(user.Id, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>Sets a new password, unlocks the account and ends its sessions (AUTH-05, AUTH-07).</summary>
@@ -227,7 +272,7 @@ public sealed class AccountService(
         ?? throw new NotFoundException("Account not found.");
 
     private async Task<User> FindAsync(int id, UserRole role, CancellationToken cancellationToken) =>
-        await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.Role == role, cancellationToken)
+        await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.Role == role && u.DeletedAtUtc == null, cancellationToken)
         ?? throw new NotFoundException(role == UserRole.Guard ? "Guard not found." : "Admin not found.");
 
     /// <summary>Issues the login ID and saves the account in one transaction (D-011, D-037).</summary>
@@ -257,7 +302,10 @@ public sealed class AccountService(
             return;
         }
 
-        var lotActive = await db.ParkingLots.Where(l => l.Id == request.LotId).Select(l => (bool?)l.IsActive).SingleOrDefaultAsync(cancellationToken);
+        var lotActive = await db.ParkingLots
+            .Where(l => l.Id == request.LotId && l.DeletedAtUtc == null)
+            .Select(l => (bool?)l.IsActive)
+            .SingleOrDefaultAsync(cancellationToken);
         if (lotActive != true)
         {
             throw BadRequestException.ForField("lotId", lotActive is null ? "This parking lot doesn't exist." : "This parking lot is inactive. Pick an active one.");

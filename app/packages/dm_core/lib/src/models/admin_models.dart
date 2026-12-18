@@ -22,6 +22,8 @@ class VehicleDetail {
     required this.rowVersion,
     this.photoUrl,
     this.currentLot,
+    this.lastOutAtUtc,
+    this.lastInAtUtc,
     this.createdAtUtc,
     this.updatedAtUtc,
   });
@@ -41,6 +43,8 @@ class VehicleDetail {
     currentLot: LotRef.maybe(json['currentLot']),
     isNotAtLot: boolean(json, 'isNotAtLot'),
     qrToken: str(json, 'qrToken'),
+    lastOutAtUtc: utcOrNull(json, 'lastOutAtUtc'),
+    lastInAtUtc: utcOrNull(json, 'lastInAtUtc'),
     createdAtUtc: utcOrNull(json, 'createdAtUtc'),
     updatedAtUtc: utcOrNull(json, 'updatedAtUtc'),
     rowVersion: str(json, 'rowVersion'),
@@ -64,6 +68,10 @@ class VehicleDetail {
   /// Left somewhere other than a lot; an admin places it at a lot (VEH-05).
   final bool isNotAtLot;
   final String qrToken;
+
+  /// Start of its latest trip and end of its latest ended trip (D-083); null if it has none.
+  final DateTime? lastOutAtUtc;
+  final DateTime? lastInAtUtc;
   final DateTime? createdAtUtc;
   final DateTime? updatedAtUtc;
   final String rowVersion;
@@ -531,7 +539,8 @@ class Dashboard {
   final List<LotFill> lotFill;
 }
 
-/// How full one lot is now (D-070). [occupied] can be above [capacity]; [capacity] is 0 when no spaces are set.
+/// Spaces taken at one lot now, shown as counts (D-085). [occupied] can be above [capacity]; [capacity] is 0 when no
+/// spaces are set.
 class LotFill {
   const LotFill({required this.lotId, required this.name, required this.occupied, required this.capacity});
 
@@ -546,9 +555,6 @@ class LotFill {
   final String name;
   final int occupied;
   final int capacity;
-
-  /// Occupied ÷ capacity (above 1 when over capacity); null when the lot has no spaces set.
-  double? get ratio => capacity <= 0 ? null : occupied / capacity;
 
   bool get isOverCapacity => capacity > 0 && occupied > capacity;
 }

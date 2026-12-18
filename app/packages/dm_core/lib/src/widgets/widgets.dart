@@ -125,32 +125,6 @@ class IconTile extends StatelessWidget {
   }
 }
 
-/// Colour for how full a lot is (D-070): primary (green) below 70 %, warn (amber) from 70 %, danger (red) from 90 %
-/// or when full. [ratio] is occupied ÷ capacity and may be above 1.
-Color fillColor(DmColors c, double ratio, {bool isFull = false}) =>
-    isFull || ratio >= .9 ? c.danger : (ratio >= .7 ? c.warn : c.primary);
-
-/// "72%" for a fill ratio, rounded to the nearest whole percent.
-String fillPercent(double ratio) => '${(ratio * 100).round()}%';
-
-/// 8 px capacity bar, coloured by [fillColor].
-class CapacityBar extends StatelessWidget {
-  const CapacityBar({super.key, required this.fill, this.isFull = false});
-
-  final double fill;
-  final bool isFull;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dm;
-    final color = fillColor(c, fill, isFull: isFull);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: LinearProgressIndicator(value: fill.clamp(0, 1), minHeight: 8, color: color, backgroundColor: c.sunken),
-    );
-  }
-}
-
 /// Label on the left, bold value on the right.
 class KeyValueRow extends StatelessWidget {
   const KeyValueRow(this.label, this.value, {super.key, this.trailing});

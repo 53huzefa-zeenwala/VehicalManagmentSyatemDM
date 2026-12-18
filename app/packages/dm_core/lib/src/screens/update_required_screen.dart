@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../config/app_config.dart';
-import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 
@@ -34,9 +33,7 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
   Widget build(BuildContext context) {
     final c = context.dm;
     final session = ref.watch(sessionProvider);
-    final isAdmin = ref.watch(appRoleProvider) == UserRole.admin;
-    final app = isAdmin ? 'DM Admin' : 'DM Guard';
-    final message = session is UpdateRequired ? session.message : 'This version of $app is no longer supported.';
+    final message = session is UpdateRequired ? session.message : 'This version of DM is no longer supported.';
     return Scaffold(
       body: DecoratedBox(
         decoration: BoxDecoration(gradient: c.hero),
@@ -70,15 +67,13 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  isAdmin
-                      ? 'Install the new version of $app, then open it again.'
-                      : 'Ask your admin for the new version of $app, install it, then open it again.',
+                  'Install the new version of DM (staff: ask your admin for it), then open it again.',
                   textAlign: TextAlign.center,
                   style: dmStyle(13.5, FontWeight.w500, color: Colors.white70),
                 ),
                 const Spacer(),
                 Text(
-                  'Installed: $app ${AppConfig.appVersion}',
+                  'Installed: DM ${AppConfig.appVersion}',
                   textAlign: TextAlign.center,
                   style: dmStyle(12.5, FontWeight.w600, color: Colors.white70),
                 ),

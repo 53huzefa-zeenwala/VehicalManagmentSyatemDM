@@ -1,4 +1,4 @@
-# Pub workspace for the mobile apps (D-053): one shared core package, one folder per app.
+# Pub workspace for the mobile app (D-088): one shared core package and the single DM app.
 name: dm_workspace
 publish_to: none
 
@@ -7,8 +7,7 @@ environment:
 
 workspace:
   - packages/dm_core
-  - apps/staff
-  - apps/admin
+  - apps/dm
 
 dev_dependencies:
   flutter_lints: ^5.0.0

@@ -4,6 +4,12 @@ using VehicleManagementDM.Api.Domain.Entities;
 
 namespace VehicleManagementDM.Api.Data.Configurations;
 
+/// <summary>Filter for unique indexes that hold among records not deleted (D-082).</summary>
+internal static class IndexFilters
+{
+    public const string NotDeleted = "[DeletedAtUtc] IS NULL";
+}
+
 internal sealed class VehicleCategoryConfiguration : IEntityTypeConfiguration<VehicleCategory>
 {
     public const string NameIndex = "UX_VehicleCategories_Name";
@@ -12,7 +18,7 @@ internal sealed class VehicleCategoryConfiguration : IEntityTypeConfiguration<Ve
     {
         builder.ToTable("VehicleCategories");
         builder.Property(c => c.Name).HasMaxLength(60);
-        builder.HasIndex(c => c.Name).IsUnique().HasDatabaseName(NameIndex);
+        builder.HasIndex(c => c.Name).IsUnique().HasFilter(IndexFilters.NotDeleted).HasDatabaseName(NameIndex); // a deleted name can be reused (D-082)
         builder.HasMany(c => c.Types).WithOne(t => t.Category).HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.NoAction);
     }
 }
@@ -46,7 +52,7 @@ internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
         builder.Property(v => v.QrToken).HasMaxLength(22).IsUnicode(false).IsFixedLength();
         builder.Property(v => v.RowVersion).IsRowVersion();
 
-        builder.HasIndex(v => v.RegistrationKey).IsUnique().HasDatabaseName(RegistrationIndex);
+        builder.HasIndex(v => v.RegistrationKey).IsUnique().HasFilter(IndexFilters.NotDeleted).HasDatabaseName(RegistrationIndex); // reusable after a delete (D-082)
         builder.HasIndex(v => v.QrToken).IsUnique().HasDatabaseName(QrTokenIndex);
         builder.HasIndex(v => new { v.CurrentLotId, v.VehicleTypeId });
         builder.HasIndex(v => v.Status);
@@ -76,7 +82,7 @@ internal sealed class ParkingLotConfiguration : IEntityTypeConfiguration<Parking
         builder.Property(l => l.ClosesAt).HasPrecision(0);
         builder.Property(l => l.RowVersion).IsRowVersion();
 
-        builder.HasIndex(l => l.Code).IsUnique().HasDatabaseName(CodeIndex);
+        builder.HasIndex(l => l.Code).IsUnique().HasFilter(IndexFilters.NotDeleted).HasDatabaseName(CodeIndex); // reusable after a delete (D-082)
         builder.HasMany(l => l.TypeCapacities).WithOne().HasForeignKey(c => c.LotId).OnDelete(DeleteBehavior.Cascade);
     }
 }

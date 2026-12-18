@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Emerald Ops colour tokens (D-017), copied from prototype/ui-mock/styles.css. Read with `context.dm`.
+/// Navy Signal colour tokens (D-089, after the client's mockup; replaces Emerald Ops D-017). Navy is the brand and the
+/// text/icon colour on light surfaces; yellow ([accent]) is the main action: filled buttons, selected toggles, the
+/// scan button. In dark, [primary] is yellow so links and icons stay readable on navy. Read with `context.dm`.
 @immutable
 class DmColors extends ThemeExtension<DmColors> {
   const DmColors({
@@ -36,24 +38,24 @@ class DmColors extends ThemeExtension<DmColors> {
   });
 
   static const light = DmColors(
-    bg: Color(0xFFF3F6F5),
+    bg: Color(0xFFEEF1F7),
     surface: Color(0xFFFFFFFF),
-    surface2: Color(0xFFEEF3F1),
-    sunken: Color(0xFFE8EFEC),
-    border: Color(0xFFE1E8E5),
-    text: Color(0xFF0D1B1E),
-    text2: Color(0xFF4B5B5F),
-    text3: Color(0xFF5F6F73),
-    primary: Color(0xFF0B7A62),
+    surface2: Color(0xFFE9EEF9),
+    sunken: Color(0xFFE2E7F2),
+    border: Color(0xFFDCE2EE),
+    text: Color(0xFF1B2033),
+    text2: Color(0xFF4A5168),
+    text3: Color(0xFF5F6780),
+    primary: Color(0xFF262C45),
     onPrimary: Color(0xFFFFFFFF),
-    pDeep: Color(0xFF06503F),
-    pEnd: Color(0xFF0C7F64),
-    pSoft: Color(0xFFDFF3EC),
-    onPSoft: Color(0xFF075A48),
-    accent: Color(0xFFFFB020),
-    onAccent: Color(0xFF2B1B00),
-    aSoft: Color(0xFFFFF1D6),
-    aText: Color(0xFF8A4B00),
+    pDeep: Color(0xFF1C2134),
+    pEnd: Color(0xFF353D5E),
+    pSoft: Color(0xFFE6EBF8),
+    onPSoft: Color(0xFF262C45),
+    accent: Color(0xFFFFD60A),
+    onAccent: Color(0xFF1B2033),
+    aSoft: Color(0xFFFFF4C2),
+    aText: Color(0xFF6E5200),
     danger: Color(0xFFD92D20),
     dText: Color(0xFFB42318),
     dSoft: Color(0xFFFDE7E5),
@@ -61,41 +63,41 @@ class DmColors extends ThemeExtension<DmColors> {
     wSoft: Color(0xFFFEF0C7),
     info: Color(0xFF175CD3),
     iSoft: Color(0xFFDCEBFF),
-    neuText: Color(0xFF4B5B5F),
-    neuSoft: Color(0xFFE8EFEC),
+    neuText: Color(0xFF4A5168),
+    neuSoft: Color(0xFFE6EAF2),
     chrome: Color(0xFFFFFFFF),
     isDark: false,
   );
 
   static const dark = DmColors(
-    bg: Color(0xFF0A1214),
-    surface: Color(0xFF111C1F),
-    surface2: Color(0xFF172529),
-    sunken: Color(0xFF0E181B),
-    border: Color(0xFF223337),
-    text: Color(0xFFECF3F1),
-    text2: Color(0xFFA7B8B5),
-    text3: Color(0xFF82938F),
-    primary: Color(0xFF34D3A6),
-    onPrimary: Color(0xFF022A20),
-    pDeep: Color(0xFF0C3B31),
-    pEnd: Color(0xFF11684F),
-    pSoft: Color(0xFF12352D),
-    onPSoft: Color(0xFF7BE8C6),
-    accent: Color(0xFFFFB020),
-    onAccent: Color(0xFF2B1B00),
-    aSoft: Color(0xFF3A2A0D),
-    aText: Color(0xFFFFC65C),
+    bg: Color(0xFF1C2134),
+    surface: Color(0xFF262C42),
+    surface2: Color(0xFF30374F),
+    sunken: Color(0xFF171B2B),
+    border: Color(0xFF3A425C),
+    text: Color(0xFFF2F4FA),
+    text2: Color(0xFFB4BBD0),
+    text3: Color(0xFF8E96AE),
+    primary: Color(0xFFFFD60A),
+    onPrimary: Color(0xFF1B2033),
+    pDeep: Color(0xFF151927),
+    pEnd: Color(0xFF2B3250),
+    pSoft: Color(0xFF3A3A2A),
+    onPSoft: Color(0xFFFFE266),
+    accent: Color(0xFFFFD60A),
+    onAccent: Color(0xFF1B2033),
+    aSoft: Color(0xFF3D3615),
+    aText: Color(0xFFFFE266),
     danger: Color(0xFFF04438),
     dText: Color(0xFFFF8A80),
-    dSoft: Color(0xFF3D1715),
+    dSoft: Color(0xFF3D1A22),
     warn: Color(0xFFFF9A4D),
-    wSoft: Color(0xFF3B210F),
+    wSoft: Color(0xFF3B2618),
     info: Color(0xFF84ADFF),
-    iSoft: Color(0xFF142A4D),
-    neuText: Color(0xFFA7B8B5),
-    neuSoft: Color(0xFF1C2B2F),
-    chrome: Color(0xFF111C1F),
+    iSoft: Color(0xFF1E2E55),
+    neuText: Color(0xFFB4BBD0),
+    neuSoft: Color(0xFF30374F),
+    chrome: Color(0xFF262C42),
     isDark: true,
   );
 
@@ -114,7 +116,7 @@ class DmColors extends ThemeExtension<DmColors> {
   final Color pSoft;
   final Color onPSoft;
 
-  /// Amber means "live" only (active trip bar, live badges); never text on light surfaces.
+  /// Yellow: the main action (D-089). Never text on light surfaces; use [onAccent] on it.
   final Color accent;
   final Color onAccent;
   final Color aSoft;
@@ -149,7 +151,7 @@ class DmColors extends ThemeExtension<DmColors> {
 
   List<BoxShadow> get primaryGlow => [
     BoxShadow(
-      color: isDark ? const Color(0x7334D3A6) : const Color(0x8C0B7A62),
+      color: isDark ? const Color(0x59FFD60A) : const Color(0x73262C45),
       blurRadius: 24,
       spreadRadius: isDark ? -12 : -10,
       offset: const Offset(0, 10),

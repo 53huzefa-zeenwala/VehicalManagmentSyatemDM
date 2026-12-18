@@ -38,8 +38,9 @@ final class UpdateRequired extends SessionState {
   final String message;
 }
 
-/// The role this app is for (D-053); each app overrides it.
-final appRoleProvider = Provider<UserRole>((ref) => throw UnimplementedError('appRoleProvider must be overridden'));
+/// Staff or Admin, picked on the sign-in screen (D-088). Sign-in is refused when the account's role differs (the
+/// server still checks every call); a stored session opens as the account's own role and sets this to it.
+final appRoleProvider = StateProvider<UserRole>((ref) => UserRole.guard);
 
 /// Sign-in state for the whole app. The session itself is the API's HttpOnly cookie, kept by the API client.
 class SessionController extends Notifier<SessionState> {
@@ -73,10 +74,10 @@ class SessionController extends Notifier<SessionState> {
     await restore();
   }
 
-  /// On start-up: a stored cookie that is still valid signs the user straight in.
+  /// On start-up: a stored cookie that is still valid signs the user straight in, as their own role.
   Future<void> restore() async {
     try {
-      state = await _accept(await _repos.me());
+      state = _signedIn(await _repos.me());
     } on ApiException catch (error) {
       if (error.isUpdateRequired) {
         state = UpdateRequired(error.detail);
@@ -90,10 +91,21 @@ class SessionController extends Notifier<SessionState> {
   /// Throws [ApiException] for wrong ID/password, lockout, deactivated, or connection problems.
   Future<void> login(String loginId, String password) async {
     final me = await _repos.login(loginId, password);
-    state = await _accept(me);
-    if (state is SignedOut) {
-      throw ApiException(status: 403, code: 'WRONG_APP', title: 'Wrong app', detail: (state as SignedOut).message!);
+    final chosen = ref.read(appRoleProvider);
+    if (me.role != chosen) {
+      // Signed in on the server, but as the other role: end that session and say which toggle to use.
+      await _repos.logout().catchError((Object _) {});
+      await ref.read(apiClientProvider).clearSession();
+      throw ApiException(
+        status: 403,
+        code: 'WRONG_ROLE',
+        title: 'Wrong sign-in type',
+        detail: me.role == UserRole.admin
+            ? 'This is an admin account. Choose Admin above, then sign in.'
+            : 'This is a staff account. Choose Staff above, then sign in.',
+      );
     }
+    state = _signedIn(me);
   }
 
   /// Reloads the profile (name, this month's totals, active-trip flag).
@@ -101,7 +113,7 @@ class SessionController extends Notifier<SessionState> {
     if (state is! SignedIn) {
       return;
     }
-    state = await _accept(await _repos.me());
+    state = _signedIn(await _repos.me());
   }
 
   Future<void> logout() async {
@@ -116,18 +128,10 @@ class SessionController extends Notifier<SessionState> {
     state = const SignedOut();
   }
 
-  Future<SessionState> _accept(Me me) async {
-    final role = ref.read(appRoleProvider);
-    if (me.role == role) {
-      return SignedIn(me);
-    }
-    await _repos.logout().catchError((Object _) {});
-    await ref.read(apiClientProvider).clearSession();
-    return SignedOut(
-      message: role == UserRole.guard
-          ? 'This app is for guards. Admins use the DM Admin app.'
-          : 'This app is for admins. Guards use the DM Guard app.',
-    );
+  /// Signed in as [me]; the sign-in toggle follows, so it shows their side after they sign out.
+  SessionState _signedIn(Me me) {
+    ref.read(appRoleProvider.notifier).state = me.role;
+    return SignedIn(me);
   }
 
   /// The server ended a live session (expired, password changed elsewhere, deactivated). Ignored while the app is

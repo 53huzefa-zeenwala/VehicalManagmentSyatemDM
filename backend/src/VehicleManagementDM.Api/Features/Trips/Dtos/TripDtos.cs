@@ -16,9 +16,11 @@ public sealed class StartTripRequest : IValidatableObject
     [StringLength(30, ErrorMessage = "The registration number can have at most 30 characters.")]
     public string? VehicleRegistration { get; init; }
 
-    /// <summary>The guard's signature as a base64 PNG (a "data:image/png;base64," prefix is allowed).</summary>
-    [Required(ErrorMessage = "Sign to confirm the vehicle is going out.")]
-    public string SignaturePngBase64 { get; init; } = string.Empty;
+    /// <summary>
+    /// Optional since D-086 (DM Guard no longer asks for one): the guard's signature as a base64 PNG (a
+    /// "data:image/png;base64," prefix is allowed). Older DM Guard 2.0.x apps still send it; it is then checked and kept.
+    /// </summary>
+    public string? SignaturePngBase64 { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

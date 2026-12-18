@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Paging;
 using VehicleManagementDM.Api.Domain.Enums;
+using VehicleManagementDM.Api.Features.Trips.Dtos;
 using VehicleManagementDM.Api.Features.Vehicles.Dtos;
 using VehicleManagementDM.Api.Tests.Files;
 using VehicleManagementDM.Api.Tests.Infrastructure;
@@ -74,6 +75,27 @@ public sealed class VehicleTests(ApiFactory factory)
 
         var body = await ApiAssert.ErrorAsync(response, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed);
         Assert.Contains("vehicleTypeId", body.Errors!.Keys);
+    }
+
+    [Fact]
+    public async Task List_and_detail_show_the_last_Out_and_In_times()
+    {
+        var world = await TripWorld.CreateAsync(factory);
+        var fresh = await world.AdminVehicleAsync(world.Vehicle.Id);
+        var first = await world.StartedTripAsync();
+        var ended = await ApiAssert.OkAsync<TripDetailResponse>(await world.EndAsync(first.Id));
+        var second = await world.StartedTripAsync();
+
+        var detail = await world.AdminVehicleAsync(world.Vehicle.Id);
+        var listed = await ApiAssert.OkAsync<PagedResult<VehicleResponse>>(await world.Admin.GetAsync($"/api/v1/vehicles?typeId={world.Type.Id}"));
+        var raw = await world.Admin.GetStringAsync($"/api/v1/vehicles/{world.Vehicle.Id}");
+
+        Assert.Equal((null, null), (fresh.LastOutAtUtc, fresh.LastInAtUtc));
+        Assert.Equal((second.StartedAtUtc, ended.EndedAtUtc), (detail.LastOutAtUtc, detail.LastInAtUtc));
+        var row = Assert.Single(listed.Items, v => v.Id == world.Vehicle.Id);
+        Assert.Equal((second.StartedAtUtc, ended.EndedAtUtc), (row.LastOutAtUtc, row.LastInAtUtc));
+        Assert.Contains("\"lastOutAtUtc\":", raw);
+        Assert.Contains("\"lastInAtUtc\":", raw);
     }
 
     [Fact]

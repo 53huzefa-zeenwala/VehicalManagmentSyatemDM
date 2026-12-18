@@ -1,20 +1,24 @@
 # Development Roadmap
 
-Phase order approved in D-005. Updated 2026-11-22.
+Phase order approved in D-005. Updated 2026-12-17.
 
 | # | Phase | Status | Deliverables | Blocked by |
 |---|---|---|---|---|
 | 0 | Requirement clarification | ✅ Done (2026-11-22) | `OPEN_QUESTIONS.md`, decisions D-001 to D-012 | — |
 | 1 | Product understanding and business analysis | ✅ Done (2026-11-22, D-013) | `REQUIREMENTS.md` v1.0 | — |
 | 2 | UX research and information architecture | ✅ Approved (D-014, 2026-11-27) | `docs/ux/UX_ARCHITECTURE.md` (navigation, sitemap, journeys, screen inventory, states, patterns) · `docs/ux/wireframes.html` (39 low-fi frames) | Approval of D-014 (UX-01 to UX-11) |
-| 3 | UI design system | ✅ Approved (D-017, 2026-11-27) | `docs/design/DESIGN_SYSTEM.md` v1.0 "Emerald Ops" · `docs/design/mockups/UI_Mockups_v1.pdf` (24 screens × light and dark + alternative palettes) · dummy app `prototype/ui-mock` · `tools/render_mockups.py`. v0.1 "Fleet Signage" rejected (D-015). Updated 2026-11-23 for D-020 to D-023 (24 screens, attendance removed) | Approval of D-014, D-017 |
+| 3 | UI design system | ✅ Approved (D-017, 2026-11-27) | `docs/design/DESIGN_SYSTEM.md` v1.0 "Emerald Ops" · `docs/design/mockups/UI_Mockups_v1.pdf` (24 screens × light and dark + alternative palettes) · dummy app `prototype/ui-mock` · `tools/render_mockups.py`. v0.1 "Fleet Signage" rejected (D-015). Updated 2026-11-23 for D-020 to D-023 (24 screens, attendance removed). **Superseded 2026-12-17 by D-089 "Navy Signal"** (client mockup look, built straight into the app; tokens in `dm_core` `tokens.dart`; no PDF review, D-088) | Approval of D-014, D-017 |
 | 4 | High-fidelity UI | ⬜ Pending | Every screen, every state, both themes | Phase 3; OI-04 (app name/logo) |
 | 5 | Technical architecture | 🟡 Backend part approved (`ARCHITECTURE.md` v0.3, D-033–D-042) | `ARCHITECTURE.md` | Phase 4; OI-01 (scale), OI-06 (hosting) |
 | 6 | Database design | ✅ v0.2 approved (D-043) | `DATABASE_DESIGN.md` | — |
 | 7 | Backend (.NET 8, D-008, D-028) | ✅ Built and tested (M1–M6, 2026-11-27); deployment pending (`DEPLOYMENT.md`) | API, tests, `API_DOCUMENTATION.md` | Owner's coding instructions; OI-12 (which DB and login); OI-09 (.NET version risk); OI-02, OI-03 |
-| 8 | Flutter apps | 🟡 v2.0.0 (Guard rework, D-072) built 2026-12-08: DM Guard (replaces DM Staff) and DM Admin; 87 tests across the workspace. Phone test of 2.0.0 pending | `app/` workspace: `dm_core` + `apps/staff` (DM Guard) + `apps/admin` (D-053–D-057, D-072) | Admin phone test; live-server check of both apps |
+| 8 | Flutter app | 🟡 v2.0.x live (DM Guard, DM Admin). **3.0.0** built 2026-12-17: one **DM** app (D-088), Navy Signal look (D-089), 2.1 changes D-082–D-087; 96 Flutter tests (DM 45, dm_core 51). Not released; phone check pending | `app/` workspace: `dm_core` + `apps/dm` (`lib/guard`, `lib/admin`) (D-055, D-088) | Phone check of 3.0.0; release (`DEPLOYMENT.md`, "Release 3.0.0") |
 | 9 | Testing and QA | ⬜ Pending | Test plans and reports | Phase 8 |
 | 10 | Deployment and production readiness | ⬜ Pending | Runbooks, monitoring, backups | Phase 9; OI-05, OI-06 |
+
+## v3.0 One app, new look (owner, 2026-12-17)
+
+Decisions D-082 to D-089 (client change list of 2026-12-17). Release 2.1 (D-082–D-087: deletes kept in history, last Out / In, simpler add vehicle and single-vehicle QR label, no fill %, no guard signature, 1.5 s steady QR read) was planned first; the owner folded it into 3.0 to save time (D-088). 3.0 merges DM Guard and DM Admin into one **DM** app (Staff / Admin toggle at sign-in, app ID `com.dm.vms.staff`, 3.0.0+3000) with the client mockup's navy + yellow look (D-089). Built 2026-12-17: API with migration `SoftDelete` (163 backend tests), DM 3.0.0 (45 tests), dm_core (51). Release: back up, deploy the API, hand out DM, admins remove DM Admin (`DEPLOYMENT.md`, "Release 3.0.0").
 
 ## v2.0 Guard rework (owner, 2026-12-08)
 
@@ -35,7 +39,8 @@ Approved decisions D-059 to D-065. Done so far: Firebase project and app registr
 
 ## Next actions
 
-000. **v2.0.0 (D-072–D-075):** built and tested 2026-12-08. Next: phone test of DM Guard and DM Admin 2.0.0 against a local API; then back up, deploy, hand out both APKs and set each guard's lot (`DEPLOYMENT.md`, "Release v2.0.0"). Give the old test drivers (now guards with no lot) a lot, or deactivate them.
+0000. **3.0.0 (D-082–D-089):** built and tested 2026-12-17, not released. Next: phone check of DM 3.0.0 (guard and admin sides) with screenshots; then back up, deploy the API, hand out DM to guards and admins, admins uninstall DM Admin, then set both minimums to 3.0.0 (`DEPLOYMENT.md`, "Release 3.0.0").
+000. **v2.0.0 (D-072–D-075):** built and tested 2026-12-08, **deployed 2026-12-09** (`docs/KNOWLEDGE_BASE.md` §12). Was next: phone test of DM Guard and DM Admin 2.0.0 against a local API; then back up, deploy, hand out both APKs and set each guard's lot (`DEPLOYMENT.md`, "Release v2.0.0"). Give the old test drivers (now guards with no lot) a lot, or deactivate them.
 00. **v1.1 (D-061–D-066):** all 6 parts built 2026-12-05; DM Staff 1.1.0 (+2005), DM Admin 1.1.0 (+4). Next: back up the database, place the Firebase key, deploy the API, hand out both APKs, test both apps against the live server, then set both minimums to 1.1.0 (`DEPLOYMENT.md` §4, "Release v1.1"). Owner to confirm what counts as an admin's activity on profiles (D-066).
 0. **API (D-027–D-048):** all milestones M0–M6 done 2026-11-27 (105 tests). D-048 approved. **Deployed 2026-11-27** to IIS on the app server, port 8445 (D-050, D-052): health OK, JSON errors verified. Remaining: first admin, restart/sign-in check, backups. Deploy with `DEPLOYMENT.md` (IIS, 8.0.18, port 8445 per D-050; own SQL login OI-12, data folders, backups). Flutter started (D-054): see item 1.
 1. **Staff app (D-053–D-055):** first cut built 2026-11-27 (`app/apps/staff`) and **tested on a phone** against a local API: every staff flow works after 7 fixes (CHANGELOG). 19 tests pass. Next: you sign in on the phone against the live server.

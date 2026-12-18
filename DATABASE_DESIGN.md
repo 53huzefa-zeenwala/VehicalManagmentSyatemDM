@@ -1,8 +1,8 @@
 # Database Design
 
-**Version:** 2.0 · **Date:** 2026-12-08 · **Status:** Approved (D-043); Guard rework D-072, D-073, D-075. **Implemented:** all tables below, built by the EF Core migrations in `backend/src/VehicleManagementDM.Api/Data/Migrations`; latest `GuardRework` (§8).
+**Version:** 2.1 · **Date:** 2026-12-17 · **Status:** Approved (D-043); Guard rework D-072, D-073, D-075; soft delete D-082. **Implemented:** all tables below, built by the EF Core migrations in `backend/src/VehicleManagementDM.Api/Data/Migrations`; latest `SoftDelete` (§9).
 **Database:** a new SQL Server database for this app only (D-029), SQL Server 2019 Express on the server (10 GB limit). Schema created and changed only by EF Core code-first migrations, applied at API startup (D-030).
-**Sources:** `REQUIREMENTS.md` v1.1, `PROJECT_DECISIONS.md` up to D-075, `ARCHITECTURE.md`.
+**Sources:** `REQUIREMENTS.md` v1.1, `PROJECT_DECISIONS.md` up to D-086, `ARCHITECTURE.md`.
 
 Every item is approved: from a requirement or decision, or proposed by me and accepted by the owner (D-043, later decisions as cited). Section numbers stay stable (code comments cite them); gaps are tables removed by D-047 and D-072/D-073.
 
@@ -17,7 +17,7 @@ Every item is approved: from a requirement or decision, or proposed by me and ac
 | Times | `datetime2(3)`, always UTC, column names end in `Utc` (BR-01). Lot opening hours: `time(0)`, local GST |
 | Enums | Stored as strings (`varchar(30)`) so the data reads clearly in SQL and reports |
 | Text | `nvarchar` for names and free text (Arabic-ready); `varchar` for codes, tokens and file names |
-| Deletion | Business records are never deleted (BR-08): they are deactivated (`IsActive = 0`), and foreign keys are `ON DELETE NO ACTION`. Exceptions: `ErrorLogs` (30-day retention), `DeviceTokens`, per-type lot capacities removed on a lot edit, and the one-off `GuardRework` migration (§8) |
+| Deletion | Business records are never deleted (BR-08): they are deactivated (`IsActive = 0`), and foreign keys are `ON DELETE NO ACTION`. Vehicles, lots, categories and accounts (admins and guards) an admin "deletes" are **soft-deleted** instead (D-082, replaces BR-08 for these five): `DeletedAtUtc` is set and the row stays, so trips, reports and the audit log keep their names; the API leaves them out of every list and lookup (explicit `DeletedAtUtc IS NULL` filters, no global query filter). Rows really deleted: `ErrorLogs` (30-day retention), `DeviceTokens`, per-type lot capacities removed on a lot edit or with their category, and the one-off `GuardRework` migration (§8) |
 | Concurrency | `RowVersion rowversion` on Users, Vehicles, ParkingLots, Trips, AppSettings. A lost race returns `409 CONCURRENCY_CONFLICT` |
 | Timestamps | Master-data tables have `CreatedAtUtc` and `UpdatedAtUtc`, set by an EF interceptor. Who changed what is in `AuditLogs` |
 | Collation | Server default, case-insensitive. Login IDs and registration keys are additionally stored upper-case |
@@ -49,7 +49,7 @@ erDiagram
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | Id | int identity | | PK |
-| LoginId | varchar(20) | | Unique (`UX_Users_LoginId`). `DM2600042` (guard, D-011) or `ADM2600001` (admin, D-037). Stored upper-case |
+| LoginId | varchar(20) | | Unique (`UX_Users_LoginId`), deleted accounts included: IDs are never reused. `DM2600042` (guard, D-011) or `ADM2600001` (admin, D-037). Stored upper-case |
 | Role | varchar(30) | | `Admin` or `Guard` |
 | FullName | nvarchar(100) | | |
 | Mobile | varchar(20) | | E.164 style, e.g. `+971501234567` |
@@ -57,10 +57,11 @@ erDiagram
 | LotId | int | ✓ | FK ParkingLots. The guard's lot, set by an admin; every Out and In they record happens there (D-072). Null for admins, and for a guard whose lot isn't set yet (can sign in, can't scan) |
 | PhotoFileName | varchar(40) | ✓ | API-generated name only (D-034) |
 | Password | nvarchar(128) | | Plain text, by owner decision (D-051). Compared in code, case-sensitive |
-| SecurityStamp | char(32) | | Rotated on deactivate, password reset or change; every session checks it (AUTH-07) |
+| SecurityStamp | char(32) | | Rotated on deactivate, delete, password reset or change; every session checks it (AUTH-07) |
 | FailedLoginCount | int | | Reset on success |
 | LockoutEndUtc | datetime2(3) | ✓ | 5 failures → now + 15 min (AUTH-08) |
 | IsActive | bit | | |
+| DeletedAtUtc | datetime2(3) | ✓ | Set when an admin deletes the account (D-082); also inactive, `LotId` cleared, phones unlinked. Can't sign in (answers as an unknown ID) |
 | CreatedAtUtc, UpdatedAtUtc | datetime2(3) | | |
 | RowVersion | rowversion | | |
 
@@ -80,7 +81,7 @@ ID = prefix + last two digits of the **GST** year at creation + `LastNumber` pad
 
 | Table | Columns |
 |---|---|
-| VehicleCategories | Id, Name nvarchar(60) **unique**, IsActive, timestamps |
+| VehicleCategories | Id, Name nvarchar(60) **unique among not deleted** (`UX_VehicleCategories_Name`, filtered `[DeletedAtUtc] IS NULL`), IsActive, DeletedAtUtc datetime2(3) null (D-082: deleting also deactivates its types and removes lots' capacities for them), timestamps |
 | VehicleTypes | Id, CategoryId (FK), Name nvarchar(60), IsActive, timestamps. **Unique** (CategoryId, Name) |
 
 ### 3.5 Vehicles (VEH-02..05, QR-01)
@@ -89,7 +90,7 @@ ID = prefix + last two digits of the **GST** year at creation + `LastNumber` pad
 |---|---|---|---|
 | Id | int identity | | PK |
 | RegistrationNumber | nvarchar(30) | | As displayed, e.g. `D 01423` |
-| RegistrationKey | varchar(30) | | **Unique.** Upper-case, spaces and dashes removed; used for typed lookup (QR-05) |
+| RegistrationKey | varchar(30) | | **Unique among not deleted** (`UX_Vehicles_RegistrationKey`, filtered `[DeletedAtUtc] IS NULL`, D-082). Upper-case, spaces and dashes removed; used for typed lookup (QR-05) |
 | VehicleTypeId | int | | FK |
 | Brand | nvarchar(60) | | |
 | Model | nvarchar(60) | | |
@@ -98,6 +99,7 @@ ID = prefix + last two digits of the **GST** year at creation + `LastNumber` pad
 | QrToken | char(22) | | **Unique.** 16 random bytes, base64url. Holds no data (QR-01); reprints reuse it (QR-04) |
 | Status | varchar(30) | | `Available`, `Active` (out on a trip; set only by trips), `Inactive`, `UnderMaintenance` (VEH-03) |
 | CurrentLotId | int | ✓ | FK ParkingLots. See §4 |
+| DeletedAtUtc | datetime2(3) | ✓ | Set when an admin deletes it (D-082); also `Inactive` and not at a lot. Not while on a trip |
 | CreatedAtUtc, UpdatedAtUtc, RowVersion | | | |
 
 Indexes: `Status`; `(CurrentLotId, VehicleTypeId)` for occupancy.
@@ -107,7 +109,7 @@ Indexes: `Status`; `(CurrentLotId, VehicleTypeId)` for occupancy.
 | Column (ParkingLots) | Type | Null | Notes |
 |---|---|---|---|
 | Id | int identity | | |
-| Code | varchar(20) | | **Unique** |
+| Code | varchar(20) | | **Unique among not deleted** (`UX_ParkingLots_Code`, filtered `[DeletedAtUtc] IS NULL`, D-082) |
 | Name | nvarchar(100) | | |
 | Address | nvarchar(300) | | |
 | ContactName | nvarchar(100) | | |
@@ -117,6 +119,7 @@ Indexes: `Status`; `(CurrentLotId, VehicleTypeId)` for occupancy.
 | TotalCapacity | int | | ≥ 0 |
 | BaselineOccupied | int | | Spaces taken by vehicles outside the system (LOT-02), ≥ 0 |
 | IsActive | bit | | Inactive lots can't be used: their guards can't scan, admins can't place vehicles there or give them to a guard (LOT-07) |
+| DeletedAtUtc | datetime2(3) | ✓ | Set when an admin deletes it (D-082); also inactive. Not while vehicles are recorded there or guards are assigned |
 | CreatedAtUtc, UpdatedAtUtc, RowVersion | | | |
 
 No coordinates (D-056: no map in v1).
@@ -129,7 +132,7 @@ No coordinates (D-056: no map in v1).
 
 ### 3.8 Trips (TRP, D-072, D-073)
 
-One vehicle's time outside a lot: a guard scans it Out at their lot and signs; a guard at any lot scans it In, or an admin ends it (D-063). One vehicle and one starting guard per trip; no driver is recorded.
+One vehicle's time outside a lot: a guard scans it Out at their lot (signing only before D-086); a guard at any lot scans it In, or an admin ends it (D-063). One vehicle and one starting guard per trip; no driver is recorded.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
@@ -139,8 +142,8 @@ One vehicle's time outside a lot: a guard scans it Out at their lot and signs; a
 | OriginLotId | int | | FK ParkingLots. The starting guard's lot |
 | MovedToOrigin | bit | | The vehicle wasn't recorded at the origin lot at the start, so it was moved there first (D-072) |
 | MovedFromLotId | int | ✓ | FK ParkingLots. Where it was recorded before the move; null = not at a lot (or not moved) |
-| StartedByUserId | int | | FK Users. The guard who scanned it Out and signed |
-| SignatureFileName | varchar(40) | ✓ | The starting guard's signature (TRP-01, D-034); null only on trips migrated without one |
+| StartedByUserId | int | | FK Users. The guard who scanned it Out |
+| SignatureFileName | varchar(40) | ✓ | The starting guard's signature (TRP-01, D-034), only when one was sent: DM Guard 2.0.x signs, DM 3.0 doesn't (D-086). Null otherwise |
 | StartedAtUtc | datetime2(3) | | Server time |
 | EndedAtUtc | datetime2(3) | ✓ | |
 | EndedByUserId | int | ✓ | FK Users. The guard who scanned it In, or the admin who ended it (D-063) |
@@ -193,7 +196,7 @@ Phones that receive a person's push notifications. Migration `DeviceTokens`.
 | Token | varchar(512) | FCM registration token, **unique** (`UX_DeviceTokens_Token`): one phone belongs to whoever signed in on it last |
 | CreatedAtUtc, LastSeenAtUtc | datetime2(3) | First registration; latest registration (each sign-in and app start) |
 
-Deleted at sign-out, when Firebase says the token is no longer valid, and when the account is deactivated or its password reset or changed. Index on `UserId`.
+Deleted at sign-out, when Firebase says the token is no longer valid, and when the account is deactivated, deleted (D-082) or its password reset or changed. Index on `UserId`.
 
 ### 3.13 AuditLogs (AUD-01)
 
@@ -202,7 +205,7 @@ Deleted at sign-out, when Firebase says the token is no longer valid, and when t
 | Id | bigint identity | |
 | AtUtc | datetime2(3) | |
 | UserId | int | Admin who acted |
-| Action | varchar(40) | `Create`, `Update`, `Delete` (join rows, e.g. a removed per-type lot capacity), `Deactivate`, `Reactivate`, `StatusChange`, `LocationResolve`, `PasswordReset` (another account), `PasswordChange` (own), `TripEnd` (an admin ended a trip, D-063) |
+| Action | varchar(40) | `Create`, `Update`, `Delete` (a soft delete, D-082, or a removed join row, e.g. a per-type lot capacity), `Deactivate`, `Reactivate`, `StatusChange`, `LocationResolve`, `PasswordReset` (another account), `PasswordChange` (own), `TripEnd` (an admin ended a trip, D-063) |
 | EntityType | varchar(40) | e.g. `Vehicle` |
 | EntityId | int | |
 | BeforeJson, AfterJson | nvarchar(max), null | Changed fields only. Passwords and security stamps are never written |
@@ -263,6 +266,7 @@ One column, `Vehicles.CurrentLotId`, drives both "where is it" and lot occupancy
 | Admin ends a trip (D-063) | `Available` | Lot chosen by the admin, or `null` = Not at a lot |
 | Admin places a vehicle | Unchanged | Lot chosen by the admin (not while `Active`) |
 | Admin status change | Admin's choice (not while `Active`, D-043 Q4) | Unchanged |
+| Admin deletes it (D-082) | `Inactive` (not while `Active`) | `null`: no longer counted anywhere |
 
 - **Not at a lot** = `CurrentLotId IS NULL AND Status <> 'Active'`.
 - **Occupied** (BR-05) for a lot = `BaselineOccupied` + vehicles with `CurrentLotId = lot`. Per type: the type's baseline + its vehicles there. Includes Inactive and Under-maintenance vehicles parked there.
@@ -278,8 +282,9 @@ One column, `Vehicles.CurrentLotId`, drives both "where is it" and lot occupancy
 | Only guards have a lot; scanning needs one (D-072) | `CK_Users_GuardLot`; API → `409 GUARD_HAS_NO_LOT` |
 | Vehicle can go out: not Inactive or Under maintenance; the guard's lot active (BR-04, LOT-07) | API, inside the trip transaction under application locks (`sp_getapplock`) on the vehicle and trip; RowVersion as the final guard |
 | Ended trips name who ended them and when | `CK_Trips_Ended` |
-| Unique registration, login ID, lot code, QR token, names | Unique indexes → `409 DUPLICATE_VALUE` with the field name |
-| Records never deleted (BR-08) | No delete endpoints; `NO ACTION` foreign keys |
+| Unique registration, login ID, lot code, QR token, names | Unique indexes → `409 DUPLICATE_VALUE` with the field name. Registration, lot code and category name only among records not deleted (filtered indexes, D-082) |
+| Records never deleted (BR-08) | Replaced by soft delete for vehicles, lots, categories, admins and guards (D-082): `DELETE` endpoints set `DeletedAtUtc`, rows stay. Other records: no delete endpoints. `NO ACTION` foreign keys |
+| What can be deleted (D-082) | API: a vehicle not on a trip (`409 VEHICLE_ON_TRIP`, under the vehicle's application lock); a lot with no vehicles and no guards (`409 LOT_IN_USE`); a category with no vehicles (`409 CATEGORY_IN_USE`); not your own account (`409 CANNOT_DELETE_SELF`) or the last active admin (`409 LAST_ADMIN`, under one application lock for admin deletes) |
 | Status change and placing only when not on a trip (D-043 Q4) | API → `409 STATUS_CHANGE_NOT_ALLOWED` / `409 VEHICLE_NOT_AVAILABLE` |
 
 ## 6. Seed data (migrations / startup)
@@ -309,3 +314,7 @@ Converts existing data in place; tested against old-shape data (`GuardReworkMigr
 | Deleted | Trip segments, transfers, trip requests, areas, locations; reminder logs of transfers; notifications other than `TripOverdue` and `TripEndedByAdmin` |
 | Kept | Audit rows as written; reminder logs of trips; old swap signature files stay on disk, no longer linked to a trip |
 | Settings | `StaffIdPrefix` → `GuardIdPrefix`, `MinStaffAppVersion` → `MinGuardAppVersion`, `ReminderDelayMinutes` dropped; both minimum app versions set to `2.0.0` |
+
+## 9. Migration `SoftDelete` (D-082)
+
+Adds `DeletedAtUtc datetime2(3) NULL` to `Users`, `VehicleCategories`, `Vehicles` and `ParkingLots`, and recreates `UX_VehicleCategories_Name`, `UX_Vehicles_RegistrationKey` and `UX_ParkingLots_Code` as unique indexes filtered on `[DeletedAtUtc] IS NULL`. No data changes; existing rows stay not deleted. `UX_Users_LoginId` stays unfiltered (login IDs are never reused). `Trips.SignatureFileName` was already nullable, so D-086 needs no schema change.

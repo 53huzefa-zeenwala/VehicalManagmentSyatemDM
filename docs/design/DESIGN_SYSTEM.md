@@ -1,5 +1,7 @@
 # Design System — "Emerald Ops"
 
+> **History (2026-12-17):** superseded by D-089 "Navy Signal" (the client mockup's navy + yellow look), used from release 3.0. This file describes the look of the apps up to 2.0.x and is kept unchanged for history. Current tokens: `app/packages/dm_core/lib/src/theme/tokens.dart`; summary in `docs/KNOWLEDGE_BASE.md` §6.
+
 **Version:** 1.1 · **Date:** 2026-12-08 · **Status:** Approved (D-017); 1.1 updates the signature elements for the Guard rework (D-072).
 **See it:** `docs/design/mockups/UI_Mockups_v2.pdf` (Guard rework screens, light and dark); `UI_Mockups_v1.pdf` (original 24 screens and alternative palettes) kept for history
 **Source of truth for the tokens:** `prototype/ui-mock/styles.css`. Re-render with `python3 -I tools/render_mockups.py`.

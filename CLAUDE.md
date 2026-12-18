@@ -10,15 +10,15 @@
 
 ## Project context
 
-- Product: two mobile apps (Android + iOS), **DM Staff** and **DM Admin**, sharing one core package (D-053, replaces D-007). They run on one centralized backend, API and database. No web portal.
+- Product: one mobile app (Android + iOS), **DM**, for guards and admins: a Staff / Admin toggle at sign-in, each role sees its own screens (D-088, release 3.0; supersedes D-053's two apps, DM Guard and DM Admin). It runs on one centralized backend, API and database. No web portal.
 - Stack: Flutter · ASP.NET Core Web API on .NET 8 (D-008) · Microsoft SQL Server.
 - Source requirements, in priority order:
   1. Approved decisions in `PROJECT_DECISIONS.md`.
   2. `docs/source/client-clarifications-2026-11-18.md`.
   3. `docs/source/requirements-v1-revised.pdf`.
-  4. `docs/source/staff-ui-mockup.pdf` (reference only, don't copy its UI).
-- Palette references: `docs/source/palette/` (superseded; the current colours are D-017 "Emerald Ops").
-- Design reviews are delivered as rendered screenshots in a PDF, not HTML preview pages (D-018).
+  4. `docs/source/staff-ui-mockup.pdf`: its look (navy + yellow) is the app's look since 3.0 (D-089); its features and workflow are not (decisions win).
+- Palette references: `docs/source/palette/` (superseded). Current colours: D-089 "Navy Signal" (`app/packages/dm_core/lib/src/theme/tokens.dart`); D-017 "Emerald Ops" is history.
+- Design reviews are delivered as rendered screenshots in a PDF, not HTML preview pages (D-018). For 3.0 the owner skipped the PDF: the real app is checked with phone screenshots (D-088).
 - Current phase and status: see `DEVELOPMENT_ROADMAP.md` once it exists; until then `PROJECT_OVERVIEW.md` and `OPEN_QUESTIONS.md`.
 
 ## Project files
@@ -33,11 +33,11 @@
 | `docs/ux/wireframes.html` | Low-fi wireframes; screen IDs match `UX_ARCHITECTURE.md` (Phase 2). |
 | `docs/KNOWLEDGE_BASE.md` | **Start here in a new session.** Everything known, current state: context, rules, screens, design, decisions, environment, tooling, history. Keep it updated after every change. |
 | `README.md` | GitHub landing page: what the project is, where to start, how to re-render. |
-| `docs/design/DESIGN_SYSTEM.md` | Design system v1.0 "Emerald Ops" (D-017). |
-| `prototype/ui-mock/` | Dummy app (HTML/CSS) whose screens are rendered for review. `styles.css` holds the design tokens. |
+| `docs/design/DESIGN_SYSTEM.md` | Design system v1.1 "Emerald Ops" (D-017). History: superseded by D-089 "Navy Signal" (tokens in `dm_core` `tokens.dart`). |
+| `prototype/ui-mock/` | Dummy app (HTML/CSS) whose screens were rendered for review (Emerald Ops look; history since D-089). |
 | `tools/seed-test-data.ps1` | Creates TEST master data (categories, lots, destinations, vehicles, staff) through the API as an admin; safe to re-run. |
 | `tools/setup-push.ps1` | Run on the server as admin: installs the Firebase key (locked down), sets `Firebase:ServiceAccountKeyPath`, restarts the API, reports whether push started. |
-| `tools/make_app_icons.py` | Builds both apps' launcher icons, sign-in logos and store icons from `docs/design/brand/logo-*.png` (D-080). |
+| `tools/make_app_icons.py` | Builds the sign-in logos (admin and guard) from `docs/design/brand/logo-*.png` (D-080, D-081). Launcher icons stay the Flutter default. |
 | `tools/render_mockups.py` | Renders the dummy app to PNG (3×) and builds the PDF. Flags: `--check-only`, `--deck-only`. |
 | `docs/design/mockups/` | Rendered PNGs (light, dark) + `UI_Mockups_v2.pdf` (Guard rework, D-072); `UI_Mockups_v1.pdf` kept for history. The review deliverable (D-018). |
 | `docs/design/ui-preview.html` | v0.1 "Fleet Signage" preview. Rejected (D-015); kept for history. |
@@ -47,7 +47,7 @@
 | `DEVELOPMENT_ROADMAP.md` | Phases, status, what is done and what remains. |
 | `CHANGELOG.md` | Notable changes, once code exists. |
 | `DEPLOYMENT.md` | Publishing the API to the server, settings, backups, go-live checklist. |
-| `app/` | Flutter workspace (D-053, D-055): `packages/dm_core` (shared), `apps/staff`, `apps/admin`. Build/run in `README.md`. |
+| `app/` | Flutter workspace (D-055, D-088): `packages/dm_core` (shared) and `apps/dm` (the DM app: `lib/guard`, `lib/admin`). Build/run in `README.md`. |
 | `backend/` | API solution (.NET 8): `src/VehicleManagementDM.Api`, `tests/VehicleManagementDM.Api.Tests`. Setup in `README.md`. |
 
 Create a file only when its phase starts. Do not create documentation without a clear purpose.

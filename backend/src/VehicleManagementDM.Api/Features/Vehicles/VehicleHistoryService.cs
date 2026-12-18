@@ -107,6 +107,8 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
         {
             case "Create":
                 return $"Added by {admin}";
+            case "Delete":
+                return $"Deleted by {admin}";
             case "StatusChange" when status is not null:
                 return $"Status set to {Humanize(status).ToLowerInvariant()} by {admin}";
             case "LocationResolve":
@@ -131,7 +133,7 @@ public sealed class VehicleHistoryService(AppDbContext db, TimeProvider timeProv
 }
 
 /// <summary>
-/// One history line. Kind: Trip, or an audit action (Create, Update, StatusChange, LocationResolve).
+/// One history line. Kind: Trip, or an audit action (Create, Update, StatusChange, LocationResolve, Delete).
 /// </summary>
 public sealed record VehicleHistoryEntry(
     DateTime AtUtc,

@@ -1,4 +1,5 @@
-/* Dummy-app styles for rendering mock-ups. Tokens mirror docs/design/DESIGN_SYSTEM.md v1.0 ("Emerald Ops"). */
+/* Dummy-app styles for rendering mock-ups. Tokens mirror docs/design/DESIGN_SYSTEM.md v1.0 ("Emerald Ops").
+   History: superseded by D-089 "Navy Signal" (release 3.0); the apps' tokens are in dm_core tokens.dart. */
 
 /* ---------- palette: emerald (default) ---------- */
 [data-theme=light]{

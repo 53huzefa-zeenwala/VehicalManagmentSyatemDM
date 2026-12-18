@@ -39,4 +39,13 @@ public sealed class LotsController(LotService lots) : ControllerBase
     [Authorize(Roles = Roles.Admin)]
     public Task<LotResponse> SetStatus(int id, LotStatusRequest request, CancellationToken cancellationToken) =>
         lots.SetStatusAsync(id, request, cancellationToken);
+
+    /// <summary>Deletes the lot (D-082): hidden everywhere, kept in trip history. Not while vehicles or guards are there.</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await lots.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
 }

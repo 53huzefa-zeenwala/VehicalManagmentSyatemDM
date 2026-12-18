@@ -92,6 +92,8 @@ public sealed record VehicleResponse(
     VehicleStatus Status,
     LotRef? CurrentLot,
     bool IsNotAtLot,
+    DateTime? LastOutAtUtc,
+    DateTime? LastInAtUtc,
     string QrToken,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,

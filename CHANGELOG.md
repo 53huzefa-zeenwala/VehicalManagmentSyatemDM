@@ -2,6 +2,28 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 3.0.0 — 2026-12-17 (not yet released): one DM app, "Navy Signal" look, 2.1 changes (D-082–D-089)
+
+Release 2.1 (D-082–D-087) was planned on its own but is folded into 3.0 (owner, D-088): no 2.1 APKs were built.
+
+- **One app (D-088):** `app/apps/staff` (DM Guard) and `app/apps/admin` (DM Admin) merged into `app/apps/dm` (package `dm`; guard screens in `lib/guard`, admin screens in `lib/admin`; `dm_core` still shared). Name **DM**, Android app ID `com.dm.vms.staff` (installs over DM Guard), version **3.0.0+3000**. Admins install DM and remove the old DM Admin (`com.dm.vms.admin`).
+- **Sign-in (D-088):** Staff / Admin toggle (Staff by default). Signing in on the wrong side is refused with `WRONG_ROLE` ("This is an admin account. Choose Admin above…") and the server session is ended. A stored session opens as the account's own role. Quit prompt now "Quit DM?".
+- **Build defines:** `app/dart_defines/dm.json` (and `dm.local.json`; template `dm.example.json`). `staff.*` and `admin.*` removed.
+- **Look, "Navy Signal" (D-089, supersedes Emerald Ops D-017):** navy top bars with centred white titles on every screen (guard tabs titled DM · My trips · Scan · Your lot · Profile); yellow `#FFD60A` for main actions, the selected toggle side, the Scan button and the selected tab; white cards on `#EEF1F7`; navy dark theme with yellow links and icons. Sign-in: navy screen, logo, big "DM", toggle, yellow Sign in. Guard Home: action tiles (Scan vehicle in yellow, My trips, Your lot, Profile) above the lot's spaces and today's Outs and Ins.
+- **Deletes (D-082):** admins delete vehicles, lots, categories, admins and guards. Soft delete: `DeletedAtUtc` set (and inactive); gone from every list, picker, lookup and sign-in; trips, reports and the audit log keep the names; registration numbers, lot codes and category names can be reused. API `DELETE vehicles/{id}`, `lots/{id}`, `vehicle-categories/{id}`, `guards/{id}`, `admins/{id}` → 204; 409 `VEHICLE_ON_TRIP`, `LOT_IN_USE` (vehicles parked or guards assigned), `CATEGORY_IN_USE`, `CANNOT_DELETE_SELF`, `LAST_ADMIN`. A deleted account is signed out everywhere. Migration `20261217151754_SoftDelete`.
+- **Last Out / In (D-083):** vehicles carry `lastOutAtUtc` and `lastInAtUtc`; shown on each vehicle-list row and on vehicle detail.
+- **Add vehicle (D-084):** no Where or Status fields; a new vehicle is Available and "Not at a lot" until **Assign to lot** on its detail. Manage loses the QR Labels item (and bulk print); each vehicle's QR label is at `/vehicles/:id/label` (print, share, save), opened from the vehicle detail or the QR icon on its list row.
+- **No fill percentages (D-085, supersedes D-070 and D-077's per-type bars):** Dashboard, Live → Parking, lot detail and guard lot cards show counts only ("n / N", "n free", "Full", "n over"). API fields kept for older apps.
+- **No guard signature (D-086):** Start trip on Vehicle details starts the trip at once; the sign screen and the `signature` package are gone. `POST trips` `signaturePngBase64` is optional (DM Guard 2.0.x still sends one). Admin trip detail still shows old trips' signatures.
+- **Steady QR read (D-087):** the scanner acts only when the same code is still read after ~1.5 s, with a "Reading… hold steady" ring; a different code restarts it.
+- **Tests:** DM app 45 (`test/guard_test.dart`, `test/admin_test.dart`), dm_core 51, backend 163; all pass.
+
+## 2026-12-17 — DM Guard 2.0.3, DM Admin 2.0.2: launcher icon back to default (D-081)
+
+- **Both apps:** launcher icon is the Flutter default again (owner's request). The sign-in screen keeps the logo.
+- `tools/make_app_icons.py` now builds only the sign-in logos; store icons removed.
+- No API change.
+
 ## 2026-12-11 — DM Guard 2.0.2, DM Admin 2.0.1: app icons and logo (D-080)
 
 - **Both apps:** launcher icon from the owner's logos (DM Admin with the gear, DM Guard without): adaptive icon on white, themed icon on Android 13+, square and round icons on Android 7. The sign-in screen shows the logo.

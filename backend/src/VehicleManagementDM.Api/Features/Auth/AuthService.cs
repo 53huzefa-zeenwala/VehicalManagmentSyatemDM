@@ -31,7 +31,8 @@ public sealed class AuthService(
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var loginId = request.LoginId.Trim().ToUpperInvariant();
 
-        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.LoginId == loginId, cancellationToken);
+        // A deleted account (D-082) answers like an unknown ID, so sign-in never reveals that it existed.
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.LoginId == loginId && u.DeletedAtUtc == null, cancellationToken);
         if (user is null)
         {
             throw InvalidCredentials();

@@ -27,7 +27,7 @@ public sealed class ProfileService(AppDbContext db, TripQueries trips, TimeProvi
     private async Task<ProfileResponse> LoadAsync(int id, UserRole? role, bool withLockout, CancellationToken cancellationToken)
     {
         var user = await db.Users.AsNoTracking()
-            .Where(u => u.Id == id && (role == null || u.Role == role))
+            .Where(u => u.Id == id && u.DeletedAtUtc == null && (role == null || u.Role == role))
             .Select(u => new
             {
                 u.Id,

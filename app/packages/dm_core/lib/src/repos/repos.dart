@@ -53,17 +53,12 @@ class Repos {
     parse: (json) => VehicleLookup.fromJson(asJson(json)),
   );
 
-  /// Sends the vehicle out from the guard's lot (G-03).
-  Future<TripDetail> startTrip({String? vehicleQrToken, String? vehicleRegistration, required String signaturePngBase64}) =>
-      _api.post(
-        'trips',
-        body: {
-          'vehicleQrToken': ?vehicleQrToken,
-          'vehicleRegistration': ?vehicleRegistration,
-          'signaturePngBase64': signaturePngBase64,
-        },
-        parse: (json) => TripDetail.fromJson(asJson(json)),
-      );
+  /// Sends the vehicle out from the guard's lot (G-03); no signature (D-086).
+  Future<TripDetail> startTrip({String? vehicleQrToken, String? vehicleRegistration}) => _api.post(
+    'trips',
+    body: {'vehicleQrToken': ?vehicleQrToken, 'vehicleRegistration': ?vehicleRegistration},
+    parse: (json) => TripDetail.fromJson(asJson(json)),
+  );
 
   /// Brings the vehicle in to the guard's lot (G-04); any guard can end any trip.
   Future<TripDetail> endTrip(int tripId) =>

@@ -1,0 +1,36 @@
+name: dm
+description: DM app for guards and admins (D-088; replaces DM Guard and DM Admin).
+publish_to: none
+# Same Android app ID as DM Guard (com.dm.vms.staff): guards' phones update in place; version codes keep counting up.
+version: 3.0.0+3000
+resolution: workspace
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dm_core:
+    path: ../../packages/dm_core
+  flutter_riverpod: ^2.6.1
+  go_router: ^17.2.3
+  # 7.0.x: later versions pull androidx libraries that need Android Gradle Plugin 8.9+ (toolchain is 8.7.2, D-055).
+  mobile_scanner: ">=7.0.1 <7.1.0"
+  intl: ^0.20.3
+  flutter_svg: ^2.3.0
+  path_provider: ^2.1.5
+  # Admin QR labels (D-040, D-057): QR matrix, print dialog, share sheet, save to the gallery.
+  qr: ^3.0.2
+  pdf: ^3.11.3
+  printing: ^5.14.2
+  share_plus: ^10.1.4
+  gal: ^2.3.1
+  firebase_core: ^5.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

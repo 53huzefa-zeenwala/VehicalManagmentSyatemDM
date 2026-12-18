@@ -41,6 +41,9 @@ public class User : IHasTimestamps, IAuditable
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>When an admin deleted the account (D-082): it can't sign in and is hidden from lists; history keeps its name.</summary>
+    public DateTime? DeletedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }

@@ -169,7 +169,11 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
         var visibleChanges = changed.Where(name => !HiddenProperties.Contains(name)).ToList();
 
         string action;
-        if (visibleChanges.Contains(nameof(User.IsActive)))
+        if (visibleChanges.Contains(nameof(User.DeletedAtUtc)))
+        {
+            action = "Delete"; // soft delete (D-082); it also deactivates, so it is checked first
+        }
+        else if (visibleChanges.Contains(nameof(User.IsActive)))
         {
             action = (bool)entry.Property(nameof(User.IsActive)).CurrentValue! ? "Reactivate" : "Deactivate";
         }

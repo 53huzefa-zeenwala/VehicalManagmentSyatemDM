@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
@@ -18,7 +19,8 @@ TextStyle dmStyle(double size, FontWeight weight, {double? spacing, double? heig
       color: color,
     );
 
-/// Material 3 themes built from the Emerald Ops tokens (D-017), light and dark as complete systems.
+/// Material 3 themes built from the Navy Signal tokens (D-089), light and dark as complete systems: navy top bars with
+/// centred bold titles, yellow filled buttons and selected toggles, white (light) or navy (dark) cards.
 abstract final class AppTheme {
   static ThemeData light() => _build(DmColors.light);
 
@@ -31,9 +33,8 @@ abstract final class AppTheme {
       onPrimary: c.onPrimary,
       primaryContainer: c.pSoft,
       onPrimaryContainer: c.onPSoft,
-      // Amber means "live" only (D-017), so Material's secondary roles stay emerald.
-      secondary: c.primary,
-      onSecondary: c.onPrimary,
+      secondary: c.accent,
+      onSecondary: c.onAccent,
       secondaryContainer: c.pSoft,
       onSecondaryContainer: c.onPSoft,
       tertiary: c.info,
@@ -83,18 +84,20 @@ abstract final class AppTheme {
       fontFamily: dmFontFamily,
       textTheme: text,
       extensions: [c],
+      // Navy bar, white centred title, as in the client's mockup (D-089).
       appBarTheme: AppBarTheme(
-        backgroundColor: c.bg,
-        foregroundColor: c.text,
+        backgroundColor: c.pDeep,
+        foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleTextStyle: dmStyle(18, FontWeight.w700, spacing: -.2, color: c.text),
+        centerTitle: true,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        titleTextStyle: dmStyle(19, FontWeight.w800, spacing: -.2, color: Colors.white),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: c.primary,
-          foregroundColor: c.onPrimary,
+          backgroundColor: c.accent,
+          foregroundColor: c.onAccent,
           disabledBackgroundColor: c.sunken,
           disabledForegroundColor: c.text3,
           minimumSize: const Size.fromHeight(DmSize.buttonHeight),
@@ -132,9 +135,9 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: c.isDark ? c.surface2 : c.surface,
-        selectedColor: c.text,
+        selectedColor: c.accent,
         labelStyle: dmStyle(13.5, FontWeight.w600, color: c.text),
-        secondaryLabelStyle: dmStyle(13.5, FontWeight.w600, color: c.bg),
+        secondaryLabelStyle: dmStyle(13.5, FontWeight.w600, color: c.onAccent),
         side: BorderSide(color: c.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DmSize.rChip)),
         showCheckmark: false,
@@ -162,9 +165,20 @@ abstract final class AppTheme {
           side: WidgetStatePropertyAll(BorderSide(color: c.border)),
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
           backgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? c.text : (c.isDark ? c.surface2 : c.surface),
+            (s) => s.contains(WidgetState.selected) ? c.accent : (c.isDark ? c.surface2 : c.surface),
           ),
-          foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.bg : c.text),
+          foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.onAccent : c.text),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: c.chrome,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: c.accent,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(color: s.contains(WidgetState.selected) ? c.onAccent : c.text3),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => dmStyle(12, FontWeight.w700, color: s.contains(WidgetState.selected) ? c.text : c.text3),
         ),
       ),
       dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),

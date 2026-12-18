@@ -43,6 +43,14 @@ public sealed class AdminsController(AccountService accounts, ProfileService pro
         return await accounts.GetAdminAsync(id, cancellationToken);
     }
 
+    /// <summary>Deletes an admin (D-082): signed out, can't sign in, kept in history. Not yourself or the last active admin.</summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await accounts.DeleteAsync(id, UserRole.Admin, User.GetUserId(), cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{id:int}/reset-password")]
     public async Task<IActionResult> ResetPassword(int id, ResetPasswordRequest request, CancellationToken cancellationToken)
     {

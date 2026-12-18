@@ -10,10 +10,13 @@ using VehicleManagementDM.Api.Features.VehicleCategories;
 
 namespace VehicleManagementDM.Api.Controllers;
 
-/// <summary>Vehicle categories and their types (VEH-01). Admins write; everyone signed in reads.</summary>
+/// <summary>
+/// Vehicle categories and their types (VEH-01). Admins write; everyone signed in reads. Deleted categories (D-082) and
+/// their types are left out of everything here; trips and reports still name them.
+/// </summary>
 [ApiController]
 [Route("api/v1")]
-public sealed class VehicleCategoriesController(AppDbContext db) : ControllerBase
+public sealed class VehicleCategoriesController(AppDbContext db, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Categories with their types. Guards always get active ones only.</summary>
     [HttpGet("vehicle-categories")]
@@ -22,7 +25,7 @@ public sealed class VehicleCategoriesController(AppDbContext db) : ControllerBas
         var showInactive = includeInactive && User.IsInRole(Roles.Admin);
         var categories = await db.VehicleCategories
             .AsNoTracking()
-            .Where(c => showInactive || c.IsActive)
+            .Where(c => c.DeletedAtUtc == null && (showInactive || c.IsActive))
             .OrderBy(c => c.Name)
             .Select(c => new CategoryResponse(
                 c.Id,
@@ -47,8 +50,7 @@ public sealed class VehicleCategoriesController(AppDbContext db) : ControllerBas
     [Authorize(Roles = Roles.Admin)]
     public async Task<CategoryResponse> UpdateCategory(int id, NameAndStatusRequest request, CancellationToken cancellationToken)
     {
-        var category = await db.VehicleCategories.Include(c => c.Types).SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
-            ?? throw new NotFoundException("Category not found.");
+        var category = await FindCategoryAsync(db.VehicleCategories.Include(c => c.Types), id, cancellationToken);
         category.Name = Text.Clean(request.Name);
         category.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
@@ -63,8 +65,7 @@ public sealed class VehicleCategoriesController(AppDbContext db) : ControllerBas
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<TypeResponse>> CreateType(int id, NameRequest request, CancellationToken cancellationToken)
     {
-        var category = await db.VehicleCategories.SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
-            ?? throw new NotFoundException("Category not found.");
+        var category = await FindCategoryAsync(db.VehicleCategories, id, cancellationToken);
         if (!category.IsActive)
         {
             throw BadRequestException.ForField("categoryId", "This category is inactive. Reactivate it before adding types.");
@@ -80,11 +81,42 @@ public sealed class VehicleCategoriesController(AppDbContext db) : ControllerBas
     [Authorize(Roles = Roles.Admin)]
     public async Task<TypeResponse> UpdateType(int id, NameAndStatusRequest request, CancellationToken cancellationToken)
     {
-        var type = await db.VehicleTypes.SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
+        var type = await db.VehicleTypes.SingleOrDefaultAsync(t => t.Id == id && t.Category.DeletedAtUtc == null, cancellationToken)
             ?? throw new NotFoundException("Vehicle type not found.");
         type.Name = Text.Clean(request.Name);
         type.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
         return new TypeResponse(type.Id, type.Name, type.IsActive);
     }
+
+    /// <summary>
+    /// Deletes a category (D-082): it and its types become inactive and leave every list and picker, and lots drop the
+    /// capacities set for its types. Trips keep the names. Not while any vehicle has one of its types.
+    /// </summary>
+    [HttpDelete("vehicle-categories/{id:int}")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> DeleteCategory(int id, CancellationToken cancellationToken)
+    {
+        var category = await FindCategoryAsync(db.VehicleCategories.Include(c => c.Types), id, cancellationToken);
+        var vehicles = await db.Vehicles.CountAsync(v => v.VehicleType.CategoryId == id && v.DeletedAtUtc == null, cancellationToken);
+        if (vehicles > 0)
+        {
+            throw new ConflictException(
+                ErrorCodes.CategoryInUse,
+                "Category in use",
+                $"{category.Name} still has {(vehicles == 1 ? "1 vehicle" : $"{vehicles} vehicles")}. Delete them or change their type first.");
+        }
+
+        category.DeletedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        category.IsActive = false;
+        category.Types.ForEach(t => t.IsActive = false);
+        var typeIds = category.Types.Select(t => t.Id).ToList();
+        db.LotTypeCapacities.RemoveRange(await db.LotTypeCapacities.Where(c => typeIds.Contains(c.VehicleTypeId)).ToListAsync(cancellationToken));
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private static async Task<VehicleCategory> FindCategoryAsync(IQueryable<VehicleCategory> categories, int id, CancellationToken cancellationToken) =>
+        await categories.SingleOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null, cancellationToken)
+        ?? throw new NotFoundException("Category not found.");
 }

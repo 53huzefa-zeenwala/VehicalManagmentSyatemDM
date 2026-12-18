@@ -70,7 +70,7 @@ public sealed class ReportService(
         var live = await tripQueries.LiveAsync(new LiveTripsQuery(), cancellationToken);
         var overdue = live.Where(t => t.IsOverdue).ToList();
 
-        var notAtLot = db.Vehicles.AsNoTracking().Where(v => v.CurrentLotId == null && v.Status != VehicleStatus.Active);
+        var notAtLot = db.Vehicles.AsNoTracking().Where(v => v.CurrentLotId == null && v.Status != VehicleStatus.Active && v.DeletedAtUtc == null);
         var notAtLotCount = await notAtLot.CountAsync(cancellationToken);
         var notAtLotList = await notAtLot
             .OrderBy(v => v.RegistrationKey)
@@ -115,6 +115,7 @@ public sealed class ReportService(
         var now = Now;
         var allLots = await lots.ListAsync(includeInactive: true, cancellationToken);
         var vehicles = await db.Vehicles.AsNoTracking()
+            .Where(v => v.DeletedAtUtc == null)
             .OrderBy(v => v.RegistrationKey)
             .Select(v => new { v.Id, v.RegistrationNumber, Category = v.VehicleType.Category.Name, Type = v.VehicleType.Name, v.Status, v.CurrentLotId })
             .ToListAsync(cancellationToken);

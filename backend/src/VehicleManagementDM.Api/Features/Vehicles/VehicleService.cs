@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using VehicleManagementDM.Api.Common.Database;
 using VehicleManagementDM.Api.Common.Errors;
 using VehicleManagementDM.Api.Common.Paging;
 using VehicleManagementDM.Api.Common.Storage;
@@ -14,12 +15,16 @@ using VehicleManagementDM.Api.Features.Vehicles.Dtos;
 
 namespace VehicleManagementDM.Api.Features.Vehicles;
 
-/// <summary>The vehicle catalogue (VEH-02..04, QR-01..04). Status Active is only ever set by trips.</summary>
-public sealed class VehicleService(AppDbContext db, FileStore fileStore)
+/// <summary>
+/// The vehicle catalogue (VEH-02..04, QR-01..04). Status Active is only ever set by trips. Deleted vehicles (D-082)
+/// are left out of everything here; trips and reports still name them.
+/// </summary>
+public sealed class VehicleService(AppDbContext db, FileStore fileStore, TimeProvider timeProvider)
 {
     public const int MaxQrLabels = 500;
 
-    private static readonly Expression<Func<Vehicle, VehicleResponse>> ToResponse = v => new VehicleResponse(
+    /// <summary>Last Out = start of the vehicle's latest trip, last In = end of its latest ended trip (D-083).</summary>
+    private Expression<Func<Vehicle, VehicleResponse>> ToResponse => v => new VehicleResponse(
         v.Id,
         v.RegistrationNumber,
         v.VehicleType.CategoryId,
@@ -33,6 +38,8 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
         v.Status,
         v.CurrentLot == null ? null : new LotRef(v.CurrentLot.Id, v.CurrentLot.Code, v.CurrentLot.Name),
         v.CurrentLotId == null && v.Status != VehicleStatus.Active,
+        db.Trips.Where(t => t.VehicleId == v.Id).Max(t => (DateTime?)t.StartedAtUtc),
+        db.Trips.Where(t => t.VehicleId == v.Id).Max(t => t.EndedAtUtc),
         v.QrToken,
         v.CreatedAtUtc,
         v.UpdatedAtUtc,
@@ -44,7 +51,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
 
     public Task<PagedResult<VehicleResponse>> ListAsync(VehicleQuery query, CancellationToken cancellationToken)
     {
-        var vehicles = db.Vehicles.AsNoTracking();
+        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.DeletedAtUtc == null);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var key = RegistrationKey(query.Search);
@@ -81,7 +88,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
     }
 
     public async Task<VehicleResponse> GetAsync(int id, CancellationToken cancellationToken) =>
-        await db.Vehicles.AsNoTracking().Where(v => v.Id == id).Select(ToResponse).SingleOrDefaultAsync(cancellationToken)
+        await db.Vehicles.AsNoTracking().Where(v => v.Id == id && v.DeletedAtUtc == null).Select(ToResponse).SingleOrDefaultAsync(cancellationToken)
         ?? throw new NotFoundException("Vehicle not found.");
 
     public async Task<VehicleResponse> CreateAsync(CreateVehicleRequest request, CancellationToken cancellationToken)
@@ -184,6 +191,31 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
         return await GetAsync(id, cancellationToken);
     }
 
+    /// <summary>
+    /// Deletes a vehicle (D-082): inactive, no longer counted at a lot, gone from every list and scan; its trips stay.
+    /// Not while it is out on a trip. Runs under the vehicle's lock, so a guard can't send it out at the same moment.
+    /// </summary>
+    public async Task DeleteAsync(int id, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockAsync(cancellationToken, AppLocks.Vehicle(id));
+        var vehicle = await FindAsync(id, cancellationToken);
+        if (vehicle.Status == VehicleStatus.Active
+            || await db.Trips.AnyAsync(t => t.VehicleId == id && t.Status == TripStatus.Active, cancellationToken))
+        {
+            throw new ConflictException(
+                ErrorCodes.VehicleOnTrip,
+                "Vehicle is out",
+                $"{vehicle.RegistrationNumber} is out on a trip. Delete it after it comes back.");
+        }
+
+        vehicle.DeletedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        vehicle.Status = VehicleStatus.Inactive;
+        vehicle.CurrentLotId = null;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     /// <summary>Label data for the app's QR image / PDF (QR-02, QR-03, D-040).</summary>
     public async Task<IReadOnlyList<QrLabelResponse>> QrLabelsAsync(int[] ids, CancellationToken cancellationToken)
     {
@@ -195,7 +227,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
         var distinct = ids.Distinct().ToList();
         var labels = await db.Vehicles
             .AsNoTracking()
-            .Where(v => distinct.Contains(v.Id))
+            .Where(v => distinct.Contains(v.Id) && v.DeletedAtUtc == null)
             .OrderBy(v => v.RegistrationKey)
             .Select(v => new QrLabelResponse(v.Id, v.QrToken, v.RegistrationNumber, v.VehicleType.Category.Name, v.VehicleType.Name))
             .ToListAsync(cancellationToken);
@@ -208,7 +240,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
     }
 
     private async Task<Vehicle> FindAsync(int id, CancellationToken cancellationToken) =>
-        await db.Vehicles.SingleOrDefaultAsync(v => v.Id == id, cancellationToken)
+        await db.Vehicles.SingleOrDefaultAsync(v => v.Id == id && v.DeletedAtUtc == null, cancellationToken)
         ?? throw new NotFoundException("Vehicle not found.");
 
     private static void Apply(Vehicle vehicle, VehicleRequest request)
@@ -230,7 +262,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
     private async Task EnsureUsableTypeAsync(int typeId, CancellationToken cancellationToken)
     {
         var type = await db.VehicleTypes.AsNoTracking()
-            .Where(t => t.Id == typeId)
+            .Where(t => t.Id == typeId && t.Category.DeletedAtUtc == null)
             .Select(t => new { t.IsActive, CategoryActive = t.Category.IsActive })
             .SingleOrDefaultAsync(cancellationToken);
         if (type is null)
@@ -246,7 +278,10 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore)
 
     private async Task EnsureActiveLotAsync(int lotId, CancellationToken cancellationToken)
     {
-        var isActive = await db.ParkingLots.AsNoTracking().Where(l => l.Id == lotId).Select(l => (bool?)l.IsActive).SingleOrDefaultAsync(cancellationToken);
+        var isActive = await db.ParkingLots.AsNoTracking()
+            .Where(l => l.Id == lotId && l.DeletedAtUtc == null)
+            .Select(l => (bool?)l.IsActive)
+            .SingleOrDefaultAsync(cancellationToken);
         if (isActive is null)
         {
             throw BadRequestException.ForField("lotId", "This parking lot doesn't exist.");

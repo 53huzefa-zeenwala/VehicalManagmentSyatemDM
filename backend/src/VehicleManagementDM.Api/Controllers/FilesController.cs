@@ -10,7 +10,7 @@ namespace VehicleManagementDM.Api.Controllers;
 /// <summary>
 /// Serves photos and signatures to signed-in users only (D-034, ARCHITECTURE.md §11).
 /// Vehicle and people's photos: every signed-in user. Signatures: admins, and the guards who can see the trip (the
-/// one who started and signed it, and the one who ended it), as in the trip detail.
+/// one who started it, and the one who ended it), as in the trip detail.
 /// </summary>
 [ApiController]
 [Route("api/v1/files")]

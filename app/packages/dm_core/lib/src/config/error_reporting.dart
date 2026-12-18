@@ -28,8 +28,8 @@ abstract final class ErrorReporting {
   static bool get enabled => AppConfig.sentryDsn.trim().isNotEmpty;
 
   /// Starts Sentry when configured, then runs [appRunner] (the app's set-up and `runApp`), so errors during set-up
-  /// are reported too. [app] is the app's role, reported as the `app` tag.
-  static Future<void> run(UserRole app, FutureOr<void> Function() appRunner) async {
+  /// are reported too. The signed-in account's role is on each report ([setUser]).
+  static Future<void> run(FutureOr<void> Function() appRunner) async {
     if (!enabled) {
       await appRunner();
       return;
@@ -44,7 +44,7 @@ abstract final class ErrorReporting {
         ..maxBreadcrumbs = 100,
       appRunner: () async {
         await Sentry.configureScope((scope) async {
-          await scope.setTag('app', app.name);
+          await scope.setTag('app', 'dm');
           await scope.setTag('api.host', AppConfig.origin.host);
         });
         await appRunner();

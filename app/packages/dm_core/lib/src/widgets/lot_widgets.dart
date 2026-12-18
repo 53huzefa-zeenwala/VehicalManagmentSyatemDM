@@ -5,8 +5,8 @@ import '../theme/tokens.dart';
 import 'flow.dart';
 import 'widgets.dart';
 
-/// Lot detail (D-077), both apps: a fill bar per vehicle type, with the vehicles of that type parked there now listed
-/// under it. [onVehicleTap] is null where a vehicle has no page to open (DM Guard).
+/// Lot detail (D-077; counts only, D-085), both apps: a card per vehicle type (parked / capacity, free), with the
+/// vehicles of that type parked there now listed under it. [onVehicleTap] is null where a vehicle has no page to open (DM Guard).
 class LotTypeBreakdown extends StatelessWidget {
   const LotTypeBreakdown({super.key, required this.lot, required this.vehicles, this.onVehicleTap});
 
@@ -91,10 +91,6 @@ class _TypeSection extends StatelessWidget {
               ),
             ],
           ),
-          if (capacity != null) ...[
-            const SizedBox(height: 10),
-            CapacityBar(fill: capacity <= 0 ? 1 : type.occupied / capacity, isFull: available! <= 0),
-          ],
           if (type.baselineOccupied > 0) ...[
             const SizedBox(height: 6),
             Text(

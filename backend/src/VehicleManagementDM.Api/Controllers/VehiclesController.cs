@@ -33,6 +33,14 @@ public sealed class VehiclesController(VehicleService vehicles, VehicleHistorySe
     public Task<VehicleResponse> Update(int id, UpdateVehicleRequest request, CancellationToken cancellationToken) =>
         vehicles.UpdateAsync(id, request, cancellationToken);
 
+    /// <summary>Deletes the vehicle (D-082): hidden everywhere, kept in trip history. Not while it is out on a trip.</summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await vehicles.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
+
     [HttpPut("{id:int}/status")]
     public Task<VehicleResponse> SetStatus(int id, VehicleStatusRequest request, CancellationToken cancellationToken) =>
         vehicles.SetStatusAsync(id, request, cancellationToken);

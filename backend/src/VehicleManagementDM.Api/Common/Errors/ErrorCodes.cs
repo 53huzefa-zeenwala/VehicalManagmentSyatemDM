@@ -42,6 +42,13 @@ public static class ErrorCodes
     public const string InvalidIdPrefix = "INVALID_ID_PREFIX";
     public const string UpdateRequired = "UPDATE_REQUIRED";
 
+    // Deletes refused (D-082)
+    public const string VehicleOnTrip = "VEHICLE_ON_TRIP";
+    public const string LotInUse = "LOT_IN_USE";
+    public const string CategoryInUse = "CATEGORY_IN_USE";
+    public const string CannotDeleteSelf = "CANNOT_DELETE_SELF";
+    public const string LastAdmin = "LAST_ADMIN";
+
     // Warnings returned inside successful responses (never block, BR-09)
     public const string LotFull = "LOT_FULL";
 
