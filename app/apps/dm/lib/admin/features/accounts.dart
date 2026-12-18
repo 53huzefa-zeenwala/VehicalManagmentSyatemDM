@@ -16,7 +16,7 @@ class AdminsScreen extends ConsumerWidget {
     final sure = await confirmAction(
       context,
       title: a.isActive ? 'Deactivate ${a.fullName}?' : 'Activate ${a.fullName}?',
-      message: a.isActive ? 'They are signed out at once and can’t sign in.' : 'They can sign in to DM Admin again.',
+      message: a.isActive ? 'They are signed out at once and can’t sign in.' : 'They can sign in to DM again.',
       confirmLabel: a.isActive ? 'Deactivate' : 'Activate',
       danger: a.isActive,
     );
@@ -56,7 +56,7 @@ class AdminsScreen extends ConsumerWidget {
           value: admins,
           onRetry: () => ref.invalidate(adminsProvider),
           data: (items) => ListView.separated(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 96),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 96),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, i) {
@@ -68,7 +68,7 @@ class AdminsScreen extends ConsumerWidget {
                   ref.invalidate(adminsProvider);
                 },
                 padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
-                child: Row(
+                child: Builder(builder: (context) => Row(
                   children: [
                     Avatar(name: a.fullName, photoUrl: a.photoUrl, size: 42),
                     const SizedBox(width: 12),
@@ -108,7 +108,7 @@ class AdminsScreen extends ConsumerWidget {
                       ],
                     ),
                   ],
-                ),
+                )),
               );
             },
           ),
@@ -146,7 +146,7 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
     final sure = await confirmAction(
       context,
       title: a.isActive ? 'Deactivate ${a.fullName}?' : 'Activate ${a.fullName}?',
-      message: a.isActive ? 'They are signed out at once and can’t sign in.' : 'They can sign in to DM Admin again.',
+      message: a.isActive ? 'They are signed out at once and can’t sign in.' : 'They can sign in to DM again.',
       confirmLabel: a.isActive ? 'Deactivate' : 'Activate',
       danger: a.isActive,
     );
@@ -197,7 +197,7 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
           value: admin,
           onRetry: _reload,
           data: (a) => ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
             children: [
               Row(
                 children: [
@@ -278,7 +278,7 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        style: a.isActive ? OutlinedButton.styleFrom(foregroundColor: context.dm.dText) : null,
+                        style: a.isActive ? OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText) : null,
                         onPressed: () => _toggleActive(a),
                         icon: Icon(a.isActive ? Icons.block_rounded : Icons.check_circle_rounded),
                         label: Text(a.isActive ? 'Deactivate' : 'Activate'),
@@ -288,7 +288,7 @@ class _AdminDetailScreenState extends ConsumerState<AdminDetailScreen> {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: context.dm.dText),
+                  style: OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText),
                   onPressed: () async {
                     final deleted = await confirmDelete(
                       context,
@@ -467,7 +467,7 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
                 FormSection(
                   title: 'First password',
                   children: [
-                    TextFormField(
+                    WhiteField(child: TextFormField(
                       controller: _password,
                       decoration: InputDecoration(
                         labelText: 'Password',
@@ -475,7 +475,7 @@ class _AdminFormScreenState extends ConsumerState<AdminFormScreen> {
                         errorText: _error?.fieldError('password'),
                       ),
                       validator: passwordValidator,
-                    ),
+                    )),
                   ],
                 ),
             ],

@@ -3,13 +3,53 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:dm/guard/features/home.dart';
 import 'package:dm/guard/features/lots.dart';
 import 'package:dm/guard/features/profile.dart';
 import 'package:dm/guard/features/scan.dart';
+import 'package:dm/guard/features/settings.dart';
+import 'package:dm/guard/features/today.dart';
 import 'package:dm/guard/features/trips.dart';
 import 'package:dm/guard/features/vehicle.dart';
 import 'package:dm/guard/state.dart';
+
+/// A camera that only counts how often it is started and stopped.
+class _FakeCamera extends MobileScannerPlatform {
+  int starts = 0;
+  int stops = 0;
+
+  @override
+  Stream<BarcodeCapture?> get barcodesStream => const Stream.empty();
+
+  @override
+  Stream<TorchState> get torchStateStream => const Stream.empty();
+
+  @override
+  Stream<double> get zoomScaleStateStream => const Stream.empty();
+
+  @override
+  Widget buildCameraView() => const SizedBox.expand();
+
+  @override
+  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async {
+    starts++;
+    return const MobileScannerViewAttributes(
+      cameraDirection: CameraFacing.back,
+      currentTorchMode: TorchState.off,
+      size: Size(1080, 1920),
+    );
+  }
+
+  @override
+  Future<void> stop() async => stops++;
+
+  @override
+  Future<void> updateScanWindow(Rect? window) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
 
 class _FakeSession extends SessionController {
   _FakeSession(this.initial, {this.loginError, this.refreshed});
@@ -123,10 +163,17 @@ Future<void> _pump(WidgetTester tester, Widget home, {Me me = _me, List<Override
   final router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (_, _) => Scaffold(body: home)),
-      GoRoute(path: '/home', builder: (_, _) => const Scaffold(body: Text('home'))),
-      GoRoute(path: '/scan', builder: (_, _) => const Scaffold(body: Text('scanner'))),
-      GoRoute(path: '/lots', builder: (_, _) => const Scaffold(body: Text('lots'))),
-      GoRoute(path: '/lot', builder: (_, _) => const Scaffold(body: Text('lot detail'))),
+      GoRoute(
+        path: '/home',
+        builder: (_, _) => const Scaffold(body: Text('home')),
+        routes: [
+          GoRoute(path: 'scan', builder: (_, _) => const Scaffold(body: Text('scanner'))),
+          GoRoute(path: 'out', builder: (_, _) => const Scaffold(body: Text('vehicles out'))),
+          GoRoute(path: 'lot', builder: (_, _) => const Scaffold(body: Text('lot detail'))),
+          GoRoute(path: 'today', builder: (_, _) => const Scaffold(body: Text('today'))),
+        ],
+      ),
+      GoRoute(path: '/settings/password', builder: (_, _) => const Scaffold(body: Text('change password'))),
       GoRoute(path: '/trips/:id', builder: (_, state) => Scaffold(body: Text('trip ${state.pathParameters['id']}'))),
     ],
   );
@@ -144,6 +191,44 @@ Future<void> _pump(WidgetTester tester, Widget home, {Me me = _me, List<Override
 Future<void> _unmount(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  testWidgets('the scan camera starts again each time the phone is unlocked', (tester) async {
+    final real = MobileScannerPlatform.instance;
+    final camera = _FakeCamera();
+    MobileScannerPlatform.instance = camera;
+    addTearDown(() => MobileScannerPlatform.instance = real);
+    final router = GoRouter(
+      initialLocation: '/home/scan',
+      routes: [GoRoute(path: '/home/scan', builder: (_, _) => const ScanScreen())],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me)))],
+        child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(camera.starts, 1);
+
+    // Locking goes through these states one by one; the camera has stopped before the last ones arrive.
+    for (var lock = 1; lock <= 2; lock++) {
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(camera.stops, lock);
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(seconds: 5));
+      expect(camera.starts, lock + 1);
+      expect(find.textContaining('Camera access is off'), findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('login asks for the Staff ID and password before calling the server', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -194,18 +279,52 @@ void main() {
     expect(find.text('The ID or password is incorrect.'), findsOneWidget);
   });
 
-  testWidgets("G-00: Home confirms the last action, shows free spaces and today's Outs, then Ins", (tester) async {
+  testWidgets('G-00: Home is the action tiles (D-090), with the last action confirmed above them', (tester) async {
     final now = DateTime.now().toUtc();
     await _pump(
       tester,
       const HomeScreen(),
       overrides: [
         lastActionProvider.overrideWith((ref) => LastAction(started: false, registration: 'TEST-1001', atUtc: now)),
-        lotsProvider.overrideWith((ref) async => [Lot.fromJson(_lot(_lotB)), Lot.fromJson(_lot(_lotA))]),
+      ],
+    );
+
+    expect(find.text('Action'), findsOneWidget);
+    expect(find.textContaining('Trip ended · TEST-1001'), findsOneWidget);
+    for (final tile in ['Scan vehicle', 'Vehicles out', 'Your lot', 'Today']) {
+      expect(find.text(tile), findsOneWidget);
+    }
+    await tester.tap(find.text('Vehicles out'));
+    await tester.pumpAndSettle();
+    expect(find.text('vehicles out'), findsOneWidget);
+  });
+
+  testWidgets('G-00: the Your lot and Today tiles open their screens', (tester) async {
+    // A phone screen (360 × 800), where all four tiles fit.
+    tester.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await _pump(tester, const HomeScreen());
+    await tester.tap(find.text('Your lot'));
+    await tester.pumpAndSettle();
+    expect(find.text('lot detail'), findsOneWidget);
+
+    await _pump(tester, const HomeScreen());
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('today'), findsOneWidget);
+  });
+
+  testWidgets("Today: today's Outs (still out, back, ended by admin), then Ins (D-078, D-090)", (tester) async {
+    await _pump(
+      tester,
+      const TodayScreen(),
+      overrides: [
         myTripsProvider.overrideWith(
           (ref) async => GuardTrips.fromJson({
             'open': [_summary(id: 43)],
-            'outToday': [_summary(id: 43), _summary(id: 45, open: false)],
+            'outToday': [_summary(id: 43), _summary(id: 45, open: false), _summary(id: 46, open: false, byAdmin: true)],
             'inToday': [_summary(id: 44, open: false, startedBy: _otherGuard)],
           }),
         ),
@@ -213,33 +332,26 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Hello, Test'), findsOneWidget);
-    expect(find.textContaining('Trip ended · TEST-1001'), findsOneWidget);
-    expect(find.text('20'), findsOneWidget);
-    expect(find.text('free of 30'), findsOneWidget);
-    expect(find.text('Test Lot A'), findsOneWidget); // only your lot
-    await tester.scrollUntilVisible(find.text('In · 1'), 200);
-    expect(find.text('Out · 2'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('· back '), 200);
+    expect(find.text('Out · 3'), findsOneWidget);
+    expect(find.text('In · 1'), findsOneWidget);
     expect(find.widgetWithText(StatusBadge, 'Out'), findsOneWidget); // still out
-    expect(find.widgetWithText(StatusBadge, 'Back'), findsOneWidget); // sent out today, already back
+    expect(find.widgetWithText(StatusBadge, 'Back'), findsNWidgets(2)); // sent out today, already back
+    expect(find.textContaining('ended by admin'), findsOneWidget);
     expect(find.textContaining('at Test Lot A'), findsNothing);
 
     await tester.tap(find.text('In · 1'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.textContaining('at Test Lot A'), 200);
     expect(find.widgetWithText(StatusBadge, 'In'), findsOneWidget);
     await tester.tap(find.textContaining('at Test Lot A'));
     await tester.pumpAndSettle();
     expect(find.text('trip 44'), findsOneWidget);
   });
 
-  testWidgets('G-00: Scan vehicle on Home opens the Scan tab', (tester) async {
+  testWidgets('Today: nothing yet says so', (tester) async {
     await _pump(
       tester,
-      const HomeScreen(),
+      const TodayScreen(),
       overrides: [
-        lotsProvider.overrideWith((ref) async => <Lot>[]),
         myTripsProvider.overrideWith(
           (ref) async => GuardTrips.fromJson({'open': <Object>[], 'outToday': <Object>[], 'inToday': <Object>[]}),
         ),
@@ -248,6 +360,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('Nothing sent out today'), findsOneWidget);
+  });
+
+  testWidgets('G-00: Scan vehicle on Home opens the scanner', (tester) async {
+    await _pump(tester, const HomeScreen());
     await tester.tap(find.text('Scan vehicle'));
     await tester.pumpAndSettle();
     expect(find.text('scanner'), findsOneWidget);
@@ -258,11 +374,6 @@ void main() {
       tester,
       const HomeScreen(),
       me: _meNoLot,
-      overrides: [
-        myTripsProvider.overrideWith(
-          (ref) async => GuardTrips.fromJson({'open': <Object>[], 'outToday': <Object>[], 'inToday': <Object>[]}),
-        ),
-      ],
     );
     await tester.pump();
 
@@ -370,7 +481,7 @@ void main() {
     expect(find.text('home'), findsOneWidget); // D-076: Home confirms it
   });
 
-  testWidgets("G-05: Total Out lists what is still out, overdue marked; Today's Out lists today's, back or not", (tester) async {
+  testWidgets('G-05: Vehicles out lists what is still out, overdue marked (D-090)', (tester) async {
     await _pump(
       tester,
       const TripsScreen(),
@@ -378,49 +489,22 @@ void main() {
         myTripsProvider.overrideWith(
           (ref) async => GuardTrips.fromJson({
             'open': [_summary(overdue: true)],
-            'outToday': [
-              _summary(id: 43, open: false),
-              _summary(id: 44, open: false, byAdmin: true),
-            ],
+            'outToday': [_summary(id: 43, open: false)],
             'inToday': <Object>[],
           }),
         ),
       ],
     );
 
-    expect(find.text('Total Out · 1'), findsOneWidget);
-    expect(find.text("Today's Out · 2"), findsOneWidget);
+    expect(find.text('Vehicles out'), findsOneWidget);
+    expect(find.textContaining('1 out'), findsOneWidget);
     expect(find.text('Overdue'), findsOneWidget);
     expect(find.textContaining('from Test Lot B'), findsOneWidget);
+    expect(find.textContaining('at Test Lot A'), findsNothing); // back already: on Today, not here
 
-    await tester.tap(find.text("Today's Out · 2"));
-    await tester.pump();
-    expect(find.textContaining('at Test Lot A'), findsOneWidget);
-    expect(find.textContaining('ended by admin'), findsOneWidget);
-    expect(find.text('Admin'), findsOneWidget);
-    expect(find.text('2h 10m'), findsNWidgets(2));
-
-    await tester.tap(find.textContaining('at Test Lot A'));
+    await tester.tap(find.textContaining('from Test Lot B'));
     await tester.pumpAndSettle();
-    expect(find.text('trip 43'), findsOneWidget);
-  });
-
-  testWidgets('G-06: only your lot is shown', (tester) async {
-    await _pump(
-      tester,
-      const LotsScreen(),
-      overrides: [lotsProvider.overrideWith((ref) async => [Lot.fromJson(_lot(_lotB)), Lot.fromJson(_lot(_lotA))])],
-    );
-    await tester.pump();
-
-    // The title is on the tab bar (GuardShell, D-089), not in the page.
-    expect(find.text('Test Lot A'), findsOneWidget);
-    expect(find.text('Test Lot B'), findsNothing);
-    expect(find.text('free of 30'), findsOneWidget);
-
-    await tester.tap(find.text('Test Lot A'));
-    await tester.pumpAndSettle();
-    expect(find.text('lot detail'), findsOneWidget);
+    expect(find.text('trip 42'), findsOneWidget);
   });
 
   testWidgets('G-06a: lot detail shows a bar per type with the vehicles parked there', (tester) async {
@@ -430,6 +514,7 @@ void main() {
       overrides: [
         lotsProvider.overrideWith(
           (ref) async => [
+            Lot.fromJson(_lot(_lotB)),
             Lot.fromJson({
               ..._lot(_lotA),
               'byType': [
@@ -448,6 +533,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('Your lot'), findsOneWidget);
+    expect(find.text('Test Lot A'), findsOneWidget);
+    expect(find.text('Test Lot B'), findsNothing); // only your lot (D-076)
+    expect(find.text('free of 30'), findsOneWidget);
     expect(find.text('Test Sedan'), findsOneWidget);
     expect(find.text('1 / 5'), findsOneWidget);
     expect(find.text('TEST-1001'), findsOneWidget);
@@ -455,7 +543,7 @@ void main() {
   });
 
   testWidgets('G-06: a guard with no lot is told why', (tester) async {
-    await _pump(tester, const LotsScreen(), me: _meNoLot);
+    await _pump(tester, const LotDetailScreen(), me: _meNoLot);
 
     expect(find.text('No lot set for you yet'), findsOneWidget);
   });
@@ -494,6 +582,17 @@ void main() {
     expect(find.text('Trips started'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('Last seen'), findsNothing); // it's you, now
+  });
+
+  testWidgets('G-08: Settings has the theme, change password and log out (D-090)', (tester) async {
+    await _pump(tester, const SettingsScreen());
+
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('System'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
+    await tester.tap(find.text('Change password'));
+    await tester.pumpAndSettle();
+    expect(find.text('change password'), findsOneWidget);
   });
 
   testWidgets('trip detail shows who ended it and why, and no signature even on an older trip (D-086)', (tester) async {

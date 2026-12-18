@@ -68,7 +68,7 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
             if (own is null || own < minAdmin)
             {
                 var message = $"That would block your own app ({(own is null ? "unknown version" : AppVersionGate.Format(own))}). " +
-                    "Install that version of DM Admin first.";
+                    "Install that version of DM first.";
                 throw new BadRequestException(
                     ErrorCodes.ValidationFailed,
                     message,
@@ -103,8 +103,8 @@ public sealed class SettingsController(AppDbContext db, AppVersionGate versionGa
         var inUse = await db.UserAppVersions.AnyAsync(v => v.Version == text && v.User!.Role == role, cancellationToken);
         if (!inUse)
         {
-            var app = role == UserRole.Admin ? "DM Admin" : "DM Guard";
-            var message = $"No {app} app with version {text} has connected yet. Pick a version from the list.";
+            var people = role == UserRole.Admin ? "admin" : "guard";
+            var message = $"No {people} has used DM version {text} yet. Pick a version from the list.";
             throw new BadRequestException(ErrorCodes.ValidationFailed, message, new Dictionary<string, string[]> { [field] = [message] });
         }
     }

@@ -24,7 +24,7 @@ class ReportsHubScreen extends StatelessWidget {
     return Scaffold(
       appBar: const TabAppBar(title: 'Reports'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+        padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
         children: [
           item(Icons.directions_car_rounded, 'Vehicle hours', 'Trips and time out per vehicle, per day', '/reports/vehicle-hours'),
           item(Icons.local_parking_rounded, 'Lot utilisation', 'Occupancy now, trips out and in', '/reports/lot-utilization'),
@@ -59,7 +59,7 @@ class _Totals extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppCard(
-    child: Row(
+    child: Builder(builder: (context) => Row(
       children: [
         for (final e in items.entries)
           Expanded(
@@ -71,7 +71,7 @@ class _Totals extends StatelessWidget {
             ),
           ),
       ],
-    ),
+    )),
   );
 }
 
@@ -95,14 +95,14 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Vehicle hours')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
+        padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
         children: [
           DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r)),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<int?>(
+                child: WhiteField(child: DropdownButtonFormField<int?>(
                   initialValue: _lotId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Lot'),
@@ -111,11 +111,11 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
                     for (final l in lots) DropdownMenuItem(value: l.id, child: Text(l.name)),
                   ],
                   onChanged: (v) => setState(() => _lotId = v),
-                ),
+                )),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: DropdownButtonFormField<int?>(
+                child: WhiteField(child: DropdownButtonFormField<int?>(
                   initialValue: _typeId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Type'),
@@ -124,7 +124,7 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
                     for (final t in types) DropdownMenuItem(value: t.id, child: Text(t.label)),
                   ],
                   onChanged: (v) => setState(() => _typeId = v),
-                ),
+                )),
               ),
             ],
           ),
@@ -151,14 +151,14 @@ class _VehicleHoursScreenState extends ConsumerState<VehicleHoursScreen> {
                   for (final row in r.rows) ...[
                     AppCard(
                       padding: EdgeInsets.zero,
-                      child: ExpansionTile(
+                      child: Builder(builder: (context) => ExpansionTile(
                         shape: const Border(),
                         leading: PlateBadge(row.vehicle.registrationNumber),
                         title: Text(formatDuration(Duration(seconds: row.totalSeconds)), style: context.text.titleSmall),
                         subtitle: Text('${row.trips} ${row.trips == 1 ? 'trip' : 'trips'}', style: context.text.bodySmall),
                         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         children: [_Days(days: row.days)],
-                      ),
+                      )),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -201,7 +201,7 @@ class _LotUtilizationScreenState extends ConsumerState<LotUtilizationScreen> {
             await ref.read(provider.future);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
             children: [
               Row(
                 children: [
@@ -246,7 +246,7 @@ class _LotUtilizationCard extends StatelessWidget {
   Widget build(BuildContext context) => AppCard(
     flat: !row.isActive,
     onTap: () => context.push('/lots/${row.lot.id}'),
-    child: Column(
+    child: Builder(builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -270,7 +270,7 @@ class _LotUtilizationCard extends StatelessWidget {
         KeyValueRow('Scanned Out here', '${row.tripsStarted}'),
         KeyValueRow('Scanned In here', '${row.tripsReturned}'),
       ],
-    ),
+    )),
   );
 }
 
@@ -309,7 +309,7 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 8),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 8),
             child: Column(
               children: [
                 Row(
@@ -317,7 +317,7 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
                     DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r)),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: DropdownButtonFormField<int?>(
+                      child: WhiteField(child: DropdownButtonFormField<int?>(
                         initialValue: _lotId,
                         isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Out from lot'),
@@ -326,7 +326,7 @@ class _TripLogScreenState extends ConsumerState<TripLogScreen> {
                           for (final l in lots) DropdownMenuItem(value: l.id, child: Text(l.name)),
                         ],
                         onChanged: (v) => setState(() => _lotId = v),
-                      ),
+                      )),
                     ),
                   ],
                 ),

@@ -53,12 +53,11 @@ public sealed class AppVersionGate(IServiceScopeFactory scopeFactory, TimeProvid
         var version = Parse(clientVersion);
         if (version is null || version < minimum)
         {
-            var app = role == UserRole.Admin ? "DM Admin" : "DM Guard";
             throw new AppException(
                 StatusCodes.Status426UpgradeRequired,
                 ErrorCodes.UpdateRequired,
                 "Update required",
-                $"This version of {app} ({(version is null ? "unknown" : Format(version))}) is no longer supported. " +
+                $"This version of DM ({(version is null ? "unknown" : Format(version))}) is no longer supported. " +
                 $"Install version {Format(minimum)} or newer from your admin.");
         }
     }

@@ -64,7 +64,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         key: _form,
         child: Column(
           children: [
-            TextFormField(
+            WhiteField(child: TextFormField(
               controller: _current,
               obscureText: true,
               decoration: InputDecoration(
@@ -72,9 +72,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 errorText: _error?.fieldError('currentPassword'),
               ),
               validator: (value) => (value ?? '').isEmpty ? 'Enter your current password.' : null,
-            ),
+            )),
             const SizedBox(height: 14),
-            TextFormField(
+            WhiteField(child: TextFormField(
               controller: _new,
               obscureText: true,
               decoration: InputDecoration(
@@ -83,14 +83,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 errorText: _error?.fieldError('newPassword'),
               ),
               validator: passwordValidator,
-            ),
+            )),
             const SizedBox(height: 14),
-            TextFormField(
+            WhiteField(child: TextFormField(
               controller: _repeat,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Repeat new password'),
               validator: (value) => value != _new.text ? 'The passwords don’t match.' : null,
-            ),
+            )),
           ],
         ),
       ),

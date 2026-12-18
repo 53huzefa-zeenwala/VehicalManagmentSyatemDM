@@ -5,7 +5,7 @@ One mobile app (Flutter, Android and iOS), **DM**, for guards and admins (Staff 
 - **Guards** each work at one parking lot. They scan a vehicle's QR code (or type its plate): a vehicle going out starts a trip (no signature since D-086); a vehicle coming in ends its trip and is parked at the guard's lot (D-072).
 - **Admins** manage vehicles, guards, lots and settings (and delete them, kept in history, D-082), end trips nobody scanned in, and monitor everything live and in reports.
 
-**Status:** v2.0.x is live (DM Guard 2.0.x, DM Admin 2.0.x). **3.0.0** (one DM app, "Navy Signal" look, deletes, last Out / In, no signature; D-082–D-089) is built and tested, not yet released; release steps in [`DEPLOYMENT.md`](DEPLOYMENT.md) §4 ("Release 3.0.0"). The code before the Guard rework is tagged `v1.1.2`.
+**Status:** v2.0.x is live (DM Guard 2.0.x, DM Admin 2.0.x). **3.0.0** (one DM app, "Navy Signal" look, deletes, last Out / In, no signature; D-082–D-089) is built and tested as **DM 3.0.1** (3.0.0 plus phone-check fixes), not yet released; release steps in [`DEPLOYMENT.md`](DEPLOYMENT.md) §4 ("Release 3.0.0"). The code before the Guard rework is tagged `v1.1.2`.
 
 ## Start here
 

@@ -1,52 +1,12 @@
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 import 'scan.dart';
 
-/// G-06 My lot: the guard's own lot only (D-076): free spaces in total and per vehicle type (LOT-07); tap it for the
-/// detail (D-077). No map in v1 (D-056).
-class LotsScreen extends ConsumerWidget {
-  const LotsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final yourLotId = ref.watch(meProvider.select((me) => me.lot?.id));
-    if (yourLotId == null) {
-      return const Center(child: NoLotView());
-    }
-    final lots = ref.watch(lotsProvider);
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(lotsProvider);
-        await ref.read(lotsProvider.future);
-      },
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(DmSize.gutter, 16, DmSize.gutter, 24),
-        children: [
-          AsyncBody(
-            value: lots,
-            onRetry: () => ref.invalidate(lotsProvider),
-            data: (items) {
-              final lot = items.where((l) => l.id == yourLotId).firstOrNull;
-              return lot == null
-                  ? const EmptyView(
-                      icon: Icons.local_parking_rounded,
-                      title: 'Your lot is not available',
-                      message: 'It may have been closed. Ask an admin.',
-                    )
-                  : _LotCard(lot: lot, onTap: () => context.push('/lot'));
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// G-06a lot detail (D-077): the guard's lot, then parked / capacity per vehicle type with the vehicles parked there now (D-085).
+/// G-06 Your lot (D-076, D-077, D-090; opened from the Home tile): the guard's own lot, then parked / capacity per
+/// vehicle type with the vehicles parked there now (D-085).
 class LotDetailScreen extends ConsumerWidget {
   const LotDetailScreen({super.key});
 
@@ -70,7 +30,7 @@ class LotDetailScreen extends ConsumerWidget {
                 data: (lots) {
                   final lot = lots.where((l) => l.id == lotId).firstOrNull;
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+                    padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
                     children: lot == null
                         ? const [
                             EmptyView(
@@ -97,61 +57,48 @@ class LotDetailScreen extends ConsumerWidget {
 }
 
 class _LotCard extends StatelessWidget {
-  const _LotCard({required this.lot, this.onTap});
+  const _LotCard({required this.lot});
 
   final Lot lot;
 
-  /// Opens the detail; null on the detail itself, which lists the types below the card instead of these badges.
-  final VoidCallback? onTap;
-
   @override
   Widget build(BuildContext context) {
-    final c = context.dm;
     final total = lot.total;
-    final freeColor = total.isFull ? c.danger : (total.fill >= .85 ? c.warn : c.primary);
     return AppCard(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      // Inside the card, so the colours are the card's own (D-090).
+      child: Builder(
+        builder: (context) {
+          final c = context.dm;
+          final freeColor = total.isFull ? c.danger : (total.fill >= .85 ? c.warn : c.primary);
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(lot.name, style: context.text.titleMedium, overflow: TextOverflow.ellipsis),
-                    Text('${lot.hours} · ${apiName(lot.lotType)}', style: context.text.bodySmall),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${total.available}', style: dmStyle(26, FontWeight.w800, color: freeColor, tabular: true)),
-                  Text('free of ${total.capacity}', style: context.text.labelSmall),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(lot.name, style: context.text.titleMedium, overflow: TextOverflow.ellipsis),
+                        Text('${lot.hours} · ${apiName(lot.lotType)}', style: context.text.bodySmall),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('${total.available}', style: dmStyle(26, FontWeight.w800, color: freeColor, tabular: true)),
+                      Text('free of ${total.capacity}', style: context.text.labelSmall),
+                    ],
+                  ),
                 ],
               ),
+              const SizedBox(height: 6),
+              Text(lot.address, style: context.text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
-          ),
-          if (onTap != null) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final type in lot.byType.where((t) => t.capacity != null))
-                  StatusBadge(
-                    '${type.type} ${type.available}/${type.capacity}',
-                    tone: (type.available ?? 1) <= 0 ? Tone.warn : Tone.neutral,
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 6),
-          Text(lot.address, style: context.text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-        ],
+          );
+        },
       ),
     );
   }

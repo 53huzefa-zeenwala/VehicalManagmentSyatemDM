@@ -78,12 +78,12 @@ class _LiveTrips extends ConsumerWidget {
           await ref.read(liveTripsProvider.future);
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
+          padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
           children: [
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int?>(
+                  child: WhiteField(child: DropdownButtonFormField<int?>(
                     initialValue: filter.lotId,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Started from'),
@@ -93,11 +93,11 @@ class _LiveTrips extends ConsumerWidget {
                     ],
                     onChanged: (value) =>
                         ref.read(liveFilterProvider.notifier).state = LiveFilter(lotId: value, typeId: filter.typeId),
-                  ),
+                  )),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: DropdownButtonFormField<int?>(
+                  child: WhiteField(child: DropdownButtonFormField<int?>(
                     initialValue: filter.typeId,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Vehicle type'),
@@ -107,7 +107,7 @@ class _LiveTrips extends ConsumerWidget {
                     ],
                     onChanged: (value) =>
                         ref.read(liveFilterProvider.notifier).state = LiveFilter(lotId: filter.lotId, typeId: value),
-                  ),
+                  )),
                 ),
               ],
             ),
@@ -156,7 +156,7 @@ class TripRow extends StatelessWidget {
     return AppCard(
       onTap: () => context.push('/trips/${trip.id}'),
       padding: const EdgeInsets.all(14),
-      child: Column(
+      child: Builder(builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -200,7 +200,7 @@ class TripRow extends StatelessWidget {
             ],
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -226,7 +226,7 @@ class _LiveParking extends ConsumerWidget {
           keepDataOnError: true,
           onRetry: () => ref.invalidate(parkingProvider),
           data: (p) => ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 24),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
             children: [
               Row(
                 children: [
@@ -304,7 +304,7 @@ class _ParkingLotCard extends StatelessWidget {
     return AppCard(
       flat: !lot.isActive,
       onTap: () => context.push('/lots/${lot.lot.id}'),
-      child: Column(
+      child: Builder(builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -342,7 +342,7 @@ class _ParkingLotCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
+      )),
     );
   }
 }

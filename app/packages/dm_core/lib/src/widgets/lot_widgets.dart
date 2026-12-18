@@ -23,7 +23,7 @@ class LotTypeBreakdown extends StatelessWidget {
     // A vehicle parked after the lot figures were read has no row yet: list it rather than drop it.
     final unlisted = vehicles.where((v) => !lot.byType.any((t) => t.vehicleTypeId == v.vehicleTypeId)).toList();
     if (lot.byType.isEmpty && unlisted.isEmpty) {
-      return AppCard(child: Text('No vehicles parked and no capacity per type set.', style: context.text.bodyMedium));
+      return AppCard(child: Builder(builder: (context) => Text('No vehicles parked and no capacity per type set.', style: context.text.bodyMedium)));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -34,13 +34,13 @@ class LotTypeBreakdown extends StatelessWidget {
         ],
         if (unlisted.isNotEmpty)
           AppCard(
-            child: Column(
+            child: Builder(builder: (context) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('Other', style: context.text.titleMedium),
                 for (final vehicle in unlisted) _VehicleRow(vehicle: vehicle, onTap: onVehicleTap),
               ],
-            ),
+            )),
           ),
       ],
     );
@@ -59,7 +59,7 @@ class _TypeSection extends StatelessWidget {
     final capacity = type.capacity;
     final available = type.available;
     return AppCard(
-      child: Column(
+      child: Builder(builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -107,7 +107,7 @@ class _TypeSection extends StatelessWidget {
           else
             for (final vehicle in vehicles) _VehicleRow(vehicle: vehicle, onTap: onVehicleTap),
         ],
-      ),
+      )),
     );
   }
 }

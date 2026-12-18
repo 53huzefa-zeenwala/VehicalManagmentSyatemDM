@@ -19,7 +19,7 @@ class TripFactsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final vehicle = trip.vehicle;
     return AppCard(
-      child: Column(
+      child: Builder(builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -62,7 +62,7 @@ class TripFactsCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
+      )),
     );
   }
 }

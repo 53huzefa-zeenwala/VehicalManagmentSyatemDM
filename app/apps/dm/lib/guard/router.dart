@@ -9,13 +9,15 @@ import 'features/home.dart';
 import 'features/lots.dart';
 import 'features/profile.dart';
 import 'features/scan.dart';
+import 'features/settings.dart';
+import 'features/today.dart';
 import 'features/trips.dart';
 import 'features/vehicle.dart';
 import 'shell.dart';
 import 'state.dart';
 
-/// Guard (staff) navigation (D-072, D-076, D-088): tabs Home · Trips · Scan · Lots · Profile; Vehicle details pushed on
-/// top. Also shows sign-in for everyone while signed out (see DmApp).
+/// Guard (staff) navigation (D-072, D-088, D-090): tabs Home · Profile · Settings; Scan, Vehicles out, Your lot and
+/// Today open from the Home tiles; the scanned vehicle and trip details are pushed on top. Also shows sign-in for everyone while signed out (see DmApp).
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ValueNotifier<SessionState>(ref.read(sessionProvider));
   ref
@@ -43,25 +45,42 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => GuardShell(shell: shell),
         branches: [
-          StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/trips', builder: (_, _) => const TripsScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/scan', builder: (_, _) => const ScanScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/lots', builder: (_, _) => const LotsScreen())]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (_, _) => const HomeScreen(),
+                routes: [
+                  GoRoute(path: 'scan', builder: (_, _) => const ScanScreen()),
+                  GoRoute(path: 'out', builder: (_, _) => const TripsScreen()),
+                  GoRoute(path: 'lot', builder: (_, _) => const LotDetailScreen()),
+                  GoRoute(path: 'today', builder: (_, _) => const TodayScreen()),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (_, _) => const SettingsScreen(),
+                routes: [GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen())],
+              ),
+            ],
+          ),
         ],
       ),
       GoRoute(
         path: '/vehicle',
         // The scanned vehicle is passed in memory; if it is gone (router refresh), go back to the scanner.
-        redirect: (_, state) => state.extra is VehicleArgs ? null : '/scan',
+        redirect: (_, state) => state.extra is VehicleArgs ? null : '/home/scan',
         builder: (_, state) => VehicleScreen(args: state.extra! as VehicleArgs),
       ),
       GoRoute(
         path: '/trips/:id',
         builder: (_, state) => TripDetailScreen(id: int.parse(state.pathParameters['id']!)),
       ),
-      GoRoute(path: '/lot', builder: (_, _) => const LotDetailScreen()),
-      GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
     ],
   );
   // Screen trail for crash reports (D-060): every location change, including tab switches.

@@ -119,7 +119,6 @@ class _ActivityCard extends StatelessWidget {
       if (profile.isGuard) ('Trips started', '${month.started}', '${all.started}'),
       ('Trips ended', '${month.ended}', '${all.ended}'),
     ];
-    final head = context.text.labelSmall;
     final value = dmStyle(15, FontWeight.w800, tabular: true);
     // Values never wrap (large counts on a 360 dp phone with large text): they shrink to fit instead.
     Widget cell(String text, TextStyle? style) => Padding(
@@ -130,15 +129,15 @@ class _ActivityCard extends StatelessWidget {
       ),
     );
     return AppCard(
-      child: Table(
+      child: Builder(builder: (context) => Table(
         columnWidths: const {0: FlexColumnWidth(1.6), 1: FlexColumnWidth(), 2: FlexColumnWidth()},
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           TableRow(
             children: [
               const SizedBox.shrink(),
-              ExcludeSemantics(child: cell('This month', head)),
-              ExcludeSemantics(child: cell('All time', head)),
+              ExcludeSemantics(child: cell('This month', context.text.labelSmall)),
+              ExcludeSemantics(child: cell('All time', context.text.labelSmall)),
             ],
           ),
           for (final (label, thisMonth, allTime) in rows)
@@ -154,7 +153,7 @@ class _ActivityCard extends StatelessWidget {
               ],
             ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -169,14 +168,14 @@ class _RecentTrip extends StatelessWidget {
   Widget build(BuildContext context) => AppCard(
     onTap: onTap,
     padding: const EdgeInsets.all(14),
-    child: Column(
+    child: Builder(builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Expanded(child: _Fit(PlateBadge(trip.vehicle.registrationNumber), alignment: Alignment.centerLeft)),
             const SizedBox(width: 8),
-            Flexible(child: _Fit(tripStatusBadge(trip.status, overdue: trip.isOverdue))),
+            Expanded(child: _Fit(tripStatusBadge(trip.status, overdue: trip.isOverdue))),
           ],
         ),
         const SizedBox(height: 8),
@@ -194,7 +193,7 @@ class _RecentTrip extends StatelessWidget {
           ],
         ),
       ],
-    ),
+    )),
   );
 }
 

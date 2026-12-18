@@ -91,7 +91,7 @@ class NotificationsScreen extends ConsumerWidget {
                       flat: item.isRead,
                       padding: const EdgeInsets.all(12),
                       onTap: () => _open(context, ref, item),
-                      child: Row(
+                      child: Builder(builder: (context) => Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           IconTile(_icon(item.type), tone: _tone(item.type), size: 40),
@@ -116,7 +116,7 @@ class NotificationsScreen extends ConsumerWidget {
                               decoration: BoxDecoration(color: context.dm.danger, shape: BoxShape.circle),
                             ),
                         ],
-                      ),
+                      )),
                     ),
                     const SizedBox(height: 8),
                   ],

@@ -66,7 +66,7 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 8),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 8),
             child: Column(
               children: [
                 SearchField(
@@ -102,7 +102,7 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: DropdownButtonFormField<int?>(
+                      child: WhiteField(child: DropdownButtonFormField<int?>(
                         initialValue: _filter.typeId,
                         isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Type'),
@@ -111,11 +111,11 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
                           for (final t in types) DropdownMenuItem(value: t.id, child: Text(t.label)),
                         ],
                         onChanged: (v) => setState(() => _filter = _filter.copyWith(typeId: v)),
-                      ),
+                      )),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: DropdownButtonFormField<int?>(
+                      child: WhiteField(child: DropdownButtonFormField<int?>(
                         initialValue: _filter.lotId,
                         isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Lot'),
@@ -124,7 +124,7 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
                           for (final l in lots) DropdownMenuItem(value: l.id, child: Text(l.name)),
                         ],
                         onChanged: (v) => setState(() => _filter = _filter.copyWith(lotId: v)),
-                      ),
+                      )),
                     ),
                   ],
                 ),
@@ -192,7 +192,7 @@ class VehicleRow extends StatelessWidget {
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(12),
-      child: Row(
+      child: Builder(builder: (context) => Row(
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(DmSize.rTile),
@@ -232,7 +232,7 @@ class VehicleRow extends StatelessWidget {
           if (onQr != null)
             IconButton(tooltip: 'QR label', icon: const Icon(Icons.qr_code_2_rounded), onPressed: onQr),
         ],
-      ),
+      )),
     );
   }
 }
@@ -356,7 +356,7 @@ class VehicleDetailScreen extends ConsumerWidget {
           data: (v) {
             final out = v.status == VehicleStatus.active;
             return ListView(
-              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+              padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
               children: [
                 Center(
                   child: PhotoEditor(
@@ -431,7 +431,7 @@ class VehicleDetailScreen extends ConsumerWidget {
                       label: const Text('QR label'),
                     ),
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: context.dm.dText),
+                      style: OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText),
                       onPressed: out
                           ? null
                           : () async {
@@ -498,7 +498,7 @@ class _HistoryState extends ConsumerState<_History> {
         return Text('Nothing yet.', style: context.text.bodyMedium);
       }
       return AppCard(
-        child: Column(
+        child: Builder(builder: (context) => Column(
           children: [
             for (final entry in items)
               InkWell(
@@ -540,7 +540,7 @@ class _HistoryState extends ConsumerState<_History> {
                 ),
               ),
           ],
-        ),
+        )),
       );
     },
   );
@@ -677,7 +677,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
               FormSection(
                 title: 'Vehicle',
                 children: [
-                  TextFormField(
+                  WhiteField(child: TextFormField(
                     controller: _registration,
                     textCapitalization: TextCapitalization.characters,
                     decoration: InputDecoration(
@@ -685,12 +685,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       errorText: _error?.fieldError('registrationNumber'),
                     ),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the registration number.' : null,
-                  ),
+                  )),
                   AsyncBody(
                     value: types,
                     onRetry: () => ref.invalidate(categoriesProvider),
                     loading: const LinearProgressIndicator(),
-                    data: (options) => DropdownButtonFormField<int>(
+                    data: (options) => WhiteField(child: DropdownButtonFormField<int>(
                       initialValue: options.any((o) => o.id == _typeId) ? _typeId : null,
                       isExpanded: true,
                       decoration: InputDecoration(
@@ -701,26 +701,26 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       items: [for (final o in options) DropdownMenuItem(value: o.id, child: Text(o.label))],
                       onChanged: (v) => setState(() => _typeId = v),
                       validator: (v) => v == null ? 'Pick a vehicle type.' : null,
-                    ),
+                    )),
                   ),
-                  TextFormField(
+                  WhiteField(child: TextFormField(
                     controller: _brand,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(labelText: 'Brand', errorText: _error?.fieldError('brand')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the brand.' : null,
-                  ),
-                  TextFormField(
+                  )),
+                  WhiteField(child: TextFormField(
                     controller: _model,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(labelText: 'Model', errorText: _error?.fieldError('model')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the model.' : null,
-                  ),
-                  TextFormField(
+                  )),
+                  WhiteField(child: TextFormField(
                     controller: _colour,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(labelText: 'Colour', errorText: _error?.fieldError('colour')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the colour.' : null,
-                  ),
+                  )),
                 ],
               ),
               if (!_isEdit)

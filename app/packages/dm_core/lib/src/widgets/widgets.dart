@@ -21,16 +21,17 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.dm;
+    // White cards on navy in both themes, as in the client's mockup (D-090): in dark, the card and everything in it
+    // are drawn with the light theme.
+    final onDark = context.dm.isDark;
+    const c = DmColors.light;
     final radius = BorderRadius.circular(DmSize.rCard);
-    return DecoratedBox(
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         color: flat ? c.surface2 : c.surface,
         borderRadius: radius,
-        boxShadow: flat ? null : c.cardShadow,
-        border: selected
-            ? Border.all(color: c.primary, width: 2)
-            : (c.isDark && !flat ? Border.all(color: c.border) : null),
+        boxShadow: flat || onDark ? null : c.cardShadow,
+        border: selected ? Border.all(color: c.primary, width: 2) : null,
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -41,7 +42,20 @@ class AppCard extends StatelessWidget {
         ),
       ),
     );
+    return onDark ? Theme(data: AppTheme.lightTheme, child: card) : card;
   }
+}
+
+/// A text field or dropdown, white with navy text in both themes, as in the client's mockup (D-090).
+class WhiteField extends StatelessWidget {
+  const WhiteField({super.key, required this.child});
+
+  final Widget child;
+
+  // Theme stays in the tree in both themes, so switching theme never drops what was typed.
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: context.dm.isDark ? AppTheme.fieldOnNavy : Theme.of(context), child: child);
 }
 
 /// UAE-style number plate: white plate, dark text, tabular digits.

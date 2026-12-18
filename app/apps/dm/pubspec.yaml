@@ -2,7 +2,7 @@ name: dm
 description: DM app for guards and admins (D-088; replaces DM Guard and DM Admin).
 publish_to: none
 # Same Android app ID as DM Guard (com.dm.vms.staff): guards' phones update in place; version codes keep counting up.
-version: 3.0.0+3000
+version: 3.0.1+3001
 resolution: workspace
 
 environment:

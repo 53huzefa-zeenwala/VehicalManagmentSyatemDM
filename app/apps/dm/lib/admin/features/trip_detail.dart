@@ -26,7 +26,7 @@ class TripDetailScreen extends ConsumerWidget {
           value: trip,
           onRetry: () => ref.invalidate(tripProvider(id)),
           data: (t) => ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
             children: [
               if (t.isActive) ...[
                 Container(
@@ -68,14 +68,14 @@ class TripDetailScreen extends ConsumerWidget {
               ],
               const SectionLabel('Reminders sent'),
               AppCard(
-                child: t.reminders.isEmpty
+                child: Builder(builder: (context) => t.reminders.isEmpty
                     ? Text('None yet.', style: context.text.bodyMedium)
                     : Column(
                         children: [
                           for (final reminder in t.reminders)
                             KeyValueRow('Reminder ${reminder.number}', Gst.dateTime(reminder.sentAtUtc)),
                         ],
-                      ),
+                      )),
               ),
             ],
           ),
@@ -202,7 +202,7 @@ class _AdminEndTripScreenState extends ConsumerState<AdminEndTripScreen> {
             const EmptyView(icon: Icons.flag_rounded, title: 'Already ended', message: 'This trip has already ended.')
           else ...[
             AppCard(
-              child: Row(
+              child: Builder(builder: (context) => Row(
                 children: [
                   PlateBadge(t.vehicle.registrationNumber),
                   const SizedBox(width: 10),
@@ -213,10 +213,10 @@ class _AdminEndTripScreenState extends ConsumerState<AdminEndTripScreen> {
                     ),
                   ),
                 ],
-              ),
+              )),
             ),
             const SectionLabel('Reason (sent to the guard)'),
-            TextField(
+            WhiteField(child: TextField(
               controller: _note,
               maxLength: 500,
               maxLines: 3,
@@ -224,7 +224,7 @@ class _AdminEndTripScreenState extends ConsumerState<AdminEndTripScreen> {
                 hintText: 'e.g. Vehicle was back at the lot but never scanned In',
                 errorText: _error?.fieldError('note'),
               ),
-            ),
+            )),
             const SectionLabel('Where is the vehicle now?'),
             AsyncBody(
               value: lots,
@@ -277,7 +277,7 @@ class _PlaceOption extends StatelessWidget {
     selected: selected,
     onTap: onTap,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    child: Row(
+    child: Builder(builder: (context) => Row(
       children: [
         Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded, color: context.dm.primary),
         const SizedBox(width: 12),
@@ -291,6 +291,6 @@ class _PlaceOption extends StatelessWidget {
           ),
         ),
       ],
-    ),
+    )),
   );
 }

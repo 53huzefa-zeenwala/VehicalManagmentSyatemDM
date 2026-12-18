@@ -52,7 +52,7 @@ class LotsScreen extends ConsumerWidget {
             }
             final sorted = [...items]..sort((a, b) => a.isActive == b.isActive ? a.name.compareTo(b.name) : (a.isActive ? -1 : 1));
             return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 96),
+              padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 96),
               itemCount: sorted.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, i) => LotCard(lot: sorted[i], onTap: () => context.push('/lots/${sorted[i].id}')),
@@ -72,13 +72,13 @@ class LotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.dm;
     final total = lot.total;
-    final freeColor = total.isFull ? c.danger : (total.fill >= .85 ? c.warn : c.primary);
+    // Inside the card, so the colour is the card's own (D-090).
+    Color freeColor(DmColors c) => total.isFull ? c.danger : (total.fill >= .85 ? c.warn : c.primary);
     return AppCard(
       onTap: onTap,
       flat: !lot.isActive,
-      child: Column(
+      child: Builder(builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -99,7 +99,7 @@ class LotCard extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('${total.available}', style: dmStyle(26, FontWeight.w800, color: freeColor, tabular: true)),
+                    Text('${total.available}', style: dmStyle(26, FontWeight.w800, color: freeColor(context.dm), tabular: true)),
                     Text('free of ${total.capacity}', style: context.text.labelSmall),
                   ],
                 ),
@@ -110,7 +110,7 @@ class LotCard extends StatelessWidget {
             const StatusBadge('Over capacity', tone: Tone.bad, icon: Icons.warning_rounded),
           ],
         ],
-      ),
+      )),
     );
   }
 }
@@ -177,7 +177,7 @@ class LotDetailScreen extends ConsumerWidget {
           value: lot,
           onRetry: () => _reload(ref),
           data: (l) => ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
             children: [
               LotCard(lot: l),
               const SectionLabel('By vehicle type'),
@@ -192,7 +192,7 @@ class LotDetailScreen extends ConsumerWidget {
               ),
               const SectionLabel('Details'),
               AppCard(
-                child: Column(
+                child: Builder(builder: (context) => Column(
                   children: [
                     KeyValueRow('Address', l.address),
                     KeyValueRow('Contact', l.contactName),
@@ -207,18 +207,18 @@ class LotDetailScreen extends ConsumerWidget {
                     KeyValueRow('Hours', l.hours),
                     KeyValueRow('Baseline (counted before go-live)', '${l.baselineOccupied}'),
                   ],
-                ),
+                )),
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
-                style: l.isActive ? OutlinedButton.styleFrom(foregroundColor: context.dm.dText) : null,
+                style: l.isActive ? OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText) : null,
                 onPressed: () => _toggle(context, ref, l),
                 icon: Icon(l.isActive ? Icons.block_rounded : Icons.check_circle_rounded),
                 label: Text(l.isActive ? 'Deactivate lot' : 'Activate lot'),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: context.dm.dText),
+                style: OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText),
                 onPressed: () async {
                   final deleted = await confirmDelete(
                     context,
@@ -428,48 +428,48 @@ class _LotFormScreenState extends ConsumerState<LotFormScreen> {
               FormSection(
                 title: 'Basics',
                 children: [
-                  TextFormField(
+                  WhiteField(child: TextFormField(
                     controller: _code,
                     textCapitalization: TextCapitalization.characters,
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9-]'))],
                     decoration: InputDecoration(labelText: 'Code (e.g. AQD)', errorText: _error?.fieldError('code')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a lot code.' : null,
-                  ),
-                  TextFormField(
+                  )),
+                  WhiteField(child: TextFormField(
                     controller: _name,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(labelText: 'Name', errorText: _error?.fieldError('name')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
-                  ),
-                  TextFormField(
+                  )),
+                  WhiteField(child: TextFormField(
                     controller: _address,
                     maxLines: 2,
                     decoration: InputDecoration(labelText: 'Full address', errorText: _error?.fieldError('address')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the address.' : null,
-                  ),
-                  DropdownButtonFormField<LotType>(
+                  )),
+                  WhiteField(child: DropdownButtonFormField<LotType>(
                     initialValue: _type,
                     decoration: InputDecoration(labelText: 'Lot type', errorText: _error?.fieldError('lotType')),
                     items: [for (final t in LotType.values) DropdownMenuItem(value: t, child: Text(lotTypeLabel(t)))],
                     onChanged: (v) => setState(() => _type = v ?? LotType.open),
-                  ),
+                  )),
                 ],
               ),
               FormSection(
                 title: 'Contact and hours',
                 children: [
-                  TextFormField(
+                  WhiteField(child: TextFormField(
                     controller: _contactName,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(labelText: 'Contact person', errorText: _error?.fieldError('contactName')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a contact person.' : null,
-                  ),
-                  TextFormField(
+                  )),
+                  WhiteField(child: TextFormField(
                     controller: _contactNumber,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(labelText: 'Contact number', errorText: _error?.fieldError('contactNumber')),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a contact number.' : null,
-                  ),
+                  )),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Open 24 hours'),
@@ -489,10 +489,10 @@ class _LotFormScreenState extends ConsumerState<LotFormScreen> {
                       ],
                     ),
                   if (_error?.fieldError('opensAt') != null || _error?.fieldError('closesAt') != null)
-                    Text(
+                    Builder(builder: (context) => Text(
                       _error?.fieldError('opensAt') ?? _error!.fieldError('closesAt')!,
                       style: TextStyle(color: context.dm.dText),
-                    ),
+                    )),
                 ],
               ),
               FormSection(
@@ -512,7 +512,7 @@ class _LotFormScreenState extends ConsumerState<LotFormScreen> {
                 Text('Add vehicle categories and types first.', style: context.text.bodyMedium)
               else
                 AppCard(
-                  child: Column(
+                  child: Builder(builder: (context) => Column(
                     children: [
                       for (final row in _types)
                         Padding(
@@ -530,23 +530,23 @@ class _LotFormScreenState extends ConsumerState<LotFormScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 flex: 2,
-                                child: TextFormField(
+                                child: WhiteField(child: TextFormField(
                                   controller: row.capacity,
                                   keyboardType: TextInputType.number,
                                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                                   onChanged: (_) => setState(() {}),
                                   decoration: const InputDecoration(labelText: 'Spaces'),
-                                ),
+                                )),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 flex: 2,
-                                child: TextFormField(
+                                child: WhiteField(child: TextFormField(
                                   controller: row.baseline,
                                   keyboardType: TextInputType.number,
                                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                                   decoration: const InputDecoration(labelText: 'Parked'),
-                                ),
+                                )),
                               ),
                             ],
                           ),
@@ -554,7 +554,7 @@ class _LotFormScreenState extends ConsumerState<LotFormScreen> {
                       if (_error?.fieldError('typeCapacities') != null)
                         Text(_error!.fieldError('typeCapacities')!, style: TextStyle(color: context.dm.dText)),
                     ],
-                  ),
+                  )),
                 ),
             ],
           ),

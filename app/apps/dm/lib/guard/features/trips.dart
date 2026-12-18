@@ -5,54 +5,29 @@ import 'package:go_router/go_router.dart';
 
 import '../state.dart';
 
-enum _View { open, today }
-
-/// G-05 My trips (D-078): Total Out, the vehicles this guard sent out that haven't come back yet (overdue first), and
-/// Today's Out, the vehicles they sent out today, still out or back.
-class TripsScreen extends ConsumerStatefulWidget {
+/// G-05 Vehicles out (D-078, D-090): the vehicles this guard sent out that haven't come back yet, overdue first.
+/// Today's Outs and Ins are on the Today screen.
+class TripsScreen extends ConsumerWidget {
   const TripsScreen({super.key});
 
   @override
-  ConsumerState<TripsScreen> createState() => _TripsScreenState();
-}
-
-class _TripsScreenState extends ConsumerState<TripsScreen> {
-  _View _view = _View.open;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final trips = ref.watch(myTripsProvider);
-    final counts = trips.valueOrNull;
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(myTripsProvider);
-        await ref.read(myTripsProvider.future).then((_) {}, onError: (_) {});
-      },
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(DmSize.gutter, 16, DmSize.gutter, 24),
-        children: [
-          SegmentedButton<_View>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: _View.open,
-                label: Text(counts == null ? 'Total Out' : 'Total Out · ${counts.open.length}'),
-              ),
-              ButtonSegment(
-                value: _View.today,
-                label: Text(counts == null ? "Today's Out" : "Today's Out · ${counts.outToday.length}"),
-              ),
-            ],
-            selected: {_view},
-            onSelectionChanged: (value) => setState(() => _view = value.first),
-          ),
-          const SizedBox(height: 14),
-          AsyncBody(
-            value: trips,
-            onRetry: () => ref.invalidate(myTripsProvider),
-            data: (data) => switch (_view) {
-              _View.open => _List(
-                caption: "Vehicles you sent out that haven't come back yet.",
+    return Scaffold(
+      appBar: AppBar(title: const Text('Vehicles out')),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(myTripsProvider);
+          await ref.read(myTripsProvider.future).then((_) {}, onError: (_) {});
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
+          children: [
+            AsyncBody(
+              value: trips,
+              onRetry: () => ref.invalidate(myTripsProvider),
+              data: (data) => _List(
+                caption: data.open.isEmpty ? '' : "${data.open.length} out · vehicles you sent out that haven't come back yet.",
                 trips: data.open,
                 empty: const EmptyView(
                   icon: Icons.route_rounded,
@@ -60,18 +35,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                   message: 'Every vehicle you sent out has come back.',
                 ),
               ),
-              _View.today => _List(
-                caption: 'Vehicles you sent out today, still out or back.',
-                trips: data.outToday,
-                empty: const EmptyView(
-                  icon: Icons.route_rounded,
-                  title: 'Nothing sent out today',
-                  message: 'Vehicles you scan Out today show here.',
-                ),
-              ),
-            },
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -121,7 +87,8 @@ class TripRow extends StatelessWidget {
   Widget build(BuildContext context) => AppCard(
     padding: const EdgeInsets.all(12),
     onTap: () => context.push('/trips/${trip.id}'),
-    child: Row(
+    // Inside the card, so the colours are the card's own (D-090).
+    child: Builder(builder: (context) => Row(
       children: [
         IconTile(trip.isActive ? Icons.local_shipping_rounded : Icons.flag_rounded, tone: Tone.neutral, size: 40),
         const SizedBox(width: 12),
@@ -153,7 +120,7 @@ class TripRow extends StatelessWidget {
             ],
           ),
       ],
-    ),
+    )),
   );
 }
 
@@ -174,7 +141,7 @@ class TripDetailScreen extends ConsumerWidget {
           await ref.read(tripDetailProvider(id).future).then((_) {}, onError: (_) {});
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+          padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
           children: [
             AsyncBody(
               value: trip,

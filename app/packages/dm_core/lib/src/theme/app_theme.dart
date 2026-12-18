@@ -24,9 +24,43 @@ TextStyle dmStyle(double size, FontWeight weight, {double? spacing, double? heig
 abstract final class AppTheme {
   static ThemeData light() => _build(DmColors.light);
 
+  /// One shared light theme, for the white cards drawn on navy in dark (AppCard, D-090).
+  static final ThemeData lightTheme = light();
+
+  /// The dark theme, for screens that are navy in both themes (sign-in).
+  static final ThemeData darkTheme = dark();
+
+  /// Input fields on a navy page (WhiteField, D-090): the light theme, with the label kept inside the white field and
+  /// the lines under it (error, help) readable on navy.
+  static final ThemeData fieldOnNavy = _fieldOnNavy();
+
+  static ThemeData _fieldOnNavy() {
+    const c = DmColors.light;
+    const d = DmColors.dark;
+    _InsideLabelBorder border(Color color, double width) => _InsideLabelBorder(
+      borderRadius: BorderRadius.circular(DmSize.rInput),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    return lightTheme.copyWith(
+      inputDecorationTheme: lightTheme.inputDecorationTheme.copyWith(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        border: border(c.border, 1.5),
+        enabledBorder: border(c.border, 1.5),
+        focusedBorder: border(d.accent, 2.5),
+        errorBorder: border(d.danger, 2),
+        focusedErrorBorder: border(d.danger, 2.5),
+        errorStyle: dmStyle(12.5, FontWeight.w600, color: d.dText),
+        helperStyle: dmStyle(12.5, FontWeight.w500, color: d.text2),
+        counterStyle: dmStyle(12, FontWeight.w500, color: d.text2),
+      ),
+    );
+  }
+
   static ThemeData dark() => _build(DmColors.dark);
 
   static ThemeData _build(DmColors c) {
+    // Secondary buttons, toggles and chips are white with navy text in both themes (D-090).
+    const w = DmColors.light;
     final scheme = ColorScheme(
       brightness: c.isDark ? Brightness.dark : Brightness.light,
       primary: c.primary,
@@ -84,15 +118,18 @@ abstract final class AppTheme {
       fontFamily: dmFontFamily,
       textTheme: text,
       extensions: [c],
-      // Navy bar, white centred title, as in the client's mockup (D-089).
+      // Navy bar, big white centred title over a thin line, as in the client's mockup (D-089, D-090). In dark the bar
+      // is the page's own navy, so only the line divides them.
       appBarTheme: AppBarTheme(
-        backgroundColor: c.pDeep,
+        backgroundColor: c.isDark ? c.bg : c.pDeep,
+        shape: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: .28))),
+        toolbarHeight: DmSize.appBarHeight,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
         systemOverlayStyle: SystemUiOverlayStyle.light,
-        titleTextStyle: dmStyle(19, FontWeight.w800, spacing: -.2, color: Colors.white),
+        titleTextStyle: dmStyle(23, FontWeight.w800, spacing: -.3, color: Colors.white),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -105,11 +142,17 @@ abstract final class AppTheme {
           textStyle: text.labelLarge,
         ),
       ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
+        extendedTextStyle: text.labelLarge,
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: c.isDark ? c.surface2 : c.surface,
-          foregroundColor: c.text,
-          side: BorderSide(color: c.border, width: 1.5),
+          backgroundColor: w.surface,
+          foregroundColor: w.text,
+          disabledForegroundColor: w.text3,
+          side: BorderSide(color: w.border, width: 1.5),
           minimumSize: const Size.fromHeight(DmSize.buttonHeight),
           shape: buttonShape,
           textStyle: text.labelLarge,
@@ -117,6 +160,12 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(foregroundColor: c.primary, textStyle: dmStyle(14, FontWeight.w700)),
+      ),
+      // Set here, or a field on a white card in the dark theme keeps the page's yellow cursor.
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: c.primary,
+        selectionColor: c.primary.withValues(alpha: .25),
+        selectionHandleColor: c.primary,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -134,11 +183,11 @@ abstract final class AppTheme {
         suffixIconColor: c.text3,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: c.isDark ? c.surface2 : c.surface,
+        backgroundColor: w.surface,
         selectedColor: c.accent,
-        labelStyle: dmStyle(13.5, FontWeight.w600, color: c.text),
+        labelStyle: dmStyle(13.5, FontWeight.w600, color: w.text),
         secondaryLabelStyle: dmStyle(13.5, FontWeight.w600, color: c.onAccent),
-        side: BorderSide(color: c.border),
+        side: BorderSide(color: w.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DmSize.rChip)),
         showCheckmark: false,
       ),
@@ -162,12 +211,12 @@ abstract final class AppTheme {
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
           textStyle: WidgetStatePropertyAll(dmStyle(14, FontWeight.w700)),
-          side: WidgetStatePropertyAll(BorderSide(color: c.border)),
+          side: WidgetStatePropertyAll(BorderSide(color: w.border)),
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
           backgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? c.accent : (c.isDark ? c.surface2 : c.surface),
+            (s) => s.contains(WidgetState.selected) ? c.accent : w.surface,
           ),
-          foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.onAccent : c.text),
+          foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.onAccent : w.text),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -196,4 +245,32 @@ abstract final class AppTheme {
       ),
     );
   }
+}
+
+/// A rounded outline whose floating label stays inside the field instead of cutting the top edge, where it would be
+/// half on white and half on navy.
+class _InsideLabelBorder extends OutlineInputBorder {
+  const _InsideLabelBorder({super.borderSide, super.borderRadius});
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  _InsideLabelBorder copyWith({BorderSide? borderSide, BorderRadius? borderRadius, double? gapPadding}) =>
+      _InsideLabelBorder(borderSide: borderSide ?? this.borderSide, borderRadius: borderRadius ?? this.borderRadius);
+
+  @override
+  _InsideLabelBorder scale(double t) =>
+      _InsideLabelBorder(borderSide: borderSide.scale(t), borderRadius: borderRadius * t);
+
+  /// No gap in the outline: the label never sits on it.
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0,
+    double gapPercentage = 0,
+    TextDirection? textDirection,
+  }) => super.paint(canvas, rect, textDirection: textDirection);
 }

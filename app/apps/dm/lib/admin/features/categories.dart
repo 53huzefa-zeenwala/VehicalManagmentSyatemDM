@@ -59,12 +59,12 @@ class CategoriesScreen extends ConsumerWidget {
                   ],
                 )
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 96),
+                  padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 96),
                   children: [
                     for (final category in items) ...[
                       AppCard(
                         padding: const EdgeInsets.fromLTRB(14, 6, 6, 10),
-                        child: Column(
+                        child: Builder(builder: (context) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Row(
@@ -156,7 +156,7 @@ class CategoriesScreen extends ConsumerWidget {
                               ),
                             ),
                           ],
-                        ),
+                        )),
                       ),
                       const SizedBox(height: 10),
                     ],

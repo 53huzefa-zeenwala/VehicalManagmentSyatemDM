@@ -2,6 +2,7 @@ import 'package:dm/admin/features/accounts.dart';
 import 'package:dm/admin/features/dashboard.dart';
 import 'package:dm/admin/features/guards.dart';
 import 'package:dm/admin/features/live.dart';
+import 'package:dm/admin/features/lots.dart';
 import 'package:dm/admin/features/qr_labels.dart';
 import 'package:dm/admin/features/settings.dart';
 import 'package:dm/admin/features/trip_detail.dart';
@@ -91,7 +92,7 @@ class _OutdatedSession extends SessionController {
 
   @override
   SessionState build() => const UpdateRequired(
-    'This version of DM Admin (1.0.1) is no longer supported. Install version 1.0.2 or newer from your admin.',
+    'This version of DM (1.0.1) is no longer supported. Install version 1.0.2 or newer from your admin.',
   );
 
   @override
@@ -157,15 +158,30 @@ final _parking = Parking.fromJson({
   'notAtLot': <Object>[],
 });
 
-Widget _app(Widget child, {List<Override> overrides = const []}) => ProviderScope(
+Widget _app(Widget child, {List<Override> overrides = const [], bool dark = false}) => ProviderScope(
   overrides: [
     appRoleProvider.overrideWith((ref) => UserRole.admin),
     sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
     unreadCountProvider.overrideWith((ref) async => 2),
     ...overrides,
   ],
-  child: MaterialApp(theme: AppTheme.light(), home: child),
+  child: MaterialApp(theme: dark ? AppTheme.dark() : AppTheme.light(), home: child),
 );
+
+/// Cards are white in the dark theme too (D-090), so every text on one needs dark ink: contrast 4.5 against white.
+/// Catches colours taken from the page instead of the card.
+void _expectReadableCards(WidgetTester tester) {
+  final texts = find.descendant(of: find.byType(AppCard), matching: find.byType(RichText));
+  expect(texts, findsWidgets);
+  for (final text in tester.widgetList<RichText>(texts)) {
+    final color = text.text.style?.color;
+    if (color == null) {
+      continue;
+    }
+    final contrast = 1.05 / (color.computeLuminance() + .05);
+    expect(contrast, greaterThanOrEqualTo(4.5), reason: '"${text.text.toPlainText()}" is $color on a white card');
+  }
+}
 
 TripDetail _trip({String status = 'Active', Map<String, Object?>? endedBy, String? endNote}) => TripDetail.fromJson({
   'id': 41,
@@ -613,6 +629,14 @@ void main() {
     expect((width, height), (591, 827));
   });
 
+  testWidgets('a long registration gets smaller on the label and is never cut', (tester) async {
+    for (final plate in ['TEST-1001', 'DXB0OAB2569', 'W' * 30]) { // 30: the longest the server takes
+      final line = labelLine(plate, size: 70, maxWidth: 520, weight: FontWeight.w800, color: Colors.black);
+      expect(line.width, lessThanOrEqualTo(520), reason: plate);
+      expect(line.didExceedMaxLines, isFalse, reason: plate);
+    }
+  });
+
   test('date range labels and limits', () {
     final range = DateRange(DateTime(2026, 11, 1), DateTime(2026, 11, 27));
     expect(range.label, '1 Nov – 27 Nov 2026');
@@ -629,21 +653,21 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('minGuardAppVersion')));
-    expect(find.text('Every version of DM Guard can be used.'), findsOneWidget);
+    expect(find.textContaining('Every version of DM can be used.'), findsWidgets);
     await tester.tap(find.descendant(of: find.byKey(const Key('minGuardAppVersion')), matching: find.text('No minimum (any version)')));
     await tester.pumpAndSettle();
     expect(find.text('1.0.2  ·  2 guards'), findsOneWidget);
     await tester.tap(find.text('1.0.3  ·  5 guards').last);
     await tester.pumpAndSettle();
     // 2 on 1.0.2 + 1 not seen on a recent app.
-    expect(find.textContaining('3 guards blocked until they install DM Guard 1.0.3'), findsOneWidget);
+    expect(find.textContaining('3 guards blocked until they install DM 1.0.3'), findsOneWidget);
 
     await tester.tap(find.text('Save'));
     // The Save spinner runs while the dialog is open, so pump a fixed time instead of settling.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Block older app versions?'), findsOneWidget);
-    expect(find.textContaining('3 guards must install DM Guard 1.0.3 or newer'), findsOneWidget);
+    expect(find.textContaining('3 guards must install DM 1.0.3 or newer'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Block older app versions?'), findsNothing);
@@ -852,6 +876,77 @@ void main() {
     expect(find.text('Last seen'), findsNothing);
     expect(find.text('Reset password'), findsNothing);
     expect(find.text('Deactivate'), findsNothing);
+  });
+
+  group('dark theme: text on white cards is readable (D-090)', () {
+    testWidgets('lot card', (tester) async {
+      final lot = Lot.fromJson({
+        ..._lotA,
+        'address': 'Test address',
+        'contactName': 'Test Contact',
+        'contactNumber': '+971500000009',
+        'lotType': 'Open',
+        'total': {'capacity': 10, 'occupied': 2, 'available': 8, 'isFull': false, 'isOverCapacity': false},
+        'byType': <Object>[],
+      });
+      await tester.pumpWidget(_app(Scaffold(body: LotCard(lot: lot)), dark: true));
+      await tester.pumpAndSettle();
+      expect(find.text('8'), findsOneWidget);
+      _expectReadableCards(tester);
+    });
+
+    testWidgets('settings', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(const SettingsScreen(), dark: true, overrides: [adminReposProvider.overrideWithValue(_FakeRepos())]),
+      );
+      await tester.pumpAndSettle();
+      _expectReadableCards(tester);
+    });
+
+    testWidgets('admin detail, with the activity table', (tester) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          const AdminDetailScreen(id: 2),
+          dark: true,
+          overrides: [
+            adminAccountProvider(2).overrideWith((ref) async => _admin(2)),
+            adminProfileProvider(2).overrideWith((ref) async => _adminProfile(2)),
+            adminReposProvider.overrideWithValue(_FakeRepos()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('This month'), findsOneWidget);
+      _expectReadableCards(tester);
+    });
+
+    testWidgets('dashboard, also on a narrow phone', (tester) async {
+      tester.view.physicalSize = const Size(1080, 6000);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(const DashboardScreen(), dark: true, overrides: [dashboardProvider.overrideWith((ref) async => _dashboard())]),
+      );
+      await tester.pumpAndSettle();
+      _expectReadableCards(tester);
+    });
+
+    testWidgets('a running trip', (tester) async {
+      tester.view.physicalSize = const Size(1080, 5000);
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(const TripDetailScreen(id: 41), dark: true, overrides: [tripProvider(41).overrideWith((ref) async => _trip())]),
+      );
+      await tester.pumpAndSettle();
+      _expectReadableCards(tester);
+    });
   });
 
   group('Photo in add and edit forms (D-068)', () {

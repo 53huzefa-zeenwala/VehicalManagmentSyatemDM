@@ -29,7 +29,6 @@ class ProfileScreen extends ConsumerWidget {
     final me = ref.watch(meProvider);
     final themeMode = ref.watch(themeModeProvider);
     final profile = ref.watch(myProfileProvider);
-    final c = context.dm;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: RefreshIndicator(
@@ -38,7 +37,7 @@ class ProfileScreen extends ConsumerWidget {
           await Future.wait([ref.read(sessionProvider.notifier).refreshMe(), ref.read(myProfileProvider.future).then((_) {}, onError: (_) {})]);
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+          padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
           children: [
             ProfileHeader(
               name: me.fullName,
@@ -84,7 +83,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: c.dText),
+              style: OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText),
               onPressed: () async {
                 if (await confirmAction(context, title: 'Log out?', message: 'You can sign in again any time.', confirmLabel: 'Log out', cancelLabel: 'Stay')) {
                   await ref.read(sessionProvider.notifier).logout();
@@ -94,7 +93,7 @@ class ProfileScreen extends ConsumerWidget {
               label: const Text('Log out'),
             ),
             const SizedBox(height: 12),
-            Center(child: Text('DM Admin ${AppConfig.appVersion}', style: context.text.labelSmall)),
+            Center(child: Text('DM ${AppConfig.appVersion}', style: context.text.labelSmall)),
           ],
         ),
       ),

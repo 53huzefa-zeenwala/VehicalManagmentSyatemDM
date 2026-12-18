@@ -1,6 +1,6 @@
 # UX Architecture — Phase 2
 
-**Version:** 0.5 · **Date:** 2026-12-17 · **Status:** Approved (D-014, D-054). v0.3 follows the Guard rework (D-072), whose screens were approved in design review (D-074); v0.5 follows release 3.0 (one DM app, D-082–D-089)
+**Version:** 0.6 · **Date:** 2026-12-18 · **Status:** Approved (D-014, D-054). v0.3 follows the Guard rework (D-072), whose screens were approved in design review (D-074); v0.5 follows release 3.0 (one DM app, D-082–D-089); v0.6 the simpler guard layout (D-090)
 **Based on:** `REQUIREMENTS.md` v2.0, including D-021 (admins don't scan), D-022 (admin tab bar), D-023 (no attendance), D-063 (admin ends a forgotten trip) and D-072 (guards scan vehicles Out and In).
 **Visual design:** since 3.0 the "Navy Signal" look (D-089; `docs/KNOWLEDGE_BASE.md` §6). History: `docs/design/DESIGN_SYSTEM.md` (Emerald Ops) and `docs/design/mockups/UI_Mockups_v2.pdf` (Guard screens G-01..G-07 and the changed admin screens; `UI_Mockups_v1.pdf` is the old Staff app, kept for history). Greyscale structure wireframes from v0.1 are in `docs/ux/wireframes.html` (history: they show the old Staff app).
 **Change history:**
@@ -9,6 +9,7 @@
 - v0.3 (2026-12-08): Guard rework (D-072, D-073). The Staff app becomes DM Guard (Scan · Trips · Lots · Profile, screens G-01..G-07); transfers, swap, emergency requests, destinations, the live bar and the Staff hours report are gone from both apps.
 - v0.4 (2026-12-09): D-076. DM Guard opens on G-00 Home; tabs Home · Trips · Scan (raised centre) · Lots · Profile; Start and End land on Home; Android back asks before closing either app.
 - v0.5 (2026-12-17): release 3.0. One **DM** app with a Staff / Admin sign-in toggle (D-088); navy bars with centred titles, guard Home action tiles (D-089); no signature, G-03 removed (D-086); 1.5 s steady scan (D-087); no fill % or bars (D-085); deletes (D-082); last Out / In (D-083); add vehicle without Where / Status, Assign to lot, single-vehicle QR label, A-13 bulk print removed (D-084).
+- v0.6 (2026-12-18): D-090, guard layout as in the client mockup. Tabs Home · Profile · Settings (white bar, icons only); Home = four text tiles (Scan vehicle, Vehicles out, Your lot, Today); Vehicles out replaces My trips' Total Out, Today replaces Home's list and Today's Out; Your lot opens the lot detail directly; new G-08 Settings; white cards in both themes.
 
 ---
 
@@ -44,11 +45,9 @@ One app, **DM** (D-088; two apps DM Guard and DM Admin until 3.0, D-053). Sign-i
 
 | Tab (title) | Purpose | Main content |
 |---|---|---|
-| **Home** (DM) | Start point | Action tiles (Scan vehicle in yellow, My trips, Your lot, Profile, D-089), last action confirmed, the lot's free spaces, today's Outs and Ins (G-00) |
-| Trips (My trips) | The vehicles I sent out (Client §1) | **Total Out** · **Today's Out** (D-078) |
-| **Scan** (raised yellow centre) | Main action | Camera scanner with the guard's lot on top, torch, "Type registration number". A scan opens the vehicle Out (G-02) or In (G-04). No lot set → G-01b |
-| My lot (Your lot) | My lot's space | Only the guard's own lot (D-076) |
-| Profile (Profile) | Me | Photo, Guard ID, lot, activity, theme, change password, log out |
+| **Home** (Action) | Start point | Four text tiles (D-090): **Scan vehicle** (yellow) → G-01, **Vehicles out** → G-05, **Your lot** → G-06, **Today** → G-09; last action confirmed above them (G-00) |
+| Profile (Profile) | Me | Photo, Guard ID, lot, activity (G-07) |
+| Settings (Settings) | App | Theme, change password, log out, version (G-08) |
 
 **Admin: bottom navigation, 4 tabs, no Scan**
 
@@ -122,23 +121,24 @@ C = common · G = guard · A = admin · R = report. "Req" points to `REQUIREMENT
 
 ### 4.2 Guard (D-072)
 
-Tabs (D-076): **Home** (opens first) · Trips · **Scan** (raised centre button) · **My lot** · Profile. Android back goes to Home, then asks "Quit DM?" (admins get the same on the Dashboard). No live bar or timer. Mock-ups: `docs/design/mockups/UI_Mockups_v2.pdf` (built before D-076: no Home; Emerald Ops look, history).
+Tabs (D-090): **Home** (opens first) · Profile · Settings, a white bar with icons only, as in the client mockup; the Home tiles open Scan, Vehicles out, Your lot and Today above the same bar. Android back goes to Home, then asks "Quit DM?" (admins get the same on the Dashboard). No live bar or timer. Mock-ups: `docs/design/mockups/UI_Mockups_v2.pdf` (built before D-076: no Home; Emerald Ops look, history).
 
 | ID | Screen | Req | Notes |
 |---|---|---|---|
-| G-00 ✓ | Home (tab) | D-076 | "Hello, name", Guard · lot · the last action confirmed ("Trip started · D 52210 · 08:14", with any capacity warning) · **action tiles** (D-089): **Scan vehicle** (yellow) → G-01, My trips, Your lot, Profile · your lot: free of total, no bar (D-085; tap → G-06a) · **Today (D-078)**: buttons **Out · n** / **In · n** (opens on Out); Out = vehicles this guard sent out today (time · from lot, "Out" or "Back · time"), In = vehicles they brought in today (time · at lot); tap → trip. No lot → G-01b in place of Scan and the lot |
-| G-01 ✓ | Scan (tab) | QR-05, QR-06, TRP-13 | Scanner with the guard's lot on top, torch, type the plate. A code is read only after it stays in view ~1.5 s: "Reading… hold steady" ring; a different code restarts it (D-087). A vehicle with an open trip opens G-04, any other G-02. Unknown code → error, the scanner stays. Camera off → explains how to allow it, typing still works |
+| G-00 ✓ | Home "Action" (tab) | D-076, D-090 | The last action confirmed ("Trip started · D 52210 · 08:14", with any capacity warning) · four square text tiles: **Scan vehicle** (yellow) → G-01, **Vehicles out** → G-05, **Your lot** → G-06, **Today** → G-09. No lot → G-01b, no Scan tile |
+| G-01 ✓ | Scan (Home tile) | QR-05, QR-06, TRP-13 | Scanner with the guard's lot on top, torch, type the plate. A code is read only after it stays in view ~1.5 s: "Reading… hold steady" ring; a different code restarts it (D-087). A vehicle with an open trip opens G-04, any other G-02. Unknown code → error, the scanner stays. Camera off → explains how to allow it, typing still works |
 | G-01b ✓ | No lot set | STF-04 | Shown on Home and instead of the scanner when the admin hasn't set the guard's lot · Check again |
 | G-02 ✓ | Vehicle · Out | TRP-01, TRP-02 | Photo, plate, status, category/type, brand, model, colour, parked at · **Start trip** starts it at once (no signature, D-086) → G-00 Home · Scan a different vehicle |
 | G-02b ✓ | Vehicle · Out, parked elsewhere | TRP-02, BR-04 | Same, with "Recorded at <lot>, not yours. Starting moves it to <your lot> first" (or "Recorded as not at a lot…"); the move is logged on the trip |
 | G-02c ✓ | Vehicle · can't go out | TRP-02, QR-06 | Inactive or under maintenance (or the guard's lot is inactive): the reason, no Start button · Scan another vehicle |
 | ~~G-03~~ | ~~Sign and start~~ | — | Removed in 3.0 (D-086): G-02's Start trip starts the trip |
 | G-04 ✓ | Vehicle · In | TRP-09 | Vehicle + open trip (time out, out from, out at, started by, comes in to = your lot) + free spaces for its type at your lot (full = warning only) · **End trip** (the one confirm) → G-00 Home |
-| G-05 ✓ | My trips (tab) | TRP-12 | **Total Out** (vehicles this guard sent out that haven't come back, any day, overdue first) · **Today's Out** (vehicles they sent out today, still out or back: out, in, where, or ended by admin) (D-078) · pull to refresh |
+| G-05 ✓ | Vehicles out (Home tile) | TRP-12 | Vehicles this guard sent out that haven't come back, any day, overdue first (D-078, D-090) · pull to refresh |
 | G-05a | Trip detail | TRP-10, TRP-11 | Read-only: vehicle, out (lot, time, guard; no signature, even on older trips, D-086), in (lot, time, guard) or "Ended by admin" with the reason. Opened from G-05 or a push. Not in the mock-ups |
-| G-06 ✓ | My lot (tab) | LOT-03, LOT-07 | Only the guard's own lot (D-076): free spaces in total and per type, hours, address. Tap → G-06a. No lot → G-01b |
-| G-06a | Lot detail (own lot) | LOT-07 | From the Home lot card and G-06: counts per type (no bar, D-085) with the plates parked there now; plates not tappable (D-077) |
-| G-07 ✓ | Profile (tab) | SET-02 | Round photo with pencil badge (D-071; set, change or remove, D-068), Guard · ID, mobile, email · status, lot, member since, app version · trips started and ended this month and all time · theme, change password, log out (no latest trips, D-079) |
+| G-06 ✓ | Your lot (Home tile) | LOT-03, LOT-07 | Only the guard's own lot (D-076): free of total, hours, address, then counts per type (no bar, D-085) with the plates parked there now; plates not tappable (D-077). No lot → G-01b. (G-06a merged in, D-090) |
+| G-07 ✓ | Profile (tab) | SET-02 | Round photo with pencil badge (D-071; set, change or remove, D-068), Guard · ID, mobile, email · status, lot, member since, app version · trips started and ended this month and all time (no latest trips, D-079) |
+| G-08 | Settings (tab) | SET-02 | Theme, change password, log out, app version (D-090) |
+| G-09 | Today (Home tile) | D-078 | Buttons **Out · n** / **In · n** (opens on Out): Out = vehicles this guard sent out today (time · from lot, "Out", "Back · time" or ended by admin), In = vehicles they brought in today (time · at lot); tap → trip (D-090) |
 
 ### 4.3 Admin
 

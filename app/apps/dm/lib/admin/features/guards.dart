@@ -40,7 +40,7 @@ class _GuardsScreenState extends ConsumerState<GuardsScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 8),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 8),
             child: Column(
               children: [
                 SearchField(hint: 'Name, Guard ID or mobile', onChanged: (v) => setState(() => _search = v)),
@@ -51,7 +51,7 @@ class _GuardsScreenState extends ConsumerState<GuardsScreen> {
                   onSelected: (v) => setState(() => _active = v),
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<int?>(
+                WhiteField(child: DropdownButtonFormField<int?>(
                   initialValue: _lotId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Lot'),
@@ -60,7 +60,7 @@ class _GuardsScreenState extends ConsumerState<GuardsScreen> {
                     for (final l in lots) DropdownMenuItem(value: l.id, child: Text(l.name)),
                   ],
                   onChanged: (v) => setState(() => _lotId = v),
-                ),
+                )),
               ],
             ),
           ),
@@ -72,7 +72,7 @@ class _GuardsScreenState extends ConsumerState<GuardsScreen> {
               empty: const EmptyView(
                 icon: Icons.badge_rounded,
                 title: 'No guards',
-                message: 'Add your guards. Each gets a Guard ID and a password to sign in to DM Guard.',
+                message: 'Add your guards. Each gets a Guard ID and a password to sign in to DM.',
               ),
               itemBuilder: (context, g) => ListRow(
                 leading: Avatar(name: g.fullName, photoUrl: g.photoUrl, size: 42),
@@ -122,7 +122,7 @@ class _GuardDetailScreenState extends ConsumerState<GuardDetailScreen> {
       title: s.isActive ? 'Deactivate ${s.fullName}?' : 'Activate ${s.fullName}?',
       message: s.isActive
           ? 'They are signed out at once and can’t sign in until you activate them again. Their trips stay.'
-          : 'They can sign in to DM Guard again.',
+          : 'They can sign in to DM again.',
       confirmLabel: s.isActive ? 'Deactivate' : 'Activate',
       danger: s.isActive,
     );
@@ -170,7 +170,7 @@ class _GuardDetailScreenState extends ConsumerState<GuardDetailScreen> {
           value: guard,
           onRetry: _reload,
           data: (s) => ListView(
-            padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+            padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
             children: [
               Row(
                 children: [
@@ -254,7 +254,7 @@ class _GuardDetailScreenState extends ConsumerState<GuardDetailScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                    style: s.isActive ? OutlinedButton.styleFrom(foregroundColor: context.dm.dText) : null,
+                    style: s.isActive ? OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText) : null,
                     onPressed: () => _toggleActive(s),
                     icon: Icon(s.isActive ? Icons.block_rounded : Icons.check_circle_rounded),
                     label: Text(s.isActive ? 'Deactivate' : 'Activate'),
@@ -264,7 +264,7 @@ class _GuardDetailScreenState extends ConsumerState<GuardDetailScreen> {
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: context.dm.dText),
+                style: OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText),
                 onPressed: () async {
                   final deleted = await confirmDelete(
                     context,
@@ -309,12 +309,12 @@ Future<void> showResetPassword(BuildContext context, {required String name, requ
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextFormField(
+            WhiteField(child: TextFormField(
               controller: controller,
               autofocus: true,
               decoration: const InputDecoration(labelText: 'New password', helperText: '8 to 128 characters'),
               validator: passwordValidator,
-            ),
+            )),
             const SizedBox(height: 8),
             Text('This also unlocks the account and signs them out everywhere.', style: context.text.bodySmall),
           ],
@@ -540,7 +540,7 @@ class _GuardFormScreenState extends ConsumerState<GuardFormScreen> {
                     // Active lots, plus the guard's current lot if it was deactivated since (kept until changed).
                     data: (items) {
                       final options = items.where((l) => l.isActive || l.id == _existing?.lot?.id).toList();
-                      return DropdownButtonFormField<int>(
+                      return WhiteField(child: DropdownButtonFormField<int>(
                         initialValue: options.any((l) => l.id == _lotId) ? _lotId : null,
                         isExpanded: true,
                         decoration: InputDecoration(
@@ -554,7 +554,7 @@ class _GuardFormScreenState extends ConsumerState<GuardFormScreen> {
                         ],
                         onChanged: (v) => setState(() => _lotId = v),
                         validator: (v) => v == null ? 'Pick the guard’s parking lot.' : null,
-                      );
+                      ));
                     },
                   ),
                 ],
@@ -563,7 +563,7 @@ class _GuardFormScreenState extends ConsumerState<GuardFormScreen> {
                 FormSection(
                   title: 'First password',
                   children: [
-                    TextFormField(
+                    WhiteField(child: TextFormField(
                       controller: _password,
                       decoration: InputDecoration(
                         labelText: 'Password',
@@ -571,7 +571,7 @@ class _GuardFormScreenState extends ConsumerState<GuardFormScreen> {
                         errorText: _error?.fieldError('password'),
                       ),
                       validator: passwordValidator,
-                    ),
+                    )),
                   ],
                 ),
               if (!_isEdit)
@@ -594,21 +594,21 @@ List<Widget> accountFields({
   required TextEditingController email,
   required ApiException? error,
 }) => [
-  TextFormField(
+  WhiteField(child: TextFormField(
     controller: name,
     textCapitalization: TextCapitalization.words,
     decoration: InputDecoration(labelText: 'Full name', errorText: error?.fieldError('fullName')),
     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the full name.' : null,
-  ),
-  TextFormField(
+  )),
+  WhiteField(child: TextFormField(
     controller: mobile,
     keyboardType: TextInputType.phone,
     decoration: InputDecoration(labelText: 'Mobile', hintText: '+9715…', errorText: error?.fieldError('mobile')),
     validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a mobile number.' : null,
-  ),
-  TextFormField(
+  )),
+  WhiteField(child: TextFormField(
     controller: email,
     keyboardType: TextInputType.emailAddress,
     decoration: InputDecoration(labelText: 'Email (optional)', errorText: error?.fieldError('email')),
-  ),
+  )),
 ];

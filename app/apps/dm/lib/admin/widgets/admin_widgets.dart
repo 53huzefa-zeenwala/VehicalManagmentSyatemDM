@@ -169,7 +169,7 @@ class _SearchFieldState extends State<SearchField> {
   }
 
   @override
-  Widget build(BuildContext context) => TextField(
+  Widget build(BuildContext context) => WhiteField(child: TextField(
     controller: _controller,
     onChanged: _changed,
     textInputAction: TextInputAction.search,
@@ -187,7 +187,7 @@ class _SearchFieldState extends State<SearchField> {
               },
             ),
     ),
-  );
+  ));
 }
 
 /// One-line row of filter chips (single choice); `null` value = "All".
@@ -231,7 +231,7 @@ class KpiTile extends StatelessWidget {
   Widget build(BuildContext context) => AppCard(
     onTap: onTap,
     padding: const EdgeInsets.all(14),
-    child: Column(
+    child: Builder(builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         IconTile(icon, tone: tone, size: 36),
@@ -239,7 +239,7 @@ class KpiTile extends StatelessWidget {
         Text(value, style: dmStyle(24, FontWeight.w800, color: context.dm.text, tabular: true)),
         Text(label, style: context.text.bodySmall, maxLines: 2),
       ],
-    ),
+    )),
   );
 }
 
@@ -282,7 +282,11 @@ class BarChart extends StatelessWidget {
                     SizedBox(
                       height: 20,
                       child: i % labelEvery == 0
-                          ? FittedBox(child: Text(labels[i], style: context.text.labelSmall))
+                          // Wider than one narrow bar, but the next label is bars away: same size for all.
+                          ? OverflowBox(
+                              maxWidth: double.infinity,
+                              child: Text(labels[i], maxLines: 1, style: context.text.labelSmall),
+                            )
                           : null,
                     ),
                   ],
@@ -711,7 +715,7 @@ class NumberField extends StatelessWidget {
   final int max;
 
   @override
-  Widget build(BuildContext context) => TextFormField(
+  Widget build(BuildContext context) => WhiteField(child: TextFormField(
     controller: controller,
     keyboardType: TextInputType.number,
     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -723,7 +727,7 @@ class NumberField extends StatelessWidget {
       }
       return number < min || number > max ? 'Use $min to $max.' : null;
     },
-  );
+  ));
 }
 
 /// Generic list row: leading icon or avatar, title, subtitle lines, trailing widget, chevron when tappable.
@@ -742,7 +746,7 @@ class ListRow extends StatelessWidget {
     onTap: onTap,
     flat: flat,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    child: Row(
+    child: Builder(builder: (context) => Row(
       children: [
         if (leading != null) ...[leading!, const SizedBox(width: 12)],
         Expanded(
@@ -757,7 +761,7 @@ class ListRow extends StatelessWidget {
         if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         if (onTap != null) Icon(Icons.chevron_right_rounded, color: context.dm.text3),
       ],
-    ),
+    )),
   );
 }
 
@@ -777,18 +781,18 @@ Future<String?> askText(
   final controller = TextEditingController(text: initial);
   final form = GlobalKey<FormState>();
   return showDialog<String>(
-    context: context,
+    context: dialogContext(context),
     builder: (context) => AlertDialog(
       title: Text(title),
       content: Form(
         key: form,
-        child: TextFormField(
+        child: WhiteField(child: TextFormField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(labelText: label),
           validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
-        ),
+        )),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),

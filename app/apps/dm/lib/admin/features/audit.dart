@@ -53,17 +53,17 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
     body: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 8),
+          padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 8),
           child: Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String?>(
+                child: WhiteField(child: DropdownButtonFormField<String?>(
                   initialValue: _entityType,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Records'),
                   items: [for (final e in _entityTypes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                   onChanged: (v) => setState(() => _entityType = v),
-                ),
+                )),
               ),
               const SizedBox(width: 10),
               DateRangeButton(range: _range, onChanged: (r) => setState(() => _range = r)),
@@ -121,7 +121,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: AppCard(
                   padding: const EdgeInsets.all(12),
-                  child: Column(
+                  child: Builder(builder: (context) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_humanize(key), style: context.text.labelMedium),
@@ -129,7 +129,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                       if (entry.before != null) Text('Before: ${show(entry.before![key])}', style: context.text.bodySmall),
                       if (entry.after != null) Text('After: ${show(entry.after![key])}', style: context.text.bodyMedium),
                     ],
-                  ),
+                  )),
                 ),
               ),
           ],

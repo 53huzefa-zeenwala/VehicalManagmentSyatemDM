@@ -106,8 +106,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return true;
     }
     final who = [
-      if (guards > 0) '${_guards(guards)} must install DM Guard $_minGuard or newer',
-      if (admins > 0) '${_admins(admins)} must install DM Admin $_minAdmin or newer',
+      if (guards > 0) '${_guards(guards)} must install DM $_minGuard or newer',
+      if (admins > 0) '${_admins(admins)} must install DM $_minAdmin or newer',
     ].join(', and ');
     return confirmAction(
       context,
@@ -136,16 +136,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ];
   }
 
-  static String _versionHelp(List<VersionUsage> inUse, int notSeen, String? minimum, String app, String Function(int) people) {
+  static String _versionHelp(List<VersionUsage> inUse, int notSeen, String? minimum, String Function(int) people) {
     if (minimum == null) {
-      return 'Every version of $app can be used.';
+      return 'Every version of DM can be used.';
     }
     final blocked = _blocked(inUse, notSeen, minimum);
     if (blocked == 0) {
-      return 'Everyone uses $app $minimum or newer.';
+      return 'Everyone uses DM $minimum or newer.';
     }
     final unseen = notSeen > 0 ? ' (${people(notSeen)} not seen on a recent app yet)' : '';
-    return '${people(blocked)} blocked until they install $app $minimum or newer$unseen.';
+    return '${people(blocked)} blocked until they install DM $minimum or newer$unseen.';
   }
 
   @override
@@ -171,7 +171,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               FormSection(
                 title: 'Guard IDs',
                 children: [
-                  TextFormField(
+                  WhiteField(child: TextFormField(
                     controller: _prefix,
                     textCapitalization: TextCapitalization.characters,
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z]')), LengthLimitingTextInputFormatter(5)],
@@ -189,43 +189,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       }
                       return value.toUpperCase() == 'ADM' ? 'ADM is reserved for admins.' : null;
                     },
-                  ),
+                  )),
                 ],
               ),
               FormSection(
                 title: 'Trip reminders',
                 children: [
-                  Text(
+                  Builder(builder: (context) => Text(
                     'A trip still open at midnight (GST) after the day it started is overdue. From then admins are '
                     'alerted every ${settings.reminderRepeatMinutes} min until it ends.',
                     style: context.text.bodyMedium,
-                  ),
+                  )),
                 ],
               ),
               FormSection(
                 title: 'App versions',
                 children: [
-                  Text(
+                  Builder(builder: (context) => Text(
                     'Older apps are blocked until the newer version is installed. Pick from the versions people use; '
                     'each app reports its version when it\u2019s used.',
                     style: context.text.bodySmall,
-                  ),
+                  )),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
+                  WhiteField(child: DropdownButtonFormField<String?>(
                     key: const Key('minGuardAppVersion'),
                     initialValue: _minGuard,
                     isExpanded: true,
                     items: _versionItems(versions.guard, settings.minGuardAppVersion, _guards),
                     onChanged: (v) => setState(() => _minGuard = v),
                     decoration: InputDecoration(
-                      labelText: 'Oldest DM Guard version allowed',
+                      labelText: 'Oldest DM version allowed for guards',
                       errorText: _error?.fieldError('minGuardAppVersion'),
                       helperMaxLines: 3,
-                      helperText: _versionHelp(versions.guard, versions.guardNotSeen, _minGuard, 'DM Guard', _guards),
+                      helperText: _versionHelp(versions.guard, versions.guardNotSeen, _minGuard, _guards),
                     ),
-                  ),
+                  )),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String?>(
+                  WhiteField(child: DropdownButtonFormField<String?>(
                     key: const Key('minAdminAppVersion'),
                     initialValue: _minAdmin,
                     isExpanded: true,
@@ -233,14 +233,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     items: _versionItems(versions.admin, settings.minAdminAppVersion, _admins, atMost: AppConfig.appVersion),
                     onChanged: (v) => setState(() => _minAdmin = v),
                     decoration: InputDecoration(
-                      labelText: 'Oldest DM Admin version allowed',
+                      labelText: 'Oldest DM version allowed for admins',
                       errorText: _error?.fieldError('minAdminAppVersion'),
                       helperMaxLines: 3,
                       helperText:
-                          '${_versionHelp(versions.admin, versions.adminNotSeen, _minAdmin, 'DM Admin', _admins)} '
+                          '${_versionHelp(versions.admin, versions.adminNotSeen, _minAdmin, _admins)} '
                           'Yours is ${AppConfig.appVersion}.',
                     ),
-                  ),
+                  )),
                 ],
               ),
             ],

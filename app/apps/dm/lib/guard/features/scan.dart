@@ -19,7 +19,7 @@ class ScanResult {
   final String? registration;
 }
 
-/// G-01 Scan tab (raised centre tab, D-076): the camera. A vehicle with no open trip is going Out, one with an open
+/// G-01 Scan (the yellow Home tile, D-090): the camera. A vehicle with no open trip is going Out, one with an open
 /// trip is coming In; the next screen says which. G-01b when the guard has no lot yet.
 class ScanScreen extends ConsumerWidget {
   const ScanScreen({super.key});
@@ -27,7 +27,10 @@ class ScanScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lot = ref.watch(meProvider.select((me) => me.lot));
-    return lot == null ? const SafeArea(child: Center(child: NoLotView())) : _Scanner(lot: lot);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scan vehicle')),
+      body: lot == null ? const Center(child: NoLotView()) : _Scanner(lot: lot),
+    );
   }
 }
 
@@ -52,7 +55,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
   /// The camera runs only while this tab is the screen in front and the app is in use. Start and stop are run one
   /// at a time, since the controller refuses a start while one is in progress.
   bool _wantCamera = false;
-  Future<void>? _cameraJob;
+  bool _cameraBusy = false;
 
   /// The code just handled is ignored for a moment after coming back, so the sticker still in view doesn't reopen it.
   String? _lastValue;
@@ -111,7 +114,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
   }
 
   void _onRouteChanged() {
-    final onScreen = _router!.routerDelegate.currentConfiguration.uri.path == '/scan';
+    final onScreen = _router!.routerDelegate.currentConfiguration.uri.path == '/home/scan';
     if (onScreen == _onScreen) {
       return;
     }
@@ -126,6 +129,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
   void _updateCamera() {
     _wantCamera = _onScreen && _appActive;
     _cameraCheck?.cancel();
+    _cameraLate = false;
     if (_wantCamera) {
       _cameraCheck = Timer(const Duration(seconds: 4), () {
         if (mounted && !_controller.value.isRunning) {
@@ -133,10 +137,13 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
         }
       });
     }
-    _cameraJob ??= _applyCamera();
+    if (!_cameraBusy) {
+      unawaited(_applyCamera());
+    }
   }
 
   Future<void> _applyCamera() async {
+    _cameraBusy = true;
     try {
       while (mounted) {
         final want = _wantCamera;
@@ -152,7 +159,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
         }
       }
     } finally {
-      _cameraJob = null;
+      _cameraBusy = false;
     }
   }
 
@@ -256,7 +263,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
                     padding: const EdgeInsets.symmetric(horizontal: 32),
                     child: Text(
                       error == null || error.errorCode == MobileScannerErrorCode.permissionDenied
-                          ? 'Camera access is off. Allow it for DM Guard in Settings, or type the registration number below.'
+                          ? 'Camera access is off. Allow it for DM in Settings, or type the registration number below.'
                           : 'The camera could not start. Type the registration number below.',
                       textAlign: TextAlign.center,
                       style: dmStyle(15, FontWeight.w600, color: Colors.white),
@@ -289,13 +296,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
                     Row(
                       children: [
                         _LotChip(name: widget.lot.name),
-                        Expanded(
-                          child: Text(
-                            'Scan vehicle',
-                            textAlign: TextAlign.center,
-                            style: dmStyle(16, FontWeight.w700, color: Colors.white),
-                          ),
-                        ),
+                        const Spacer(),
                         _GlassButton(
                           icon: Icons.flashlight_on_rounded,
                           tooltip: 'Torch',
@@ -328,6 +329,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.transparent,
                               foregroundColor: Colors.white,
                               side: BorderSide(color: Colors.white.withValues(alpha: .5)),
                             ),
@@ -412,7 +414,7 @@ class _LotChip extends StatelessWidget {
 }
 
 /// G-01b: every Out and In is recorded at the guard's lot, so there is nothing to scan until an admin sets it. Shown on
-/// Home and on the Scan tab.
+/// Home and on Scan.
 class NoLotView extends ConsumerWidget {
   const NoLotView({super.key});
 
@@ -472,14 +474,14 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Registration number'),
-    content: TextField(
+    content: WhiteField(child: TextField(
       controller: _text,
       autofocus: true,
       textCapitalization: TextCapitalization.characters,
       maxLength: 30,
       decoration: const InputDecoration(hintText: 'e.g. DXB-A-12345', counterText: ''),
       onSubmitted: (value) => Navigator.of(context).pop(value),
-    ),
+    )),
     actions: [
       TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
       TextButton(onPressed: () => Navigator.of(context).pop(_text.text), child: const Text('Continue')),

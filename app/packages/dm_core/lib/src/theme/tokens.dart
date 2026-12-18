@@ -168,6 +168,9 @@ class DmColors extends ThemeExtension<DmColors> {
 /// Spacing and radius tokens (4-pt grid).
 abstract final class DmSize {
   static const double gutter = 20;
+
+  /// Space between the header line and the first thing on a page.
+  static const double pageTop = 16;
   static const double gap = 14;
   static const double cardPadding = 16;
   static const double rCard = 22;
@@ -180,6 +183,7 @@ abstract final class DmSize {
   static const double rTile = 14;
   static const double buttonHeight = 54;
   static const double inputHeight = 52;
+  static const double appBarHeight = 64;
 }
 
 extension DmThemeX on BuildContext {

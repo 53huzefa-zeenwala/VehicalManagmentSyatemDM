@@ -36,7 +36,7 @@ class DashboardScreen extends ConsumerWidget {
             keepDataOnError: true,
             onRetry: () => ref.invalidate(dashboardProvider),
             data: (d) => ListView(
-              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, 24),
+              padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 24),
               children: [
                 Text('Hello, ${me.firstName}', style: context.text.headlineSmall),
                 Text('Today · ${Gst.date(DateTime.now().toUtc())}', style: context.text.bodyMedium),
@@ -45,36 +45,31 @@ class DashboardScreen extends ConsumerWidget {
                 const SizedBox(height: DmSize.gap),
                 _LiveHero(dashboard: d),
                 const SizedBox(height: DmSize.gap),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.45,
-                  children: [
-                    KpiTile(label: 'Trips today', value: '${d.tripsToday}', icon: Icons.route_rounded),
-                    KpiTile(
-                      label: 'Time out today',
-                      value: formatDuration(Duration(seconds: d.secondsOutToday)),
-                      icon: Icons.timer_rounded,
-                      tone: Tone.info,
-                    ),
-                    KpiTile(
-                      label: 'Free spaces',
-                      value: '${d.freeSpaces}',
-                      icon: Icons.local_parking_rounded,
-                      tone: Tone.neutral,
-                      onTap: () => context.push('/lots'),
-                    ),
-                    KpiTile(
-                      label: 'Overdue now',
-                      value: '${d.needsAttention.overdueTrips}',
-                      icon: Icons.warning_rounded,
-                      tone: d.needsAttention.overdueTrips > 0 ? Tone.bad : Tone.neutral,
-                      onTap: () => showLiveTab(context, LiveView.trips),
-                    ),
-                  ],
+                _TilePair(
+                  KpiTile(label: 'Trips today', value: '${d.tripsToday}', icon: Icons.route_rounded),
+                  KpiTile(
+                    label: 'Time out today',
+                    value: formatDuration(Duration(seconds: d.secondsOutToday)),
+                    icon: Icons.timer_rounded,
+                    tone: Tone.info,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _TilePair(
+                  KpiTile(
+                    label: 'Free spaces',
+                    value: '${d.freeSpaces}',
+                    icon: Icons.local_parking_rounded,
+                    tone: Tone.neutral,
+                    onTap: () => context.push('/lots'),
+                  ),
+                  KpiTile(
+                    label: 'Overdue now',
+                    value: '${d.needsAttention.overdueTrips}',
+                    icon: Icons.warning_rounded,
+                    tone: d.needsAttention.overdueTrips > 0 ? Tone.bad : Tone.neutral,
+                    onTap: () => showLiveTab(context, LiveView.trips),
+                  ),
                 ),
                 if (d.lotFill.isNotEmpty) ...[
                   const SectionLabel('Lot spaces'),
@@ -229,6 +224,26 @@ class _NeedsAttention extends StatelessWidget {
   }
 }
 
+/// Two tiles side by side, as tall as the taller one needs, so large text or a narrow phone never cuts a label.
+class _TilePair extends StatelessWidget {
+  const _TilePair(this.left, this.right);
+
+  final Widget left;
+  final Widget right;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 12),
+        Expanded(child: right),
+      ],
+    ),
+  );
+}
+
 class _AttentionGroup extends StatelessWidget {
   const _AttentionGroup({required this.icon, required this.tone, required this.title, required this.children, this.onAll});
 
@@ -242,7 +257,7 @@ class _AttentionGroup extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: AppCard(
-      child: Column(
+      child: Builder(builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -255,7 +270,7 @@ class _AttentionGroup extends StatelessWidget {
           ),
           for (final child in children) ...[const SizedBox(height: 8), child],
         ],
-      ),
+      )),
     ),
   );
 }

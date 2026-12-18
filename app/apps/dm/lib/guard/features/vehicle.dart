@@ -49,7 +49,7 @@ class VehicleScreen extends ConsumerWidget {
           await ref.read(sessionProvider.notifier).refreshMe();
         }
         if (context.mounted) {
-          context.go('/scan');
+          context.go('/home/scan');
         }
       }
     }
@@ -76,7 +76,7 @@ class VehicleScreen extends ConsumerWidget {
       if (error.status == 409 || error.status == 404) {
         // Ended meanwhile (another guard, an admin) or the guard's lot changed: back to the scanner.
         refreshAfterTripAction(ref);
-        context.go('/scan');
+        context.go('/home/scan');
       }
     }
   }
@@ -191,7 +191,7 @@ class _OpenTripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppCard(
-    child: Column(
+    child: Builder(builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -212,7 +212,7 @@ class _OpenTripCard extends StatelessWidget {
         KeyValueRow('Started by', trip.startedBy.fullName),
         KeyValueRow('Comes in to', '${yourLot.name} (your lot)'),
       ],
-    ),
+    )),
   );
 }
 

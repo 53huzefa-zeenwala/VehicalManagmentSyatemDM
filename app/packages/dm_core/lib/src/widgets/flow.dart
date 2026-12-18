@@ -42,12 +42,12 @@ class FlowScaffold extends StatelessWidget {
         children: [
           if (step != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 4, DmSize.gutter, 8),
+              padding: const EdgeInsets.fromLTRB(DmSize.gutter, DmSize.pageTop, DmSize.gutter, 8),
               child: StepperBar(step: step!, total: totalSteps!),
             ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(DmSize.gutter, 8, DmSize.gutter, DmSize.gutter),
+              padding: EdgeInsets.fromLTRB(DmSize.gutter, step == null ? DmSize.pageTop : 8, DmSize.gutter, DmSize.gutter),
               children: children,
             ),
           ),
@@ -101,11 +101,15 @@ class _BusyButtonState extends State<BusyButton> {
             }
           };
     final icon = _busy
-        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+        ? SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2.4, color: widget.outlined ? DmColors.light.primary : null),
+          )
         : Icon(widget.icon ?? Icons.check_rounded);
     if (widget.outlined) {
       return OutlinedButton.icon(
-        style: widget.danger ? OutlinedButton.styleFrom(foregroundColor: c.dText) : null,
+        style: widget.danger ? OutlinedButton.styleFrom(foregroundColor: DmColors.light.dText) : null,
         onPressed: onPressed,
         icon: icon,
         label: Text(widget.label),
@@ -202,6 +206,10 @@ class ConfirmExit extends StatelessWidget {
   );
 }
 
+/// The context to open a dialog with: it then always follows the app's theme, also when opened from a white card, which
+/// has the light theme inside (D-090).
+BuildContext dialogContext(BuildContext context) => Navigator.of(context, rootNavigator: true).context;
+
 /// Asks before a consequential action; returns true when confirmed.
 Future<bool> confirmAction(
   BuildContext context, {
@@ -211,16 +219,15 @@ Future<bool> confirmAction(
   String cancelLabel = 'Cancel',
   bool danger = false,
 }) async {
-  final c = context.dm;
   final result = await showDialog<bool>(
-    context: context,
+    context: dialogContext(context),
     builder: (context) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(cancelLabel)),
         TextButton(
-          style: danger ? TextButton.styleFrom(foregroundColor: c.dText) : null,
+          style: danger ? TextButton.styleFrom(foregroundColor: context.dm.dText) : null,
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(confirmLabel),
         ),

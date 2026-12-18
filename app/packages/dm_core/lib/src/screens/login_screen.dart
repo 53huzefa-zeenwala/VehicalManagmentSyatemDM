@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../net/api_exception.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import '../widgets/widgets.dart';
 
 /// C-02 (D-088, D-089): navy screen with the DM mark, a Staff / Admin toggle, then ID and password. Errors come from
 /// the API (wrong ID or password, locked, deactivated, connection) or from signing in on the wrong side.
@@ -53,9 +54,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// Navy in both themes, so it is always drawn with the dark theme (D-090).
   @override
-  Widget build(BuildContext context) {
-    final c = context.dm;
+  Widget build(BuildContext context) => Theme(data: AppTheme.darkTheme, child: Builder(builder: _buildScreen));
+
+  Widget _buildScreen(BuildContext context) {
+    const c = DmColors.dark;
     final isAdmin = ref.watch(appRoleProvider) == UserRole.admin;
     final idLabel = isAdmin ? 'Admin ID' : 'Staff ID';
     final session = ref.watch(sessionProvider);
@@ -127,7 +131,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const SizedBox(height: 16),
                         ],
                         _FieldLabel(idLabel),
-                        TextFormField(
+                        WhiteField(child: TextFormField(
                           key: const Key('loginId'),
                           controller: _loginId,
                           textCapitalization: TextCapitalization.characters,
@@ -135,10 +139,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           textInputAction: TextInputAction.next,
                           decoration: InputDecoration(hintText: idLabel, prefixIcon: const Icon(Icons.badge_rounded)),
                           validator: (value) => (value ?? '').trim().isEmpty ? 'Enter your $idLabel.' : null,
-                        ),
+                        )),
                         const SizedBox(height: 14),
                         const _FieldLabel('Password'),
-                        TextFormField(
+                        WhiteField(child: TextFormField(
                           key: const Key('password'),
                           controller: _password,
                           obscureText: _hidePassword,
@@ -155,7 +159,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                           validator: (value) => (value ?? '').isEmpty ? 'Enter your password.' : null,
-                        ),
+                        )),
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
@@ -205,7 +209,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Text(
             isAdmin
                 ? 'Ask another admin to reset it in Manage → Admins. You can change it in your profile after signing in.'
-                : 'Ask your admin to reset it. They give you a new password, and you can change it in Profile after '
+                : 'Ask your admin to reset it. They give you a new password, and you can change it in Settings after '
                       'signing in.',
             style: context.text.bodyMedium,
           ),
@@ -245,7 +249,7 @@ class _RoleToggle extends StatelessWidget {
                 color: selected ? c.accent : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(label, style: dmStyle(15, FontWeight.w700, color: selected ? c.onAccent : c.text)),
+              child: Text(label, style: dmStyle(15, FontWeight.w700, color: c.onAccent)),
             ),
           ),
         ),
@@ -254,7 +258,7 @@ class _RoleToggle extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
       child: Row(children: [side(UserRole.guard, 'Staff'), side(UserRole.admin, 'Admin')]),
     );
   }

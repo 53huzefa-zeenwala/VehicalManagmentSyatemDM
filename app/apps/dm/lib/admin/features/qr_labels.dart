@@ -23,6 +23,24 @@ const double _labelHmm = 70;
 const double _a4Wmm = 210;
 const double _a4Hmm = 297;
 
+/// One centred line of a label, [size] high, in [maxWidth]. Text too long for it gets smaller instead of being cut (a
+/// registration must be readable in full); only below [minSize] does it end in "…".
+TextPainter labelLine(String value, {required double size, required double maxWidth, required FontWeight weight, required Color color, double minSize = 0}) {
+  TextPainter line(double size) => TextPainter(
+    text: TextSpan(text: value, style: dmStyle(size, weight, color: color, tabular: true)),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+    ellipsis: '…',
+  );
+  final full = line(size)..layout();
+  if (full.width <= maxWidth) {
+    return full;
+  }
+  final fitted = size * maxWidth / full.width * .99; // a hair under, for rounding
+  return line(fitted < minSize ? minSize : fitted)..layout(maxWidth: maxWidth);
+}
+
 /// Draws one label in [rect]: brand line, QR, registration, category · type, and a thin cut border.
 void paintLabel(Canvas canvas, Rect rect, QrLabel label) {
   final unit = rect.width / _labelWmm; // pixels per mm
@@ -36,18 +54,22 @@ void paintLabel(Canvas canvas, Rect rect, QrLabel label) {
         ..strokeWidth = unit * .25,
     );
 
-  void text(String value, double top, double sizeMm, FontWeight weight, {Color color = const Color(0xFF0D1B1E)}) {
-    final painter = TextPainter(
-      text: TextSpan(text: value, style: dmStyle(sizeMm * unit, weight, color: color, tabular: true)),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: rect.width - 6 * unit);
-    painter.paint(canvas, Offset(rect.left + (rect.width - painter.width) / 2, rect.top + top * unit));
+  void text(String value, double top, double sizeMm, FontWeight weight, Color color, {double minSizeMm = 0}) {
+    final painter = labelLine(
+      value,
+      size: sizeMm * unit,
+      minSize: minSizeMm * unit,
+      maxWidth: rect.width - 6 * unit,
+      weight: weight,
+      color: color,
+    );
+    // A shrunk line stays centred on the height a full-size one takes.
+    final shrunk = sizeMm * unit - painter.text!.style!.fontSize!;
+    painter.paint(canvas, Offset(rect.left + (rect.width - painter.width) / 2, rect.top + top * unit + shrunk / 2));
   }
 
-  text('DM FLEET & PARKING', 4, 2.6, FontWeight.w800, color: const Color(0xFF0B7A62));
+  const ink = DmColors.light;
+  text('DM FLEET & PARKING', 4, 2.6, FontWeight.w800, ink.primary);
 
   final qr = QrImage(QrCode.fromData(data: label.qrToken, errorCorrectLevel: QrErrorCorrectLevel.M));
   final qrSize = 40 * unit;
@@ -63,8 +85,8 @@ void paintLabel(Canvas canvas, Rect rect, QrLabel label) {
     }
   }
 
-  text(label.registrationNumber, 52, 6, FontWeight.w800);
-  text('${label.category} · ${label.type}', 61, 3, FontWeight.w600, color: const Color(0xFF4B5B5F));
+  text(label.registrationNumber, 52, 6, FontWeight.w800, ink.text);
+  text('${label.category} · ${label.type}', 61, 3, FontWeight.w600, ink.text2, minSizeMm: 2);
 }
 
 Future<Uint8List> _toPng(int width, int height, void Function(Canvas canvas) paint) async {
