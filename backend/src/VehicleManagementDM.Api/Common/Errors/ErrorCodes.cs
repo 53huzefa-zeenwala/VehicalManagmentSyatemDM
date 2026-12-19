@@ -46,6 +46,7 @@ public static class ErrorCodes
     public const string VehicleOnTrip = "VEHICLE_ON_TRIP";
     public const string LotInUse = "LOT_IN_USE";
     public const string CategoryInUse = "CATEGORY_IN_USE";
+    public const string TypeInUse = "TYPE_IN_USE";
     public const string CannotDeleteSelf = "CANNOT_DELETE_SELF";
     public const string LastAdmin = "LAST_ADMIN";
 

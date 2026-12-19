@@ -16,7 +16,7 @@ import 'features/vehicle.dart';
 import 'shell.dart';
 import 'state.dart';
 
-/// Guard (staff) navigation (D-072, D-088, D-090): tabs Home · Profile · Settings; Scan, Vehicles out, Your lot and
+/// Guard (staff) navigation (D-072, D-088, D-090): tabs Home · Profile · Settings; Scan, Report, Your lot and
 /// Today open from the Home tiles; the scanned vehicle and trip details are pushed on top. Also shows sign-in for everyone while signed out (see DmApp).
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ValueNotifier<SessionState>(ref.read(sessionProvider));
@@ -51,7 +51,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/home',
                 builder: (_, _) => const HomeScreen(),
                 routes: [
-                  GoRoute(path: 'scan', builder: (_, _) => const ScanScreen()),
+                  GoRoute(path: 'scan-out', builder: (_, _) => const ScanScreen(direction: ScanDirection.goingOut)),
+                  GoRoute(path: 'scan-in', builder: (_, _) => const ScanScreen(direction: ScanDirection.comingIn)),
                   GoRoute(path: 'out', builder: (_, _) => const TripsScreen()),
                   GoRoute(path: 'lot', builder: (_, _) => const LotDetailScreen()),
                   GoRoute(path: 'today', builder: (_, _) => const TodayScreen()),
@@ -73,8 +74,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/vehicle',
-        // The scanned vehicle is passed in memory; if it is gone (router refresh), go back to the scanner.
-        redirect: (_, state) => state.extra is VehicleArgs ? null : '/home/scan',
+        // The scanned vehicle is passed in memory; if it is gone (router refresh), go back to Home.
+        redirect: (_, state) => state.extra is VehicleArgs ? null : '/home',
         builder: (_, state) => VehicleScreen(args: state.extra! as VehicleArgs),
       ),
       GoRoute(

@@ -72,7 +72,8 @@ void main() {
     expect(find.text('Includes 1 counted before the app, not listed.'), findsOneWidget);
     expect(find.text('0 / 2'), findsOneWidget);
     expect(find.text('No vehicles parked'), findsOneWidget); // the SUV row
-    expect(find.text('parked · no capacity set'), findsOneWidget); // the bus row
+    expect(find.textContaining('capacity'), findsNothing); // the bus row has no limit: only its count
+    expect(find.textContaining(' free'), findsNWidgets(2)); // sedan and SUV
     expect(find.byType(LinearProgressIndicator), findsNothing); // counts only, no fill bars (D-085)
     expect(find.text('Maintenance'), findsOneWidget);
     expect(find.text('Toyota Camry · White'), findsNWidgets(3));

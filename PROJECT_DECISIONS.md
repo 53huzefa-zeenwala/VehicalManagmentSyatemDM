@@ -99,6 +99,10 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-088 | 2026-12-17 | Architecture | Release 3.0: one app "DM" for admins and guards with a Staff / Admin toggle on sign-in, in the client mockup's look (D-089), today's features only. Release 2.1 is not shipped on its own: its changes (D-082..D-087) ship in 3.0. No PDF review first (owner, to save time); screenshots from the phone instead. Supersedes D-053 | Approved |
 | D-089 | 2026-12-17 | UX/UI | "Navy Signal" look from the client mockup: navy bars and headers, yellow main actions and selected toggles, white cards, action tiles on the guard Home. Supersedes D-017 | Approved |
 | D-090 | 2026-12-18 | UX/UI | Simpler guard layout, as in the client mockup: Home is only four text tiles (Scan vehicle, Vehicles out, Your lot, Today); white bar with three icons (Home · Profile · Settings); white cards in both themes; big titles over a thin line. Same features | Approved |
+| D-091 | 2026-12-19 | Business logic | Vehicle types (sub-categories) can be deleted, with the category rules of D-082 | Approved |
+| D-092 | 2026-12-19 | UX/UI | Guard: Vehicle in button on each vehicle in Vehicles out; opens its End trip page without a scan | Approved |
+| D-093 | 2026-12-19 | UX/UI | Guard Home: Scan vehicle split into Vehicle out and Vehicle in, each with its own scanner that refuses a vehicle going the other way | Approved |
+| D-094 | 2026-12-19 | UX/UI | Guard: Vehicles out is called Report; on Home only Vehicle out is yellow, Vehicle in is white | Approved |
 
 ---
 
@@ -1452,3 +1456,36 @@ Permanent record of every important decision. Never delete entries: replaced dec
   - Top bars: bigger bold titles over a thin line; in dark the bar is the page's own navy.
 - **Status:** Approved (owner chose "Full PDF layout (Recommended)", 2026-12-18)
 - **Impact:** Refines D-089 and D-076 (guard tabs) and D-078 (Total Out / Today's Out now Vehicles out / Today). Not taken from the mockup: driver fields, signature (removed, D-086), Report, Attendance, privacy link, separate Start/End screens (one scan decides Out or In).
+
+## D-091 — Delete vehicle types (sub-categories)
+
+- **Date:** 2026-12-19
+- **Category:** Business logic
+- **Decision:** Owner: "need an option to delete sub category". A vehicle type can be deleted from its menu in Categories & types, with the same rules as a category (D-082): hidden forever, history keeps its name, the name can be used again, and lots drop the capacity set for it. Refused while any vehicle has the type.
+- **Status:** Approved (owner's request; rules carried over from D-082)
+- **Impact:** Extends D-082 to a sixth kind of record. API `DELETE vehicle-types/{id}`, code `TYPE_IN_USE`, migration `TypeSoftDelete`; DM 3.0.2.
+
+## D-092 — Vehicle in from Vehicles out
+
+- **Date:** 2026-12-19
+- **Category:** UX/UI
+- **Decision:** Owner: "give vehicle in option on vehicle out page on guard". Each vehicle on the guard's Vehicles out page has a **Vehicle in** button. It opens the same vehicle page as a scan, with the open trip and one **End trip** button, so nothing ends on the first tap. The vehicle comes in to the guard's own lot, as with a scan. If it came back meanwhile, the app says so and reloads the list; it never offers Start trip from here.
+- **Status:** Approved (owner's request; the confirm step on the vehicle page is kept from D-072)
+- **Impact:** Extends D-072 and D-090. App only (DM 3.0.2): uses the lookup by registration number that typing a number already uses. A guard can record In without the vehicle's QR code, as was already possible by typing the number.
+
+## D-093 — Scan vehicle split into Vehicle out and Vehicle in
+
+- **Date:** 2026-12-19
+- **Category:** UX/UI
+- **Decision:** Owner: split Scan vehicle into two, Vehicle out and Vehicle in. Guard Home has two yellow tiles, **Vehicle out** and **Vehicle in**, each opening the scanner for that direction (QR or typed number). Below them: Vehicles out, Your lot, and Today as a wide tile.
+  - A vehicle that can only go the other way isn't opened: the scanner stays and says which tile to use ("D 52210 is already out. Use Vehicle in to bring it in."). Nothing starts or ends.
+- **Status:** Approved (owner's request; the wrong-direction message is the implementation's reading of it)
+- **Impact:** Supersedes the single Scan tile of D-090 and "one scan decides Out or In" (D-072, D-090). Out and In themselves, their confirm pages and the API are unchanged. DM 3.0.2.
+
+## D-094 — Vehicles out is called Report; only Vehicle out is yellow
+
+- **Date:** 2026-12-19
+- **Category:** UX/UI
+- **Decision:** Owner: the guard's Vehicles out tile and page are named **Report** (the old name was too close to the Vehicle out tile). On Home, Vehicle out stays yellow and Vehicle in is white.
+- **Status:** Approved (owner, 2026-12-19)
+- **Impact:** Refines D-090, D-092 and D-093: name and tile colour only. Report still lists the vehicles this guard sent out that are not back yet; it is not the admin Reports. DM 3.0.2.

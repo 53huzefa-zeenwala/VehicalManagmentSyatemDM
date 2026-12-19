@@ -2,6 +2,17 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 3.0.2 — 2026-12-19 (built, not yet released): delete vehicle types (D-091), Vehicle in from the guard's list (D-092), separate Out and In scanners (D-093), list renamed Report (D-094)
+
+- **Delete a type:** Categories & types → a type's menu → Delete, after a confirm. Same rules as categories: hidden forever, past trips and reports keep the name, the name can be used again, lots drop its capacity. Refused while vehicles have the type ("Sedan still has 1 vehicle…").
+- **Vehicle out / Vehicle in (guard):** Home's Scan vehicle tile is now two (Vehicle out yellow, Vehicle in white), each with its own scanner. A vehicle going the other way isn't opened; the app says which tile to use. No API change.
+- **Report (guard):** the Vehicles out tile and page are now called Report (D-094); same list.
+- **Vehicle in from the list (guard):** each vehicle on Report has a Vehicle in button that opens its End trip page without a scan. If it is already back, the app says so and reloads the list. No API change.
+- **Vehicle page:** a long plate no longer runs into the status badge on small phones.
+- **Lot by vehicle type:** a type without a limit shows only how many are parked; “parked · no capacity set” is gone. A type with a limit still shows “1 / 20 · 19 free”.
+- **API:** `DELETE vehicle-types/{id}`, code `TYPE_IN_USE`; migration `TypeSoftDelete` (one column, one index; applied on start). Deploy the API before handing out DM 3.0.2.
+- **Tests:** backend 165, DM app 65, dm_core 57; all pass.
+
 ## 3.0.1 — 2026-12-18 (not yet released): fixes from the phone check
 
 The DM build to hand out (3.0.1+3001); it replaces the 3.0.0 test builds. Everything in 3.0.0 below is included. No API change.

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 /// Tab scaffold (D-090, after the client's mockup): a white bar with three icons, Home · Profile · Settings. Each
-/// screen draws its own title bar; Scan, Vehicles out, Your lot and Today open from the Home tiles, under this bar.
+/// screen draws its own title bar; Scan, Report, Your lot and Today open from the Home tiles, under this bar.
 /// Android back goes back to Home, then asks before closing the app.
 class GuardShell extends StatelessWidget {
   const GuardShell({super.key, required this.shell});

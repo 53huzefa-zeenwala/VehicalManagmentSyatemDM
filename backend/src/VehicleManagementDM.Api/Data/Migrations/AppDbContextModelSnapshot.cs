@@ -831,6 +831,10 @@ namespace VehicleManagementDM.Api.Data.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -847,7 +851,8 @@ namespace VehicleManagementDM.Api.Data.Migrations
 
                     b.HasIndex("CategoryId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("UX_VehicleTypes_CategoryId_Name");
+                        .HasDatabaseName("UX_VehicleTypes_CategoryId_Name")
+                        .HasFilter("[DeletedAtUtc] IS NULL");
 
                     b.ToTable("VehicleTypes", (string)null);
                 });

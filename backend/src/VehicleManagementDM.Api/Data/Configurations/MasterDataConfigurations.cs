@@ -31,7 +31,7 @@ internal sealed class VehicleTypeConfiguration : IEntityTypeConfiguration<Vehicl
     {
         builder.ToTable("VehicleTypes");
         builder.Property(t => t.Name).HasMaxLength(60);
-        builder.HasIndex(t => new { t.CategoryId, t.Name }).IsUnique().HasDatabaseName(NameIndex);
+        builder.HasIndex(t => new { t.CategoryId, t.Name }).IsUnique().HasFilter(IndexFilters.NotDeleted).HasDatabaseName(NameIndex); // a deleted name can be reused (D-091)
     }
 }
 

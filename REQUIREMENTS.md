@@ -24,7 +24,7 @@
 | Change | Decision | Replaces |
 |---|---|---|
 | **One app, DM**, for guards and admins; a Staff / Admin toggle at sign-in, the wrong side is refused | D-088 | AUTH-01 (one app per role), D-053 |
-| **Delete** vehicles, lots, categories, admins and guards: hidden for good, kept in history; refused while in use (vehicle on a trip, lot with vehicles or guards, category with vehicles, yourself, the last admin) | D-082 | BR-08 for these five |
+| **Delete** vehicles, lots, categories, vehicle types (D-091), admins and guards: hidden for good, kept in history; refused while in use (vehicle on a trip, lot with vehicles or guards, category with vehicles, yourself, the last admin) | D-082 | BR-08 for these five |
 | Vehicles show their **last Out and last In** times in the list and detail | D-083 | — |
 | Add vehicle without where or status; **assign to a lot** afterwards. One vehicle's QR label stays; the bulk QR Labels screen is gone | D-084 | QR-03 |
 | **No lot fill percentages** or fill bars; counts stay | D-085 | D-070, RPT-01 (lot fill) |
@@ -202,7 +202,7 @@ The server enforces every permission. Each app only shows what its role can use 
 | TRP-03 | Recorded at start: vehicle, origin lot (the guard's lot), the guard who started it, start date and time, and the lot it was moved from (if it was). No signature since D-086; trips from before keep theirs | Client, D-072, D-073, D-086 |
 | TRP-05 | The admin sees every open trip with elapsed time (the timer ticks on the phone; the list reloads every 30 s while on screen and on pull, D-065) | Client, D-035, D-065 |
 | TRP-06 | **Reminders:** a trip still open at midnight (GST) after the day it started is overdue. Every active admin gets a push and in-app alert then, repeated every 30 minutes until the trip ends. Guards get no reminders | D-009, D-069, D-072 |
-| TRP-09 | **In** (any guard, any open trip): scanning a vehicle with an open trip shows the vehicle and its trip (out from, out at, started by, comes in to: the guard's lot, free spaces for its type) and one **End trip** button: one confirm, no return-lot step, no summary. The server records the end time; the vehicle becomes Available at the ending guard's lot. A full lot or type gives a warning, never a block | Client, D-072 |
+| TRP-09 | **In** (any guard, any open trip): scanning a vehicle with an open trip, or tapping Vehicle in on the guard's Report page (D-092, D-094), shows the vehicle and its trip (out from, out at, started by, comes in to: the guard's lot, free spaces for its type) and one **End trip** button: one confirm, no return-lot step, no summary. The server records the end time; the vehicle becomes Available at the ending guard's lot. A full lot or type gives a warning, never a block | Client, D-072 |
 | TRP-10 | **Trip record** (trip detail): vehicle, origin lot, started by (and, for trips before D-086, the signature, admins only), start, return lot (or "Not at a lot"), ended by (a guard, or "Ended by admin" with the reason), end, total duration | Client, D-063, D-073 |
 | TRP-11 | **Admin end (D-063):** on an open trip the admin gives a required reason (pushed to the guard who started the trip) and where the vehicle is (an active lot or "Not at a lot"); the trip ends **now** (no back-dating). Recorded as ended by that admin, shown as "Ended by admin", audited (`TripEnd`) | D-009, D-063, D-072 |
 | TRP-12 | Trip history: guards see the trips they started (open, and those ended today) and the detail of any trip they started or ended; admins see all trips, with filters (dates, status, guard, vehicle, lot) | Client, D-072 |
@@ -245,7 +245,7 @@ The server enforces every permission. Each app only shows what its role can use 
 | BR-05 | A lot's occupied spaces (per type and in total) = the baseline count + vehicles located there (a vehicle on a trip is at no lot). Available spaces = capacity − occupied | Client, D-009, D-010 |
 | BR-06 | Vehicle hours = the total of its trip durations. Guards have no hours; their profile counts the trips they started and ended | D-072, D-073 |
 | BR-07 | Hours count for trips an admin ended, up to the end time (D-063) | D-010, D-063 |
-| BR-08 | Records are deactivated, never deleted. Deactivated records stay in history and reports. Exception (D-082): vehicles, lots, categories, admins and guards can be deleted, which hides them for good but keeps them in history and reports | D-009, D-082 |
+| BR-08 | Records are deactivated, never deleted. Deactivated records stay in history and reports. Exception (D-082, D-091): vehicles, lots, categories, vehicle types, admins and guards can be deleted, which hides them for good but keeps them in history and reports | D-009, D-082 |
 | BR-09 | Capacity warnings never block an action | D-009 |
 | BR-10 | Trip states: Active (open) → Ended, by a guard scanning it In, or by an admin (D-063). Trips cancelled before v2.0 now show as "Ended by admin" with their reason (D-075) | D-063, D-072, D-075 |
 
@@ -265,8 +265,8 @@ Reminders run while a trip is Active: the first at midnight (GST) after the day 
 ### 7.2 Key journeys
 
 1. **Admin setup:** categories and types → lots (capacity, baseline count) → vehicles (QR generated) → assign each to a lot and print its label → guards, each with their lot.
-2. **Out:** Scan → vehicle details (Out) → Start trip → Home shows "Trip started" (no signature, D-086).
-3. **In:** Scan → vehicle details (In, with its open trip) → End trip → the scanner reopens with "Trip ended" (and a warning if the lot is full).
+2. **Out:** Vehicle out (D-093) → scan → vehicle details (Out) → Start trip → Home shows "Trip started" (no signature, D-086).
+3. **In:** Vehicle in (D-093) → scan → vehicle details (In, with its open trip) → End trip → Home shows "Trip ended" (and a warning if the lot is full).
 4. **Forgotten trip:** overdue reminders to the admins → a guard scans it In, or an admin ends it with a reason (D-063) and the guard who started it gets a push.
 5. **Monitoring:** dashboard → live open trips and parking → reports with filters.
 

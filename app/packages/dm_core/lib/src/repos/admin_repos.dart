@@ -196,6 +196,9 @@ class AdminRepos {
   Future<void> updateType(int id, {required String name, required bool isActive}) =>
       _api.put('vehicle-types/$id', body: {'name': name.trim(), 'isActive': isActive}, parse: (_) {});
 
+  /// Deletes for good (D-091); 409 while it still has vehicles.
+  Future<void> deleteType(int id) => _api.deleteNoContent('vehicle-types/$id');
+
   // Lots ----------------------------------------------------------------------------------------------
 
   Future<List<Lot>> lots({bool includeInactive = true}) => _api.get(

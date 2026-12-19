@@ -47,7 +47,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             switch (profile) {
-              // No latest trips here: Today and Vehicles out list them (D-079, D-090).
+              // No latest trips here: Today and Report list them (D-079, D-094).
               AsyncValue(:final value?) => ProfileSections(profile: value, own: true),
               AsyncValue(:final error?) => ErrorView(error: error, compact: true, onRetry: () => ref.invalidate(myProfileProvider)),
               _ => const SkeletonList(count: 3, height: 70),

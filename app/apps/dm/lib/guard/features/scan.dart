@@ -19,25 +19,34 @@ class ScanResult {
   final String? registration;
 }
 
-/// G-01 Scan (the yellow Home tile, D-090): the camera. A vehicle with no open trip is going Out, one with an open
-/// trip is coming In; the next screen says which. G-01b when the guard has no lot yet.
+/// Where the scanner for [direction] is.
+String scanPath(ScanDirection direction) => switch (direction) {
+  ScanDirection.goingOut => '/home/scan-out',
+  ScanDirection.comingIn => '/home/scan-in',
+};
+
+/// G-01 Vehicle out / Vehicle in (Home tiles, D-093): the camera, for vehicles going one way. A vehicle that
+/// can only go the other way isn't opened; the guard is told which to use. G-01b when the guard has no lot yet.
 class ScanScreen extends ConsumerWidget {
-  const ScanScreen({super.key});
+  const ScanScreen({super.key, required this.direction});
+
+  final ScanDirection direction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lot = ref.watch(meProvider.select((me) => me.lot));
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan vehicle')),
-      body: lot == null ? const Center(child: NoLotView()) : _Scanner(lot: lot),
+      appBar: AppBar(title: Text(direction == ScanDirection.goingOut ? 'Vehicle out' : 'Vehicle in')),
+      body: lot == null ? const Center(child: NoLotView()) : _Scanner(lot: lot, direction: direction),
     );
   }
 }
 
 class _Scanner extends ConsumerStatefulWidget {
-  const _Scanner({required this.lot});
+  const _Scanner({required this.lot, required this.direction});
 
   final LotRef lot;
+  final ScanDirection direction;
 
   @override
   ConsumerState<_Scanner> createState() => _ScannerState();
@@ -114,7 +123,7 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
   }
 
   void _onRouteChanged() {
-    final onScreen = _router!.routerDelegate.currentConfiguration.uri.path == '/home/scan';
+    final onScreen = _router!.routerDelegate.currentConfiguration.uri.path == scanPath(widget.direction);
     if (onScreen == _onScreen) {
       return;
     }
@@ -212,7 +221,16 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
     _lastValue = scan.qr;
     try {
       final lookup = await ref.read(reposProvider).lookupVehicle(qr: scan.qr, registration: scan.registration);
-      if (mounted) {
+      if (mounted && lookup.direction != widget.direction) {
+        final registration = lookup.vehicle.registrationNumber;
+        _ignoreUntil = DateTime.now().add(const Duration(seconds: 3));
+        showMessage(
+          context,
+          lookup.isComingIn
+              ? '$registration is already out. Use Vehicle in to bring it in.'
+              : "$registration isn't out. Use Vehicle out to send it out.",
+        );
+      } else if (mounted) {
         await HapticFeedback.mediumImpact();
         if (mounted) {
           unawaited(context.push('/vehicle', extra: VehicleArgs(lookup: lookup, scan: scan)));
@@ -316,13 +334,15 @@ class _ScannerState extends ConsumerState<_Scanner> with WidgetsBindingObserver 
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Scan a vehicle going out or coming in',
+                            widget.direction == ScanDirection.goingOut ? 'Scan a vehicle going out' : 'Scan a vehicle coming in',
                             textAlign: TextAlign.center,
                             style: dmStyle(16, FontWeight.w700, color: Colors.white),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'The app knows which: out starts a trip, in ends it.',
+                            widget.direction == ScanDirection.goingOut
+                                ? 'You start its trip on the next screen.'
+                                : 'You end its trip on the next screen.',
                             textAlign: TextAlign.center,
                             style: dmStyle(13, FontWeight.w500, color: Colors.white.withValues(alpha: .75)),
                           ),

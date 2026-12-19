@@ -29,8 +29,9 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-/// Two by two square tiles, text only (D-090): Scan vehicle in yellow (the main action, Out or In), then the vehicles
-/// still out, the guard's lot and today's Outs and Ins. With no lot there is nothing to scan, so that tile is left out.
+/// Square tiles two by two, text only (D-090): Vehicle out in yellow and Vehicle in (D-093), then Report (the
+/// vehicles still out, D-094), the guard's lot and today's Outs and Ins; an odd last tile is as wide as two. With no lot there
+/// is nothing to scan, so the first two are left out.
 class _ActionTiles extends StatelessWidget {
   const _ActionTiles({required this.hasLot});
 
@@ -39,18 +40,29 @@ class _ActionTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      if (hasLot) _Tile('Scan vehicle', () => context.go('/home/scan'), main: true),
-      _Tile('Vehicles out', () => context.go('/home/out')),
+      if (hasLot) ...[
+        _Tile('Vehicle out', () => context.go(scanPath(ScanDirection.goingOut)), main: true),
+        _Tile('Vehicle in', () => context.go(scanPath(ScanDirection.comingIn))),
+      ],
+      _Tile('Report', () => context.go('/home/out')),
       _Tile('Your lot', () => context.go('/home/lot')),
       _Tile('Today', () => context.go('/home/today')),
     ];
-    return GridView.count(
-      crossAxisCount: 2,
-      mainAxisSpacing: 18,
-      crossAxisSpacing: 18,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      children: tiles,
+    const gap = 18.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = (constraints.maxWidth - gap) / 2;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final (i, tile) in tiles.indexed)
+              i == tiles.length - 1 && i.isEven
+                  ? SizedBox(width: constraints.maxWidth, height: side / 2, child: tile)
+                  : SizedBox(width: side, height: side, child: tile),
+          ],
+        );
+      },
     );
   }
 }

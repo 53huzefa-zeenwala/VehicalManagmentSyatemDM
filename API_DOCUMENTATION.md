@@ -1,6 +1,6 @@
 # API Documentation
 
-**Version:** 2.3 · **Date:** 2026-12-17 · **Status:** Implemented, Guard rework included (D-072, D-073, D-075) and the release 3.0 API changes (planned as 2.1, shipped in 3.0, D-088: D-082 deletes, D-083 last Out / In, D-086 no signature); tests in `backend/tests`. This file is the contract for DM Guard and DM Admin 2.0.0 and later, and for the single DM app 3.0.0 (D-088).
+**Version:** 2.4 · **Date:** 2026-12-19 · **Status:** Implemented, Guard rework included (D-072, D-073, D-075) and the release 3.0 API changes (planned as 2.1, shipped in 3.0, D-088: D-082 deletes, D-083 last Out / In, D-086 no signature); tests in `backend/tests`. This file is the contract for DM Guard and DM Admin 2.0.0 and later, and for the single DM app 3.0.0 (D-088).
 **Related:** conventions and error design in `ARCHITECTURE.md` (§4–§7, §11); tables in `DATABASE_DESIGN.md`.
 
 Section numbers stay stable (code comments cite them); §4.6 and §4.10 are free since D-072.
@@ -63,6 +63,7 @@ The app shows `detail`, branches on `code`, highlights fields from `errors`, and
 | `VEHICLE_ON_TRIP` | Deleting a vehicle that is out on a trip (D-082) |
 | `LOT_IN_USE` | Deleting a lot where vehicles are recorded or guards work (D-082); `detail` gives the counts |
 | `CATEGORY_IN_USE` | Deleting a category that still has vehicles (D-082) |
+| `TYPE_IN_USE` | Deleting a vehicle type that still has vehicles (D-091); `detail` gives the count |
 | `CANNOT_DELETE_SELF` | Admin deleting their own account (D-082) |
 | `LAST_ADMIN` | Deleting the last active admin (D-082) |
 
@@ -214,6 +215,7 @@ Warnings that don't block (full lot, BR-09) come back in successful responses as
 | DELETE | `vehicle-categories/{id}` | A | Delete (D-082) → 204: the category and its types become inactive and leave every list and picker, and lots drop the capacities set for its types; the name can be used again. `409 CATEGORY_IN_USE` while any vehicle (not deleted) has one of its types. Its types then answer 404 to `PUT vehicle-types/{id}` and 400 on `vehicleTypeId` |
 | POST | `vehicle-categories/{id}/types` | A | `{ "name": "Garbage truck" }` |
 | PUT | `vehicle-types/{id}` | A | `{ "name": "…", "isActive": true }` |
+| DELETE | `vehicle-types/{id}` | A | Delete (D-091) → 204: the type leaves every list and picker, and lots drop the capacity set for it; its name can be used again in the category. `409 TYPE_IN_USE` while any vehicle (not deleted) has it. It then answers 404 to `PUT` and `DELETE`, and 400 as `vehicleTypeId` |
 
 ### 4.5 Parking lots (M2)
 
@@ -438,6 +440,7 @@ A trip is one vehicle's time out: a guard scans it **Out** at their lot (no sign
 |---|---|---|
 | 0.1 | 2026-11-26 | First contract draft (M0) |
 | 0.2 | 2026-11-26 | Approved; cancel / swap-out vehicle rule (D-043) |
+| 2.4 | 2026-12-19 | D-091: `DELETE vehicle-types/{id}` → 204; code `TYPE_IN_USE` |
 | 2.3 | 2026-12-17 | Release 3.0 (planned as 2.1, D-088). D-082 deletes: `DELETE vehicles/{id}`, `lots/{id}`, `vehicle-categories/{id}`, `guards/{id}`, `admins/{id}` → 204; codes `VEHICLE_ON_TRIP`, `LOT_IN_USE`, `CATEGORY_IN_USE`, `CANNOT_DELETE_SELF`, `LAST_ADMIN`; deleted records leave lists, lookups and sign-in; registration numbers, lot codes and category names reusable. D-083: Vehicle `lastOutAtUtc`, `lastInAtUtc`. D-086: `signaturePngBase64` optional on `POST trips` |
 | 2.2 | 2026-12-10 | D-078: `trips/mine` gains `outToday` and `inToday`; `endedToday` and `recent` kept for DM Guard 2.0.0. D-077: `lots/{id}/vehicles` |
 | 2.1 | 2026-12-09 | D-076: `trips/mine` gains `recent` (the guard's last 5 Outs and Ins) |

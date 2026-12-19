@@ -16,7 +16,7 @@ using VehicleManagementDM.Api.Tests.Infrastructure;
 namespace VehicleManagementDM.Api.Tests.MasterData;
 
 /// <summary>
-/// Deleting vehicles, lots, categories, guards and admins (D-082): gone from lists, pickers, lookups and sign-in, kept
+/// Deleting vehicles, lots, categories, guards and admins (D-082) and vehicle types (D-091): gone from lists, pickers, lookups and sign-in, kept
 /// by name in trips and the audit log; names, plates and codes reusable.
 /// </summary>
 [Collection(ApiCollection.Name)]
@@ -111,7 +111,8 @@ public sealed class DeleteTests(ApiFactory factory)
 
         await ApiAssert.ErrorAsync(await world.Guard.DeleteAsync($"/api/v1/vehicles/{world.Vehicle.Id}"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
         await ApiAssert.ErrorAsync(await world.Guard.DeleteAsync($"/api/v1/lots/{world.Lot.Id}"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
-        foreach (var path in new[] { "vehicles", "lots", "vehicle-categories", "guards", "admins" })
+        await ApiAssert.ErrorAsync(await world.Guard.DeleteAsync($"/api/v1/vehicle-types/{world.Type.Id}"), HttpStatusCode.Forbidden, ErrorCodes.Forbidden);
+        foreach (var path in new[] { "vehicles", "lots", "vehicle-categories", "vehicle-types", "guards", "admins" })
         {
             await ApiAssert.ErrorAsync(await world.Admin.DeleteAsync($"/api/v1/{path}/{int.MaxValue}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
         }
@@ -180,6 +181,78 @@ public sealed class DeleteTests(ApiFactory factory)
 
         var detail = await ApiAssert.OkAsync<TripDetailResponse>(await world.Admin.GetAsync($"/api/v1/trips/{trip.Id}"));
         Assert.Equal((lot.Id, lot.Name), (detail.OriginLot.Id, detail.OriginLot.Name));
+    }
+
+    // ----- Types -----
+
+    [Fact]
+    public async Task A_type_with_vehicles_cannot_be_deleted_until_they_are_gone_and_old_trips_keep_its_name()
+    {
+        var world = await TripWorld.CreateAsync(factory);
+        var trip = await world.StartedTripAsync();
+        (await world.EndAsync(trip.Id)).EnsureSuccessStatusCode();
+
+        var refused = await world.Admin.DeleteAsync($"/api/v1/vehicle-types/{world.Type.Id}");
+        (await world.Admin.DeleteAsync($"/api/v1/vehicles/{world.Vehicle.Id}")).EnsureSuccessStatusCode();
+        var deleted = await world.Admin.DeleteAsync($"/api/v1/vehicle-types/{world.Type.Id}");
+
+        var body = await ApiAssert.ErrorAsync(refused, HttpStatusCode.Conflict, ErrorCodes.TypeInUse);
+        Assert.Contains($"{world.Type.Name} still has 1 vehicle.", body.Detail);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var detail = await ApiAssert.OkAsync<TripDetailResponse>(await world.Admin.GetAsync($"/api/v1/trips/{trip.Id}"));
+        Assert.Equal(world.Type.Name, detail.Vehicle.Type);
+    }
+
+    [Fact]
+    public async Task A_deleted_type_leaves_pickers_and_lots_its_name_is_reusable_and_its_category_stays()
+    {
+        var admin = await factory.AdminClientAsync();
+        var (category, type) = await admin.CreateTypeAsync();
+        var other = await ApiAssert.OkAsync<TypeResponse>(
+            await admin.PostAsJsonAsync($"/api/v1/vehicle-categories/{category.Id}/types", new { name = "Other" }));
+        var lot = await admin.CreateLotAsync(typeCapacities:
+        [
+            new { vehicleTypeId = type.Id, capacity = 4, baselineOccupied = 0 },
+            new { vehicleTypeId = other.Id, capacity = 2, baselineOccupied = 0 },
+        ]);
+
+        var response = await admin.DeleteAsync($"/api/v1/vehicle-types/{type.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var categories = await ApiAssert.OkAsync<List<CategoryResponse>>(await admin.GetAsync("/api/v1/vehicle-categories?includeInactive=true"));
+        Assert.Equal([other.Id], categories.Single(c => c.Id == category.Id).Types.Select(t => t.Id));
+        var renamed = await ApiAssert.OkAsync<CategoryResponse>(
+            await admin.PutAsJsonAsync($"/api/v1/vehicle-categories/{category.Id}", new { name = category.Name, isActive = true }));
+        Assert.Equal([other.Id], renamed.Types.Select(t => t.Id));
+        var afterLot = await ApiAssert.OkAsync<LotResponse>(await admin.GetAsync($"/api/v1/lots/{lot.Id}"));
+        Assert.Equal([other.Id], afterLot.ByType.Select(t => t.VehicleTypeId));
+
+        await ApiAssert.ErrorAsync(await admin.DeleteAsync($"/api/v1/vehicle-types/{type.Id}"), HttpStatusCode.NotFound, ErrorCodes.NotFound);
+        await ApiAssert.ErrorAsync(
+            await admin.PutAsJsonAsync($"/api/v1/vehicle-types/{type.Id}", new { name = type.Name, isActive = true }),
+            HttpStatusCode.NotFound,
+            ErrorCodes.NotFound);
+        var newVehicle = await admin.PostAsJsonAsync("/api/v1/vehicles", new
+        {
+            registrationNumber = MasterDataHelpers.UniqueRegistration(),
+            vehicleTypeId = type.Id,
+            brand = "B",
+            model = "M",
+            colour = "C",
+        });
+        Assert.Contains("vehicleTypeId", (await ApiAssert.ErrorAsync(newVehicle, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed)).Errors!.Keys);
+        var newLot = await admin.PostAsJsonAsync("/api/v1/lots", MasterDataHelpers.LotBody(
+            typeCapacities: [new { vehicleTypeId = type.Id, capacity = 1, baselineOccupied = 0 }]));
+        Assert.Contains("typeCapacities", (await ApiAssert.ErrorAsync(newLot, HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed)).Errors!.Keys);
+
+        var reused = await ApiAssert.OkAsync<TypeResponse>(
+            await admin.PostAsJsonAsync($"/api/v1/vehicle-categories/{category.Id}/types", new { name = type.Name }));
+        Assert.NotEqual(type.Id, reused.Id);
+        var actions = await factory.WithDbAsync((db, _) => db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == "VehicleType" && a.EntityId == type.Id)
+            .Select(a => a.Action)
+            .ToListAsync());
+        Assert.Contains("Delete", actions);
     }
 
     // ----- Categories -----

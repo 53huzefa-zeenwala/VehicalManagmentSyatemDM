@@ -139,6 +139,8 @@ WHERE [LoginId] = '<login ID>';
 4. Check: `GET https://<server>:<port>/health` → `{"status":"Healthy","database":"Healthy"}`.
 5. First deploy only: create the first admin, either with the seed variables (read the login ID from the startup log `First admin account created with login ID …`, then remove the variables) or with SQL (§3.4). Sign in and change the password.
 
+**Release 3.0.2 (2026-12-19, D-091), delete vehicle types:** deploy the API first (§4 steps 1–4; it applies migration `TypeSoftDelete` on start: one column and one index, no data changes), then hand out DM 3.0.2. DM 3.0.1 keeps working with the new API; DM 3.0.2 on the old API works too, except that deleting a type fails. The minimum versions don't need to change.
+
 **Release 3.0.0 (2026-12-17, D-082–D-089), one DM app replaces DM Guard and DM Admin:** hand out **DM 3.0.1 (3.0.1+3001)**, 3.0.0 with the phone-check fixes (no API change); includes the 2.1 changes (deletes, last Out / In, simpler add vehicle, no fill %, no signature, steady QR read); 2.1 was never released on its own. The API adds migration `20261217151754_SoftDelete` (applied on start; adds `DeletedAtUtc` and makes the registration number, lot code and category name indexes skip deleted rows; no data changes). Order:
 1. Back up the database and the files folder first (§5).
 2. Deploy the API (§4 steps 1–4) **before** handing out DM 3.0.1: it needs the new delete endpoints and the vehicles' last Out / In times. Older apps keep working with the new API: a start-trip signature is now optional (D-086), so DM Guard 2.0.x (which still signs) works, and DM Admin 2.0.x works (it just can't delete). Deleted records leave every list, so older apps simply stop showing them.

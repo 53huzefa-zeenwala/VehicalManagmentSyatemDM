@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state.dart';
 import '../widgets/admin_widgets.dart';
 
-/// A-14: categories with their types; add, rename, activate or deactivate inline (VEH-01); delete a category (D-082). Inactive types can't
-/// be picked for new vehicles.
+/// A-14: categories with their types; add, rename, activate or deactivate inline (VEH-01); delete a category (D-082) or
+/// a type (D-091). Inactive types can't be picked for new vehicles.
 class CategoriesScreen extends ConsumerWidget {
   const CategoriesScreen({super.key});
 
@@ -134,6 +134,18 @@ class CategoriesScreen extends ConsumerWidget {
                                       () => repos.updateType(type.id, name: type.name, isActive: !type.isActive),
                                       type.isActive ? 'Type deactivated.' : 'Type activated.',
                                     ),
+                                    onDelete: () async {
+                                      final deleted = await confirmDelete(
+                                        context,
+                                        name: type.name,
+                                        message: 'Delete its vehicles or change their type first. It disappears from '
+                                            'every list; past trips and reports still show it.',
+                                        delete: () => repos.deleteType(type.id),
+                                      );
+                                      if (deleted) {
+                                        ref.invalidate(categoriesProvider);
+                                      }
+                                    },
                                   ),
                                 ],
                               ),
@@ -169,14 +181,12 @@ class CategoriesScreen extends ConsumerWidget {
 }
 
 class _Menu extends StatelessWidget {
-  const _Menu({required this.isActive, required this.onRename, required this.onToggle, this.onDelete});
+  const _Menu({required this.isActive, required this.onRename, required this.onToggle, required this.onDelete});
 
   final bool isActive;
   final VoidCallback onRename;
   final VoidCallback onToggle;
-
-  /// Categories only (D-082); types are deactivated, not deleted.
-  final VoidCallback? onDelete;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<int>(
@@ -184,13 +194,12 @@ class _Menu extends StatelessWidget {
     onSelected: (value) => switch (value) {
       0 => onRename(),
       1 => onToggle(),
-      _ => onDelete?.call(),
+      _ => onDelete(),
     },
     itemBuilder: (_) => [
       const PopupMenuItem(value: 0, child: Text('Rename')),
       PopupMenuItem(value: 1, child: Text(isActive ? 'Deactivate' : 'Activate')),
-      if (onDelete != null)
-        PopupMenuItem(value: 2, child: Text('Delete', style: TextStyle(color: context.dm.dText))),
+      PopupMenuItem(value: 2, child: Text('Delete', style: TextStyle(color: context.dm.dText))),
     ],
   );
 }

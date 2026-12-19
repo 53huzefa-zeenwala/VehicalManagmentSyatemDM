@@ -1,5 +1,6 @@
 import 'package:dm_core/dm_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -167,13 +168,15 @@ Future<void> _pump(WidgetTester tester, Widget home, {Me me = _me, List<Override
         path: '/home',
         builder: (_, _) => const Scaffold(body: Text('home')),
         routes: [
-          GoRoute(path: 'scan', builder: (_, _) => const Scaffold(body: Text('scanner'))),
+          GoRoute(path: 'scan-out', builder: (_, _) => const Scaffold(body: Text('out scanner'))),
+          GoRoute(path: 'scan-in', builder: (_, _) => const Scaffold(body: Text('in scanner'))),
           GoRoute(path: 'out', builder: (_, _) => const Scaffold(body: Text('vehicles out'))),
           GoRoute(path: 'lot', builder: (_, _) => const Scaffold(body: Text('lot detail'))),
           GoRoute(path: 'today', builder: (_, _) => const Scaffold(body: Text('today'))),
         ],
       ),
       GoRoute(path: '/settings/password', builder: (_, _) => const Scaffold(body: Text('change password'))),
+      GoRoute(path: '/vehicle', builder: (_, state) => VehicleScreen(args: state.extra! as VehicleArgs)),
       GoRoute(path: '/trips/:id', builder: (_, state) => Scaffold(body: Text('trip ${state.pathParameters['id']}'))),
     ],
   );
@@ -220,8 +223,10 @@ void main() {
     MobileScannerPlatform.instance = camera;
     addTearDown(() => MobileScannerPlatform.instance = real);
     final router = GoRouter(
-      initialLocation: '/home/scan',
-      routes: [GoRoute(path: '/home/scan', builder: (_, _) => const ScanScreen())],
+      initialLocation: '/home/scan-out',
+      routes: [
+        GoRoute(path: '/home/scan-out', builder: (_, _) => const ScanScreen(direction: ScanDirection.goingOut)),
+      ],
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
@@ -303,6 +308,10 @@ void main() {
   });
 
   testWidgets('G-00: Home is the action tiles (D-090), with the last action confirmed above them', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final now = DateTime.now().toUtc();
     await _pump(
       tester,
@@ -314,16 +323,19 @@ void main() {
 
     expect(find.text('Action'), findsOneWidget);
     expect(find.textContaining('Trip ended · TEST-1001'), findsOneWidget);
-    for (final tile in ['Scan vehicle', 'Vehicles out', 'Your lot', 'Today']) {
+    for (final tile in ['Vehicle out', 'Vehicle in', 'Report', 'Your lot', 'Today']) {
       expect(find.text(tile), findsOneWidget);
+      final tileColor = tester.widget<Material>(find.ancestor(of: find.text(tile), matching: find.byType(Material)).first).color;
+      // Only Vehicle out is yellow (D-094).
+      expect(tileColor, tile == 'Vehicle out' ? DmColors.light.accent : DmColors.light.surface, reason: tile);
     }
-    await tester.tap(find.text('Vehicles out'));
+    await tester.tap(find.text('Report'));
     await tester.pumpAndSettle();
     expect(find.text('vehicles out'), findsOneWidget);
   });
 
   testWidgets('G-00: the Your lot and Today tiles open their screens', (tester) async {
-    // A phone screen (360 × 800), where all four tiles fit.
+    // A phone screen (360 × 800), where all the tiles fit.
     tester.view
       ..physicalSize = const Size(1080, 2400)
       ..devicePixelRatio = 3;
@@ -385,14 +397,83 @@ void main() {
     expect(find.text('Nothing sent out today'), findsOneWidget);
   });
 
-  testWidgets('G-00: Scan vehicle on Home opens the scanner', (tester) async {
-    await _pump(tester, const HomeScreen());
-    await tester.tap(find.text('Scan vehicle'));
-    await tester.pumpAndSettle();
-    expect(find.text('scanner'), findsOneWidget);
+  testWidgets('G-00: Vehicle out and Vehicle in on Home open their own scanner (D-093)', (tester) async {
+    for (final (tile, scanner) in [('Vehicle out', 'out scanner'), ('Vehicle in', 'in scanner')]) {
+      await _pump(tester, const HomeScreen());
+      await tester.tap(find.text(tile));
+      await tester.pumpAndSettle();
+      expect(find.text(scanner), findsOneWidget);
+    }
   });
 
-  testWidgets('G-00: a guard with no lot sees why on Home, with no Scan button', (tester) async {
+  group('G-01: the scanner only takes vehicles going its way (D-093)', () {
+    /// Types a registration number on the [direction] scanner; the server says the vehicle can only go [found].
+    Future<void> type(WidgetTester tester, ScanDirection direction, {required String found}) async {
+      final real = MobileScannerPlatform.instance;
+      MobileScannerPlatform.instance = _FakeCamera();
+      addTearDown(() => MobileScannerPlatform.instance = real);
+      // The vibration when a vehicle opens.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final router = GoRouter(
+        initialLocation: scanPath(direction),
+        routes: [
+          GoRoute(path: scanPath(direction), builder: (_, _) => ScanScreen(direction: direction)),
+          GoRoute(path: '/vehicle', builder: (_, state) => VehicleScreen(args: state.extra! as VehicleArgs)),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_me))),
+            reposProvider.overrideWithValue(_Repos(onLookup: (_) => _lookup(direction: found))),
+          ],
+          child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Type registration number'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.enterText(find.byType(TextField), 'TEST-1001');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    testWidgets('Vehicle out opens a vehicle going out', (tester) async {
+      await type(tester, ScanDirection.goingOut, found: 'Out');
+      expect(find.text('Start trip'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('Vehicle in opens a vehicle coming in', (tester) async {
+      await type(tester, ScanDirection.comingIn, found: 'In');
+      expect(find.text('End trip'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('Vehicle out refuses a vehicle that is already out', (tester) async {
+      await type(tester, ScanDirection.goingOut, found: 'In');
+      expect(find.text('TEST-1001 is already out. Use Vehicle in to bring it in.'), findsOneWidget);
+      expect(find.text('End trip'), findsNothing);
+      expect(find.text('Scan a vehicle going out'), findsOneWidget); // still on the scanner
+      await _unmount(tester);
+    });
+
+    testWidgets("Vehicle in refuses a vehicle that isn't out", (tester) async {
+      await type(tester, ScanDirection.comingIn, found: 'Out');
+      expect(find.text("TEST-1001 isn't out. Use Vehicle out to send it out."), findsOneWidget);
+      expect(find.text('Start trip'), findsNothing);
+      expect(find.text('Scan a vehicle coming in'), findsOneWidget);
+      await _unmount(tester);
+    });
+  });
+
+  testWidgets('G-00: a guard with no lot sees why on Home, with no Out or In button', (tester) async {
     await _pump(
       tester,
       const HomeScreen(),
@@ -401,14 +482,15 @@ void main() {
     await tester.pump();
 
     expect(find.text('No lot set for you yet'), findsOneWidget);
-    expect(find.text('Scan vehicle'), findsNothing);
+    expect(find.text('Vehicle out'), findsNothing);
+    expect(find.text('Vehicle in'), findsNothing);
   });
 
   testWidgets('G-01b: a guard with no lot is asked to get one, and Check again picks it up', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [sessionProvider.overrideWith(() => _FakeSession(const SignedIn(_meNoLot), refreshed: _meNoLot))],
-        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ScanScreen())),
+        child: MaterialApp(theme: AppTheme.light(), home: const Scaffold(body: ScanScreen(direction: ScanDirection.goingOut))),
       ),
     );
     await tester.pump();
@@ -504,7 +586,7 @@ void main() {
     expect(find.text('home'), findsOneWidget); // D-076: Home confirms it
   });
 
-  testWidgets('G-05: Vehicles out lists what is still out, overdue marked (D-090)', (tester) async {
+  testWidgets('G-05: Report lists what is still out, overdue marked (D-090, D-094)', (tester) async {
     await _pump(
       tester,
       const TripsScreen(),
@@ -519,7 +601,7 @@ void main() {
       ],
     );
 
-    expect(find.text('Vehicles out'), findsOneWidget);
+    expect(find.text('Report'), findsOneWidget);
     expect(find.textContaining('1 out'), findsOneWidget);
     expect(find.text('Overdue'), findsOneWidget);
     expect(find.textContaining('from Test Lot B'), findsOneWidget);
@@ -528,6 +610,84 @@ void main() {
     await tester.tap(find.textContaining('from Test Lot B'));
     await tester.pumpAndSettle();
     expect(find.text('trip 42'), findsOneWidget);
+  });
+
+  group('G-05: Vehicle in (D-092)', () {
+    Future<void> pumpOut(WidgetTester tester, _Repos repos, {VoidCallback? onLoad}) async {
+      // A small phone screen (360 × 800): the row and its button must fit.
+      tester.view
+        ..physicalSize = const Size(1080, 2400)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pump(
+        tester,
+        const TripsScreen(),
+        overrides: [
+          reposProvider.overrideWithValue(repos),
+          myTripsProvider.overrideWith((ref) async {
+            onLoad?.call();
+            return GuardTrips.fromJson({
+              'open': [_summary(overdue: true)],
+              'outToday': <Object>[],
+              'inToday': <Object>[],
+            });
+          }),
+        ],
+      );
+    }
+
+    testWidgets('opens the vehicle without a scan; End trip brings it in', (tester) async {
+      final lookedUp = <String?>[];
+      final ended = <int>[];
+      await pumpOut(
+        tester,
+        _Repos(
+          onEnd: ended.add,
+          onLookup: (registration) {
+            lookedUp.add(registration);
+            return _lookup(direction: 'In');
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Vehicle in'));
+      await tester.pumpAndSettle();
+      expect(lookedUp, ['TEST-1001']);
+      expect(find.text('Open trip'), findsOneWidget);
+      expect(ended, isEmpty); // nothing ends before End trip
+
+      await tester.tap(find.text('End trip'));
+      await tester.pumpAndSettle();
+      expect(ended, [42]);
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('a vehicle that came back meanwhile: says so, reloads the list, never offers Start trip', (tester) async {
+      var loads = 0;
+      await pumpOut(tester, _Repos(onLookup: (_) => _lookup()), onLoad: () => loads++);
+      expect(loads, 1);
+
+      await tester.tap(find.text('Vehicle in'));
+      await tester.pumpAndSettle();
+      expect(find.text('TEST-1001 is already back in.'), findsOneWidget);
+      expect(find.text('Start trip'), findsNothing);
+      expect(loads, 2);
+    });
+
+    testWidgets("a refusal shows the server's message and stays on the list", (tester) async {
+      await pumpOut(
+        tester,
+        _Repos(
+          onLookup: (_) =>
+              throw const ApiException(status: 409, code: 'GUARD_HAS_NO_LOT', title: 'No lot', detail: 'Ask an admin to set your lot.'),
+        ),
+      );
+
+      await tester.tap(find.text('Vehicle in'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ask an admin to set your lot.'), findsOneWidget);
+      expect(find.text('Report'), findsOneWidget);
+    });
   });
 
   testWidgets('G-06a: lot detail shows a bar per type with the vehicles parked there', (tester) async {
@@ -644,12 +804,16 @@ void main() {
   });
 }
 
-/// Only what Start and End trip need; anything else fails the test.
+/// Only what looking up, Start and End trip need; anything else fails the test.
 class _Repos implements Repos {
-  _Repos({this.onStart, this.onEnd});
+  _Repos({this.onStart, this.onEnd, this.onLookup});
 
   final void Function(String? qr)? onStart;
   final void Function(int tripId)? onEnd;
+  final VehicleLookup Function(String? registration)? onLookup;
+
+  @override
+  Future<VehicleLookup> lookupVehicle({String? qr, String? registration}) async => onLookup!(registration);
 
   @override
   Future<TripDetail> startTrip({String? vehicleQrToken, String? vehicleRegistration}) async {

@@ -82,7 +82,7 @@ ID = prefix + last two digits of the **GST** year at creation + `LastNumber` pad
 | Table | Columns |
 |---|---|
 | VehicleCategories | Id, Name nvarchar(60) **unique among not deleted** (`UX_VehicleCategories_Name`, filtered `[DeletedAtUtc] IS NULL`), IsActive, DeletedAtUtc datetime2(3) null (D-082: deleting also deactivates its types and removes lots' capacities for them), timestamps |
-| VehicleTypes | Id, CategoryId (FK), Name nvarchar(60), IsActive, timestamps. **Unique** (CategoryId, Name) |
+| VehicleTypes | Id, CategoryId (FK), Name nvarchar(60), IsActive, DeletedAtUtc datetime2(3) null (D-091: deleting also removes lots' capacities for it), timestamps. **Unique among not deleted** (CategoryId, Name) (`UX_VehicleTypes_CategoryId_Name`, filtered `[DeletedAtUtc] IS NULL`) |
 
 ### 3.5 Vehicles (VEH-02..05, QR-01)
 
@@ -284,7 +284,7 @@ One column, `Vehicles.CurrentLotId`, drives both "where is it" and lot occupancy
 | Ended trips name who ended them and when | `CK_Trips_Ended` |
 | Unique registration, login ID, lot code, QR token, names | Unique indexes → `409 DUPLICATE_VALUE` with the field name. Registration, lot code and category name only among records not deleted (filtered indexes, D-082) |
 | Records never deleted (BR-08) | Replaced by soft delete for vehicles, lots, categories, admins and guards (D-082): `DELETE` endpoints set `DeletedAtUtc`, rows stay. Other records: no delete endpoints. `NO ACTION` foreign keys |
-| What can be deleted (D-082) | API: a vehicle not on a trip (`409 VEHICLE_ON_TRIP`, under the vehicle's application lock); a lot with no vehicles and no guards (`409 LOT_IN_USE`); a category with no vehicles (`409 CATEGORY_IN_USE`); not your own account (`409 CANNOT_DELETE_SELF`) or the last active admin (`409 LAST_ADMIN`, under one application lock for admin deletes) |
+| What can be deleted (D-082) | API: a vehicle not on a trip (`409 VEHICLE_ON_TRIP`, under the vehicle's application lock); a lot with no vehicles and no guards (`409 LOT_IN_USE`); a category with no vehicles (`409 CATEGORY_IN_USE`); a type with no vehicles (`409 TYPE_IN_USE`, D-091); not your own account (`409 CANNOT_DELETE_SELF`) or the last active admin (`409 LAST_ADMIN`, under one application lock for admin deletes) |
 | Status change and placing only when not on a trip (D-043 Q4) | API → `409 STATUS_CHANGE_NOT_ALLOWED` / `409 VEHICLE_NOT_AVAILABLE` |
 
 ## 6. Seed data (migrations / startup)
@@ -318,3 +318,7 @@ Converts existing data in place; tested against old-shape data (`GuardReworkMigr
 ## 9. Migration `SoftDelete` (D-082)
 
 Adds `DeletedAtUtc datetime2(3) NULL` to `Users`, `VehicleCategories`, `Vehicles` and `ParkingLots`, and recreates `UX_VehicleCategories_Name`, `UX_Vehicles_RegistrationKey` and `UX_ParkingLots_Code` as unique indexes filtered on `[DeletedAtUtc] IS NULL`. No data changes; existing rows stay not deleted. `UX_Users_LoginId` stays unfiltered (login IDs are never reused). `Trips.SignatureFileName` was already nullable, so D-086 needs no schema change.
+
+## 10. Migration `TypeSoftDelete` (D-091)
+
+Adds `DeletedAtUtc datetime2(3) NULL` to `VehicleTypes` and recreates `UX_VehicleTypes_CategoryId_Name` as a unique index filtered on `[DeletedAtUtc] IS NULL`. No data changes.

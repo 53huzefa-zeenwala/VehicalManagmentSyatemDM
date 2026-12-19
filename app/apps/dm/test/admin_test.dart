@@ -1,4 +1,5 @@
 import 'package:dm/admin/features/accounts.dart';
+import 'package:dm/admin/features/categories.dart';
 import 'package:dm/admin/features/dashboard.dart';
 import 'package:dm/admin/features/guards.dart';
 import 'package:dm/admin/features/live.dart';
@@ -56,6 +57,29 @@ class _FakeRepos implements AdminRepos {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
+}
+
+/// One category with two types; deleting Van is refused as the API does while it has vehicles (D-091).
+class _CategoryRepos extends _FakeRepos {
+  final types = ['Sedan', 'Van'];
+
+  @override
+  Future<List<VehicleCategory>> categories({bool includeInactive = true}) async => [
+    VehicleCategory(
+      id: 1,
+      name: 'Car',
+      isActive: true,
+      types: [for (final (i, name) in types.indexed) VehicleTypeItem(id: name == 'Van' ? 12 : 11 + i, name: name, isActive: true)],
+    ),
+  ];
+
+  @override
+  Future<void> deleteType(int id) async {
+    if (id == 12) {
+      throw const ApiException(status: 409, code: 'TYPE_IN_USE', title: 'Type in use', detail: 'Van still has 1 vehicle.');
+    }
+    types.remove('Sedan');
+  }
 }
 
 const _lotA = {'id': 1, 'code': 'TEST-A', 'name': 'Test Lot A'};
@@ -248,6 +272,35 @@ Profile _adminProfile(int id, {Map<String, Object?>? lockout}) => Profile.fromJs
 });
 
 void main() {
+  testWidgets('a vehicle type is deleted from its menu after a confirm, and stays when it has vehicles (D-091)', (tester) async {
+    final repos = _CategoryRepos();
+    await tester.pumpWidget(_app(const CategoriesScreen(), overrides: [adminReposProvider.overrideWithValue(repos)]));
+    await tester.pumpAndSettle();
+
+    Future<void> choose(String type, String answer) async {
+      final row = find.ancestor(of: find.text(type), matching: find.byType(Row)).first;
+      await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete $type?'), findsOneWidget);
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Sedan', 'Cancel');
+    expect(repos.types, ['Sedan', 'Van']);
+
+    await choose('Van', 'Delete');
+    expect(find.textContaining('Van still has 1 vehicle.'), findsOneWidget);
+    expect(find.text('Van'), findsOneWidget);
+
+    await choose('Sedan', 'Delete');
+    expect(repos.types, ['Van']);
+    expect(find.text('Sedan'), findsNothing); // the list is loaded again
+    expect(find.text('Car'), findsOneWidget);
+  });
+
   testWidgets('sign-in starts on Staff; the toggle switches it to Admin (D-088)', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

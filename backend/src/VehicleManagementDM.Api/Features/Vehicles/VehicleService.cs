@@ -262,7 +262,7 @@ public sealed class VehicleService(AppDbContext db, FileStore fileStore, TimePro
     private async Task EnsureUsableTypeAsync(int typeId, CancellationToken cancellationToken)
     {
         var type = await db.VehicleTypes.AsNoTracking()
-            .Where(t => t.Id == typeId && t.Category.DeletedAtUtc == null)
+            .Where(t => t.Id == typeId && t.DeletedAtUtc == null && t.Category.DeletedAtUtc == null)
             .Select(t => new { t.IsActive, CategoryActive = t.Category.IsActive })
             .SingleOrDefaultAsync(cancellationToken);
         if (type is null)

@@ -49,7 +49,7 @@ class VehicleScreen extends ConsumerWidget {
           await ref.read(sessionProvider.notifier).refreshMe();
         }
         if (context.mounted) {
-          context.go('/home/scan');
+          context.go(scanPath(ScanDirection.goingOut));
         }
       }
     }
@@ -76,7 +76,7 @@ class VehicleScreen extends ConsumerWidget {
       if (error.status == 409 || error.status == 404) {
         // Ended meanwhile (another guard, an admin) or the guard's lot changed: back to the scanner.
         refreshAfterTripAction(ref);
-        context.go('/home/scan');
+        context.go(scanPath(ScanDirection.comingIn));
       }
     }
   }
@@ -166,12 +166,16 @@ class VehicleCardView extends StatelessWidget {
               : Illustration(vehicle.category.toLowerCase().contains('car') ? 'car' : 'truck', height: 100),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            PlateBadge(vehicle.registrationNumber, large: true),
-            const Spacer(),
-            badge ?? vehicleStatusBadge(vehicle.status),
-          ],
+        SizedBox(
+          width: double.infinity,
+          // A long plate on a small phone pushes the badge to the next line.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [PlateBadge(vehicle.registrationNumber, large: true), badge ?? vehicleStatusBadge(vehicle.status)],
+          ),
         ),
         const SizedBox(height: 10),
         KeyValueRow('Category · type', '${vehicle.category} · ${vehicle.type}'),

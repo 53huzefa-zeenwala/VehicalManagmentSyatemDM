@@ -34,6 +34,9 @@ public class VehicleType : IHasTimestamps, IAuditable
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>When an admin deleted it (D-091): hidden from lists, pickers and lookups; history keeps its name.</summary>
+    public DateTime? DeletedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }

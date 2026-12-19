@@ -152,7 +152,7 @@ public sealed class LotService(AppDbContext db, TimeProvider timeProvider)
         }
 
         var knownTypes = await db.VehicleTypes
-            .Where(t => typeIds.Contains(t.Id) && t.Category.DeletedAtUtc == null)
+            .Where(t => typeIds.Contains(t.Id) && t.DeletedAtUtc == null && t.Category.DeletedAtUtc == null)
             .Select(t => t.Id)
             .ToListAsync(cancellationToken);
         if (knownTypes.Count != typeIds.Count)
