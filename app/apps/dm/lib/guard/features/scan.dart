@@ -477,6 +477,7 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
     content: WhiteField(child: TextField(
       controller: _text,
       autofocus: true,
+      textAlignVertical: TextAlignVertical.center,
       textCapitalization: TextCapitalization.characters,
       maxLength: 30,
       decoration: const InputDecoration(hintText: 'e.g. DXB-A-12345', counterText: ''),

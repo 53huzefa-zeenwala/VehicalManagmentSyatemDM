@@ -134,6 +134,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         WhiteField(child: TextFormField(
                           key: const Key('loginId'),
                           controller: _loginId,
+                          textAlignVertical: TextAlignVertical.center,
                           textCapitalization: TextCapitalization.characters,
                           autofillHints: const [AutofillHints.username],
                           textInputAction: TextInputAction.next,
@@ -145,6 +146,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         WhiteField(child: TextFormField(
                           key: const Key('password'),
                           controller: _password,
+                          textAlignVertical: TextAlignVertical.center,
                           obscureText: _hidePassword,
                           autofillHints: const [AutofillHints.password],
                           textInputAction: TextInputAction.done,

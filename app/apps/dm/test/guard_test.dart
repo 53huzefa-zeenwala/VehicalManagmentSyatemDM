@@ -191,6 +191,29 @@ Future<void> _pump(WidgetTester tester, Widget home, {Me me = _me, List<Override
 Future<void> _unmount(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  for (final (name, theme) in [('light', AppTheme.light()), ('dark', AppTheme.dark())]) {
+    testWidgets('$name: the text in the sign-in fields is in the middle of the field', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionProvider.overrideWith(() => _FakeSession(const SignedOut()))],
+          child: MaterialApp(
+            theme: theme,
+            // A phone set to small text, where the text sat furthest from the middle.
+            builder: (_, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: .85, child: child!),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      for (final key in const [Key('loginId'), Key('password')]) {
+        final field = find.byKey(key);
+        await tester.enterText(field, 'DM2600001');
+        await tester.pumpAndSettle();
+        final text = tester.getCenter(find.descendant(of: field, matching: find.byType(EditableText))).dy;
+        expect(text, moreOrLessEquals(tester.getCenter(field).dy, epsilon: .5), reason: '$key');
+      }
+    });
+  }
+
   testWidgets('the scan camera starts again each time the phone is unlocked', (tester) async {
     final real = MobileScannerPlatform.instance;
     final camera = _FakeCamera();

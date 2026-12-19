@@ -12,7 +12,8 @@ The DM build to hand out (3.0.1+3001); it replaces the 3.0.0 test builds. Everyt
 - **QR label:** a long registration gets smaller to fit; it was cut with “…” on the printed label too (e.g. DXB0OAB2569). Labels printed earlier still scan; reprint any whose plate is cut. The label's colours are navy, no longer the old green.
 - **Dialogs and cursor (dark theme):** a dialog opened from a white card was light while others were dark; all follow the app's theme now. The text cursor in white fields is navy, not yellow.
 - **Scan camera after a lock:** if the phone was locked (or DM left) on the Scan screen, the camera could stay off afterwards and the screen said “Camera access is off” although it was allowed, until Scan was opened again. It now starts again every time.
-- **Tests:** DM app 55, dm_core 57; all pass.
+- **Text in the middle of the field:** on navy screens the text in fields without a label sat 3 to 4.5 px too high: sign-in (both themes), the admin search box and the typed registration number (dark). It is centred now.
+- **Tests:** DM app 57, dm_core 57; all pass.
 
 ## 3.0.0 — 2026-12-17 (not yet released): one DM app, "Navy Signal" look, 2.1 changes (D-082–D-090)
 

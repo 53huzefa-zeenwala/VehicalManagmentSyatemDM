@@ -172,6 +172,7 @@ class _SearchFieldState extends State<SearchField> {
   Widget build(BuildContext context) => WhiteField(child: TextField(
     controller: _controller,
     onChanged: _changed,
+    textAlignVertical: TextAlignVertical.center,
     textInputAction: TextInputAction.search,
     decoration: InputDecoration(
       hintText: widget.hint,
