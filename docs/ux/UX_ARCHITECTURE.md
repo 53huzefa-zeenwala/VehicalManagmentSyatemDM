@@ -165,7 +165,7 @@ Tabs (D-090): **Home** (opens first) · Profile · Settings, a white bar with ic
 | A-24 | Reports hub | RPT-02 | The 3 reports, each with a one-line description |
 | R-1 ✓, R-3, R-4 | Report views | RPT-02, 04 | Filter chips + summary row + chart + table → drill-down. R-1 Vehicle running hours · R-3 Lot utilization · R-4 Trip log (filter by guard) |
 
-**Delete (D-082, D-091):** vehicle (A-10), lot (A-18), category and type (A-14), guard (A-16) and admin (A-17) details have Delete, with a confirm. Refused with the reason: a vehicle on a trip, a lot with vehicles parked or guards assigned, a category or type with vehicles, yourself, the last active admin.
+**Delete (D-082, D-091):** vehicle (A-10), lot (A-18), category and type (A-14), guard (A-16) and admin (A-17) details have Delete, with a confirm. Refused with the reason: a vehicle on a trip, a lot with vehicles parked (its guards are left without a lot, and the confirm says so, D-095), a category or type with vehicles, yourself, the last active admin.
 
 ## 5. Key journeys
 

@@ -119,7 +119,7 @@ Indexes: `Status`; `(CurrentLotId, VehicleTypeId)` for occupancy.
 | TotalCapacity | int | | ≥ 0 |
 | BaselineOccupied | int | | Spaces taken by vehicles outside the system (LOT-02), ≥ 0 |
 | IsActive | bit | | Inactive lots can't be used: their guards can't scan, admins can't place vehicles there or give them to a guard (LOT-07) |
-| DeletedAtUtc | datetime2(3) | ✓ | Set when an admin deletes it (D-082); also inactive. Not while vehicles are recorded there or guards are assigned |
+| DeletedAtUtc | datetime2(3) | ✓ | Set when an admin deletes it (D-082); also inactive, and `Users.LotId` cleared for its guards (D-095). Not while vehicles are recorded there |
 | CreatedAtUtc, UpdatedAtUtc, RowVersion | | | |
 
 No coordinates (D-056: no map in v1).
@@ -284,7 +284,7 @@ One column, `Vehicles.CurrentLotId`, drives both "where is it" and lot occupancy
 | Ended trips name who ended them and when | `CK_Trips_Ended` |
 | Unique registration, login ID, lot code, QR token, names | Unique indexes → `409 DUPLICATE_VALUE` with the field name. Registration, lot code and category name only among records not deleted (filtered indexes, D-082) |
 | Records never deleted (BR-08) | Replaced by soft delete for vehicles, lots, categories, admins and guards (D-082): `DELETE` endpoints set `DeletedAtUtc`, rows stay. Other records: no delete endpoints. `NO ACTION` foreign keys |
-| What can be deleted (D-082) | API: a vehicle not on a trip (`409 VEHICLE_ON_TRIP`, under the vehicle's application lock); a lot with no vehicles and no guards (`409 LOT_IN_USE`); a category with no vehicles (`409 CATEGORY_IN_USE`); a type with no vehicles (`409 TYPE_IN_USE`, D-091); not your own account (`409 CANNOT_DELETE_SELF`) or the last active admin (`409 LAST_ADMIN`, under one application lock for admin deletes) |
+| What can be deleted (D-082) | API: a vehicle not on a trip (`409 VEHICLE_ON_TRIP`, under the vehicle's application lock); a lot with no vehicles (`409 LOT_IN_USE`; its guards are left without a lot, D-095); a category with no vehicles (`409 CATEGORY_IN_USE`); a type with no vehicles (`409 TYPE_IN_USE`, D-091); not your own account (`409 CANNOT_DELETE_SELF`) or the last active admin (`409 LAST_ADMIN`, under one application lock for admin deletes) |
 | Status change and placing only when not on a trip (D-043 Q4) | API → `409 STATUS_CHANGE_NOT_ALLOWED` / `409 VEHICLE_NOT_AVAILABLE` |
 
 ## 6. Seed data (migrations / startup)

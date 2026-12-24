@@ -223,8 +223,8 @@ class LotDetailScreen extends ConsumerWidget {
                   final deleted = await confirmDelete(
                     context,
                     name: l.name,
-                    message: 'Move its vehicles and guards to another lot first. It disappears from every list; past trips '
-                        'and reports still show it.',
+                    message: 'Move its vehicles to another lot first. Its guards are left without a lot and can’t scan until '
+                        'you set a new one. The lot disappears from every list; past trips and reports still show it.',
                     delete: () => ref.read(adminReposProvider).deleteLot(id),
                   );
                   if (deleted && context.mounted) {

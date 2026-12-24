@@ -2,6 +2,12 @@
 
 Notable changes to the code. Dates are GST. Documentation-only changes are tracked in `PROJECT_DECISIONS.md` and `docs/KNOWLEDGE_BASE.md`.
 
+## 3.0.3 — in progress (not built): delete a lot that has guards (D-095)
+
+- **Delete a lot:** guards assigned to it no longer block the delete; they are left without a lot and can't scan until an admin sets one. The confirm says so. Vehicles recorded there still block it.
+- **API:** `DELETE lots/{id}` clears the lot from its guards in the same save, each written to the audit log. No migration. Deploy it before handing out DM 3.0.3.
+- **Tests:** backend 166, DM app 66, dm_core 57; all pass.
+
 ## 3.0.2 — 2026-12-19 (built, not yet released): delete vehicle types (D-091), Vehicle in from the guard's list (D-092), separate Out and In scanners (D-093), list renamed Report (D-094)
 
 - **Delete a type:** Categories & types → a type's menu → Delete, after a confirm. Same rules as categories: hidden forever, past trips and reports keep the name, the name can be used again, lots drop its capacity. Refused while vehicles have the type ("Sedan still has 1 vehicle…").

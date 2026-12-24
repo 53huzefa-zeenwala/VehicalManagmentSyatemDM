@@ -121,21 +121,62 @@ public sealed class DeleteTests(ApiFactory factory)
     // ----- Lots -----
 
     [Fact]
-    public async Task A_lot_with_vehicles_or_guards_cannot_be_deleted()
+    public async Task A_lot_with_vehicles_cannot_be_deleted_and_keeps_its_guards()
     {
         var admin = await factory.AdminClientAsync();
         var (_, type) = await admin.CreateTypeAsync();
-        var withVehicle = await admin.CreateLotAsync();
-        await admin.CreateVehicleAsync(type.Id, withVehicle.Id);
-        var withGuards = await admin.CreateLotAsync();
-        await admin.CreateGuardAsync(withGuards.Id);
-        await admin.CreateGuardAsync(withGuards.Id);
+        var lot = await admin.CreateLotAsync();
+        var guard = await admin.CreateGuardAsync(lot.Id);
+        await admin.CreateVehicleAsync(type.Id, lot.Id);
 
-        var vehicleBody = await ApiAssert.ErrorAsync(await admin.DeleteAsync($"/api/v1/lots/{withVehicle.Id}"), HttpStatusCode.Conflict, ErrorCodes.LotInUse);
-        var guardBody = await ApiAssert.ErrorAsync(await admin.DeleteAsync($"/api/v1/lots/{withGuards.Id}"), HttpStatusCode.Conflict, ErrorCodes.LotInUse);
+        var one = await ApiAssert.ErrorAsync(await admin.DeleteAsync($"/api/v1/lots/{lot.Id}"), HttpStatusCode.Conflict, ErrorCodes.LotInUse);
+        await admin.CreateVehicleAsync(type.Id, lot.Id);
+        var two = await ApiAssert.ErrorAsync(await admin.DeleteAsync($"/api/v1/lots/{lot.Id}"), HttpStatusCode.Conflict, ErrorCodes.LotInUse);
 
-        Assert.Contains("1 vehicle.", vehicleBody.Detail);
-        Assert.Contains("2 guards.", guardBody.Detail);
+        Assert.Contains("still has 1 vehicle. Move it", one.Detail);
+        Assert.Contains("still has 2 vehicles. Move them", two.Detail);
+        var after = await ApiAssert.OkAsync<GuardResponse>(await admin.GetAsync($"/api/v1/guards/{guard.Id}"));
+        Assert.Equal(lot.Id, after.Lot?.Id);
+    }
+
+    [Fact]
+    public async Task Deleting_a_lot_leaves_its_guards_without_a_lot_until_an_admin_sets_one()
+    {
+        var world = await TripWorld.CreateAsync(factory);
+        var trip = await world.StartedTripAsync();
+        var otherLot = await world.Admin.CreateLotAsync();
+        (await world.Admin.PostAsJsonAsync($"/api/v1/trips/{trip.Id}/admin-end", new { note = "Returned elsewhere", vehicleLotId = otherLot.Id })).EnsureSuccessStatusCode();
+        var inactive = await world.Admin.CreateGuardAsync(world.Lot.Id);
+        (await world.Admin.PutAsJsonAsync($"/api/v1/guards/{inactive.Id}/status", new { isActive = false, rowVersion = inactive.RowVersion })).EnsureSuccessStatusCode();
+        var elsewhere = await world.Admin.CreateGuardAsync(otherLot.Id);
+
+        var response = await world.Admin.DeleteAsync($"/api/v1/lots/{world.Lot.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var guard = await ApiAssert.OkAsync<GuardResponse>(await world.Admin.GetAsync($"/api/v1/guards/{world.GuardUser.Id}"));
+        Assert.True(guard.IsActive);
+        Assert.Null(guard.Lot);
+        Assert.Null((await ApiAssert.OkAsync<GuardResponse>(await world.Admin.GetAsync($"/api/v1/guards/{inactive.Id}"))).Lot);
+        Assert.Equal(otherLot.Id, (await ApiAssert.OkAsync<GuardResponse>(await world.Admin.GetAsync($"/api/v1/guards/{elsewhere.Id}"))).Lot?.Id);
+
+        // Still signed in, but nothing to scan at.
+        Assert.Null((await ApiAssert.OkAsync<MeResponse>(await world.Guard.GetAsync("/api/v1/auth/me"))).Lot);
+        await ApiAssert.ErrorAsync(await world.LookupAsync(), HttpStatusCode.Conflict, ErrorCodes.GuardHasNoLot);
+
+        var audit = await factory.WithDbAsync((db, _) => db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == "User" && a.EntityId == guard.Id)
+            .OrderByDescending(a => a.Id)
+            .FirstAsync());
+        Assert.Equal("Update", audit.Action);
+
+        (await world.Admin.PutAsJsonAsync($"/api/v1/guards/{guard.Id}", new
+        {
+            fullName = guard.FullName,
+            mobile = guard.Mobile,
+            lotId = otherLot.Id,
+            rowVersion = guard.RowVersion,
+        })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await world.LookupAsync()).StatusCode);
     }
 
     [Fact]

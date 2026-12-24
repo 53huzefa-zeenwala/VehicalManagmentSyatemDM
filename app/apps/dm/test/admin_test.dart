@@ -825,6 +825,25 @@ void main() {
     await tester.pumpWidget(const SizedBox()); // stop the running clock
   });
 
+  testWidgets('deleting a lot warns that its guards are left without one (D-095)', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const LotDetailScreen(id: 1),
+        overrides: [
+          lotProvider(1).overrideWith((ref) async => _lot(1, 'Test Lot A')),
+          lotVehiclesProvider(1).overrideWith((ref) async => []),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Delete lot'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Delete lot'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete Test Lot A?'), findsOneWidget);
+    expect(find.textContaining('Its guards are left without a lot'), findsOneWidget);
+  });
+
   testWidgets('guards list shows each guard’s lot, or a No lot warning', (tester) async {
     await tester.pumpWidget(
       _app(

@@ -103,6 +103,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 | D-092 | 2026-12-19 | UX/UI | Guard: Vehicle in button on each vehicle in Vehicles out; opens its End trip page without a scan | Approved |
 | D-093 | 2026-12-19 | UX/UI | Guard Home: Scan vehicle split into Vehicle out and Vehicle in, each with its own scanner that refuses a vehicle going the other way | Approved |
 | D-094 | 2026-12-19 | UX/UI | Guard: Vehicles out is called Report; on Home only Vehicle out is yellow, Vehicle in is white | Approved |
+| D-095 | 2026-12-24 | Business logic | A parking lot can be deleted while guards are assigned to it; they are left without a lot. Vehicles there still block it | Approved |
 
 ---
 
@@ -1366,7 +1367,7 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Decision:** Client change list (2026-12-17): delete options for vehicles, parking lots, vehicle categories, admins and guards. Owner chose "hide forever, keep history".
   - Delete sets `DeletedAtUtc` (and inactive). Deleted items leave every list, picker and lookup (scan, typed plate, sign-in) and can't be reactivated. Trips, reports and the audit log still show their names.
   - Registration number, category name and lot code can be reused after a delete.
-  - Guards: a vehicle out on a trip can't be deleted; a lot can't be deleted while vehicles are parked there or guards are assigned; a category can't be deleted while it has vehicles; an admin can't delete themselves or the last active admin. A deleted account is signed out everywhere.
+  - Guards: a vehicle out on a trip can't be deleted; a lot can't be deleted while vehicles are parked there or guards are assigned (guards no longer block it, D-095); a category can't be deleted while it has vehicles; an admin can't delete themselves or the last active admin. A deleted account is signed out everywhere.
 - **Reasoning:** Client request; keeping history keeps old trips and reports correct.
 - **Alternatives considered:** erase only items never used; erase everything with history.
 - **Status:** Approved
@@ -1489,3 +1490,11 @@ Permanent record of every important decision. Never delete entries: replaced dec
 - **Decision:** Owner: the guard's Vehicles out tile and page are named **Report** (the old name was too close to the Vehicle out tile). On Home, Vehicle out stays yellow and Vehicle in is white.
 - **Status:** Approved (owner, 2026-12-19)
 - **Impact:** Refines D-090, D-092 and D-093: name and tile colour only. Report still lists the vehicles this guard sent out that are not back yet; it is not the admin Reports. DM 3.0.2.
+
+## D-095 — Deleting a lot unassigns its guards
+
+- **Date:** 2026-12-24
+- **Category:** Business logic
+- **Decision:** Owner: allow deleting a parking lot when guards are assigned to it, and unassign those guards in the background. Deleting a lot now clears it from every guard who has it (active or not), in the same save. They stay signed in but can't scan until an admin sets a new lot (the existing "No lot set for you yet", D-072). A lot with vehicles recorded there still can't be deleted.
+- **Status:** Approved (owner's request; vehicles still blocking is unchanged from D-082)
+- **Impact:** Replaces the guards part of the lot rule in D-082. API `DELETE lots/{id}` (no migration); `LOT_IN_USE` is now about vehicles only; each guard's change is in the audit log. DM 3.0.3: the confirm text says what happens to the guards.

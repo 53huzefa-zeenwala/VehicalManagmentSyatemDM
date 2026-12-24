@@ -101,35 +101,34 @@ public sealed class LotService(AppDbContext db, TimeProvider timeProvider)
     }
 
     /// <summary>
-    /// Deletes a lot (D-082): inactive and gone from every list; trips that started or ended there keep its name. Not
-    /// while a vehicle is recorded there or a guard works there: they are moved to another lot first.
+    /// Deletes a lot (D-082): inactive and gone from every list; trips that started or ended there keep its name. Its
+    /// guards are left without a lot, so they can't scan until an admin sets one (D-095). Not while a vehicle is recorded
+    /// there: it is moved to another lot first.
     /// </summary>
     public async Task DeleteAsync(int id, CancellationToken cancellationToken)
     {
         var lot = await FindAsync(id, cancellationToken);
         var vehicles = await db.Vehicles.CountAsync(v => v.CurrentLotId == id && v.DeletedAtUtc == null, cancellationToken);
-        var guards = await db.Users.CountAsync(u => u.LotId == id && u.DeletedAtUtc == null, cancellationToken);
-        if (vehicles > 0 || guards > 0)
+        if (vehicles > 0)
         {
-            var holds = string.Join(" and ", new[] { Count(vehicles, "vehicle"), Count(guards, "guard") }.Where(part => part is not null));
             throw new ConflictException(
                 ErrorCodes.LotInUse,
                 "Lot in use",
-                $"{lot.Name} still has {holds}. Move them to another lot before deleting it.");
+                vehicles == 1
+                    ? $"{lot.Name} still has 1 vehicle. Move it to another lot before deleting this one."
+                    : $"{lot.Name} still has {vehicles} vehicles. Move them to another lot before deleting this one.");
+        }
+
+        // Loaded, not updated in bulk, so each guard's change is saved with the lot's and written to the audit log.
+        foreach (var guard in await db.Users.Where(u => u.LotId == id).ToListAsync(cancellationToken))
+        {
+            guard.LotId = null;
         }
 
         lot.DeletedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
         lot.IsActive = false;
         await db.SaveChangesAsync(cancellationToken);
     }
-
-    /// <summary>"1 vehicle", "3 guards", or null for none.</summary>
-    private static string? Count(int count, string noun) => count switch
-    {
-        0 => null,
-        1 => $"1 {noun}",
-        _ => $"{count} {noun}s",
-    };
 
     private async Task<ParkingLot> FindAsync(int id, CancellationToken cancellationToken) =>
         await db.ParkingLots.SingleOrDefaultAsync(l => l.Id == id && l.DeletedAtUtc == null, cancellationToken)

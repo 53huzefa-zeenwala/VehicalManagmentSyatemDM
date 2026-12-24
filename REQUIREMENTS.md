@@ -24,7 +24,7 @@
 | Change | Decision | Replaces |
 |---|---|---|
 | **One app, DM**, for guards and admins; a Staff / Admin toggle at sign-in, the wrong side is refused | D-088 | AUTH-01 (one app per role), D-053 |
-| **Delete** vehicles, lots, categories, vehicle types (D-091), admins and guards: hidden for good, kept in history; refused while in use (vehicle on a trip, lot with vehicles or guards, category with vehicles, yourself, the last admin) | D-082 | BR-08 for these five |
+| **Delete** vehicles, lots, categories, vehicle types (D-091), admins and guards: hidden for good, kept in history; refused while in use (vehicle on a trip, lot with vehicles, category with vehicles, yourself, the last admin). Deleting a lot leaves its guards without one (D-095) | D-082, D-095 | BR-08 for these five |
 | Vehicles show their **last Out and last In** times in the list and detail | D-083 | — |
 | Add vehicle without where or status; **assign to a lot** afterwards. One vehicle's QR label stays; the bulk QR Labels screen is gone | D-084 | QR-03 |
 | **No lot fill percentages** or fill bars; counts stay | D-085 | D-070, RPT-01 (lot fill) |
